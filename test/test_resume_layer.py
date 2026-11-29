@@ -303,3 +303,38 @@ def test_the_ifov_off_program_before_the_parts_does_not_hide_the_stop(tmp_path):
     stop, stops = find_layer_stop(folder, [("run", log), ("failed ifov", only_ifov)], max_lines=150)
 
     assert stop.point.stem == parts[1].stem and [s.source for s in stops] == ["run"]
+
+
+def test_a_rest_with_smaller_parts_is_mapped_with_its_own_part_size(tmp_path, capsys):
+    """ --part-lines writes the rest in smaller parts; a later stop in it maps with that size (2026-11-29:
+    two early ends at line ~68 780 of 80 000-line parts). """
+    import importlib.util
+
+    from nanofactorysystem.resume_layer import find_layer_stop
+
+    folder, store, layer = experiment_with_layer(tmp_path, columns=40)
+    parts = split_program_file(layer, max_lines=150)
+    store.write_log("a3200", "Initialized: 2026-11-28 13:00:00\n" + "\n".join([
+        load(parts[0].stem, 1), poll(3, 150), load(parts[1].stem, 2), poll(4, 40), poll(8, 60)]))
+    store.end_session("exception")
+    spec = importlib.util.spec_from_file_location("resume_script", Path(__file__).parents[1] / "mains" /
+                                                  "resume_layer.py")
+    script = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(script)
+
+    script.main(["plan", "--experiment", str(folder), "--max-lines", "150", "--part-lines", "60"])
+    program = next((folder / "resume").glob("*.resume_from_*.txt"))
+    assert "split into parts of at most 60 lines" in program.read_text().splitlines()[0]
+    rest_parts = sorted((folder / "resume" / "split").glob(f"{program.stem}.part*.txt"))
+    assert len(rest_parts) > len(split_program_file(program, max_lines=150, out_dir=tmp_path / "other"))
+    part_lines = rest_parts[1].read_text().splitlines()
+    stop_line = next(i for i in range(len(part_lines) - 5, 0, -1) if part_lines[i].startswith("LINEAR")) + 1
+    (folder / "resume" / "A3200_20261129-170000.log").write_text("Initialized: 2026-11-29 17:00:00\n" + "\n".join([
+        load(rest_parts[0].stem, 1), poll(3, 60), load(rest_parts[1].stem, 2), poll(8, stop_line)]))
+
+    stop, _ = find_layer_stop(folder, script.controller_logs(folder), max_lines=150)  # the original size
+
+    lines = layer.read_text().splitlines()
+    assert stop.point.stem == rest_parts[1].stem
+    assert lines[stop.stop_index] == part_lines[stop_line - 1]
+    assert stop.stop_index > int(program.stem.rsplit("_", 1)[-1])

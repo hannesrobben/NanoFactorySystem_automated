@@ -36,6 +36,8 @@ Usage (``mains/`` as working directory)::
     python restart_experiment.py ...      # continues with layer 68
 
 Options: ``--next-column``, ``--margin-lines N``, ``--part-line N`` (instead of the line from the log),
+``--part-lines N`` (size of the parts of the rest written now, e.g. 30000; ``--max-lines`` stays the size of
+the original split; the size is written into the rest program, so a later stop in it is mapped correctly),
 ``--stem program_surface_16bit.069.part06of11`` (instead of the last part loaded in the log),
 ``--dry-run`` (``run`` on the simulated controller, the experiment file is not changed).
 """
@@ -83,7 +85,7 @@ def make_plan(options):
           f"(the stop furthest into the layer)")
     plan = plan_from_stop(lines, stop.stop_index, margin_lines=options.margin_lines, next_column=options.next_column)
     program, parts = write_resume_program(lines, plan, experiment / "resume", layer_path.name,
-                                          max_lines=options.max_lines)
+                                          max_lines=options.part_lines or options.max_lines)
     structure = layer_path.parent.parent.name
     layer_id = int(layer_path.name.split(".")[-2])
     print(f"Layer program {layer_path.name}: {plan.layer_lines} lines, body {plan.header_end + 1}-{plan.footer_start}")
@@ -195,6 +197,8 @@ def main(argv=None):
     parser.add_argument("--margin-lines", type=int, default=1, help="lines skipped behind the stop in any case")
     parser.add_argument("--next-column", action="store_true", help="also skip the rest of the hatch line")
     parser.add_argument("--max-lines", type=int, default=MAX_PROGRAM_LINES, help="part size of the original split")
+    parser.add_argument("--part-lines", type=int, default=None,
+                        help="part size of the rest written now (default: --max-lines); stored in the rest program")
     parser.add_argument("--dry-run", action="store_true", help="run on the simulated controller, file unchanged")
     options = parser.parse_args(argv)
 
