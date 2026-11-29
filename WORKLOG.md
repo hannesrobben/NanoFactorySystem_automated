@@ -3306,3 +3306,17 @@ Format and rules: see "Work log (mandatory)" in CLAUDE.md.
 - **Tests:** `python -m pytest test/test_resume_layer.py`: 9 passed; on the real layer 69 program a reported part-6 line maps to the identical layer line (e.g. part line 19200 → layer line 418899, rest from 418901, 390510 body lines)
 - **Commits:** `c9d797e` feat(experiment): continue a stopped layer behind its last printed line [T170], `9a1a2d4` (docs)
 - **Follow-ups:** none
+
+### 2026-11-29 01:55 CET — [T172] Chain continuations of a stopped layer (layer 69 stopped again)
+- **Status:** done
+- **Changes:**
+  - `nanofactorysystem/resume_layer.py`: `resolve_part` (parts of layer programs and of continued programs `<layer>.resume_from_<line>[.part<k>of<n>]`), `layer_stop_index` (maps a stop in a continued program back to the layer, checks the line text), `find_layer_stop` (furthest stop over every log of the newest layer), `plan_from_stop`; `plan_resume` and `layer_program_for_part` built on them
+  - `mains/resume_layer.py`: `plan` reads the session logs and `resume/**/A3200*.log`; `run` writes `resume/A3200_<time>.log` and a "resume" session log in `experiment.h5` (dry run: `dry_run_A3200.log`, never read); the misleading hint after a failed part is replaced
+  - `nanofactorysystem/storage/experiment_store.py`: session kind "resume" documented
+  - `test/test_resume_layer.py`: 3 new tests (chain mapping, furthest stop incl. dry-run log, run log)
+  - `CLAUDE.md`, `test/README.md`: descriptions
+  - `TODO.md`: T172 in Done, T171 extended with the X OverCurrent finding
+- **Analysis:** the first continuation (`resume_from_419049`) stopped at line 21097 of part 1 = layer line 440097 (task error 51/5, axis fault X OverCurrent). Re-running the old `run` would have planned from the first stop again (419049) and exposed layer lines 419049-440097 twice. Both stops were on a `RAPID` of a hatch column along B while X hardly moves (T171).
+- **Tests:** `python -m pytest test/test_resume_layer.py test/storage test/backends test/devices -m "not slow"`: 181 passed, 3 skipped; real layer 69 reproduced in a scratch experiment (session log of the first stop + the lab's `A3200.log` of the continuation): plan uses layer line 440097, rest from 440099 (369312 lines, 5 parts)
+- **Commits:** `427e4c7` fix(experiment): continue a layer behind the newest stop of any run [T172], `17c6d83` docs: describe chained continuations of a stopped layer [T172], plus this bookkeeping commit; merged into main_HR locally, not pushed (push refused by the permission check)
+- **Follow-ups:** T171 (X OverCurrent)
