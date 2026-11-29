@@ -180,6 +180,7 @@ def test_script_plans_runs_on_the_dummy_and_marks_the_layer(tmp_path, capsys, mo
     script.main(["run", "--experiment", str(folder), "--max-lines", "150", "--dry-run"])
     out = capsys.readouterr().out
     assert f"{stem} stopped on task 1; last reported line 60" in out and "Controller health: ok" in out
+    assert out.index("IFOV OFF on task 1") < out.index("Part 1 of")  # an early end can leave IFOV on (T173)
     assert "Dry run: the experiment file is not changed." in out
     assert ExperimentStore.open(folder).read().progress.get("s", []) == []
 
@@ -288,3 +289,17 @@ def test_run_keeps_its_controller_log_where_plan_finds_it(tmp_path, monkeypatch)
     dry = script.store_log(folder, "dry", dry_run=True)
     assert dry.name == "dry_run_A3200.log"
     assert [source for source, _ in script.controller_logs(folder) if "dry_run" in source] == []
+
+
+def test_the_ifov_off_program_before_the_parts_does_not_hide_the_stop(tmp_path):
+    from nanofactorysystem.resume_layer import find_layer_stop
+
+    folder, store, layer = experiment_with_layer(tmp_path)
+    store.end_session("finished")
+    parts = split_program_file(layer, max_lines=150)
+    log = "\n".join([load("ifov_off", 1), poll(3, 3), load(parts[1].stem, 2), poll(4, 40), poll(8, 60)])
+    only_ifov = "\n".join([load("ifov_off", 1), poll(8, 2)])
+
+    stop, stops = find_layer_stop(folder, [("run", log), ("failed ifov", only_ifov)], max_lines=150)
+
+    assert stop.point.stem == parts[1].stem and [s.source for s in stops] == ["run"]

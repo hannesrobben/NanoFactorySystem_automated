@@ -3320,3 +3320,14 @@ Format and rules: see "Work log (mandatory)" in CLAUDE.md.
 - **Tests:** `python -m pytest test/test_resume_layer.py test/storage test/backends test/devices -m "not slow"`: 181 passed, 3 skipped; real layer 69 reproduced in a scratch experiment (session log of the first stop + the lab's `A3200.log` of the continuation): plan uses layer line 440097, rest from 440099 (369312 lines, 5 parts)
 - **Commits:** `427e4c7` fix(experiment): continue a layer behind the newest stop of any run [T172], `17c6d83` docs: describe chained continuations of a stopped layer [T172], plus this bookkeeping commit; merged into main_HR locally, not pushed (push refused by the permission check)
 - **Follow-ups:** T171 (X OverCurrent)
+
+### 2026-11-29 15:40 CET — [T173] Switch IFOV off before continuing a layer
+- **Status:** done
+- **Changes:**
+  - `mains/resume_layer.py`: `switch_ifov_off` runs `IFOV OFF` on task 1 before the first part
+  - `test/test_resume_layer.py`: dry run checks the order; a new test checks that an `ifov_off` load in a log does not hide the stop
+  - `TODO.md`: T173 in Done, T174 added
+- **Analysis:** part 3 of `resume_from_440099` reported "complete" at line 68780 of 79991 (no task error); the next run (`resume_from_668709`) stopped with task error 229 at line 4 = `LINEAR X0.0 Y19.0`, which comes before the header's `IFOV OFF`. The early end left IFOV on. Nothing of that run was exposed; the next plan continues at layer line 668711.
+- **Tests:** `python -m pytest test/test_resume_layer.py`: 13 passed
+- **Commits:** see `git log` (fix(experiment): switch IFOV off before continuing a layer [T173]) plus this bookkeeping commit
+- **Follow-ups:** T174 (clean state and report after an early end, legacy header line), T171 (X OverCurrent); whether part 3 really stopped at 68780 is to be checked in its log

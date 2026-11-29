@@ -130,6 +130,22 @@ def store_log(experiment: Path, text: str, dry_run: bool) -> Path:
     return path
 
 
+def switch_ifov_off(controller, folder: Path) -> None:
+    """ Run ``IFOV OFF`` as a program on task 1 before the first part (T173).
+
+    A layer program sends ``LINEAR X.. Y..`` in line 4, before its own ``IFOV OFF``. A program that ended
+    early (2026-11-29: "complete" at line 68780 of 79991) never ran its footer and left IFOV on, and the next
+    part stopped at that line with task error 229. Switching IFOV off does not move anything.
+    """
+
+    program = Path(folder) / "ifov_off.pgm"
+    program.write_text("' Switch IFOV off on task 1 before a continued layer (T173)\nIFOV OFF\nEND PROGRAM\n")
+    print("IFOV OFF on task 1")
+    task = controller.run_program_as_task(program, task_id=1)
+    task.wait_to_finish()
+    task.finish()
+
+
 def run_parts(experiment: Path, parts, dry_run: bool) -> None:
     """ Check the controller, ask, and run the parts on task 1 one after another. """
 
@@ -151,6 +167,7 @@ def run_parts(experiment: Path, parts, dry_run: bool) -> None:
             raise SystemExit("The controller is not ready (see above): enable and home every axis, then try again.")
         if not dry_run and input(f"Run {len(parts)} part(s) on task 1 now? Type yes: ").strip().lower() != "yes":
             raise SystemExit("Not started.")
+        switch_ifov_off(controller, Path(parts[0]).parent)
         for k, part in enumerate(parts, start=1):
             print(f"Part {k} of {len(parts)}: {Path(part).name}")
             task = controller.run_program_as_task(part, task_id=1)
