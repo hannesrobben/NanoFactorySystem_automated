@@ -4,13 +4,17 @@ Case of 2026-11-28: layer 69 of ``surface_16bit`` stopped in part 6 of 11 after 
 ``restart_experiment.py`` would print layer 69 again from its start, which exposes about 419 000
 already written lines a second time. This script continues the layer behind the point where it stopped:
 
-1. ``plan`` (no hardware): reads the controller command log of the experiment file, finds the
-   part that stopped and the last program line the controller reported, maps it to the layer
-   program and writes the rest of the layer to ``<experiment>/resume/``:
+1. ``plan`` (no hardware): reads every controller command log of the layer (the sessions in the
+   experiment file and the ``A3200*.log`` files that earlier ``run`` calls wrote to ``resume/``), finds
+   the part that stopped and the last program line the controller reported, maps it to the layer
+   program (also through an earlier continued program) and takes the stop furthest into the layer.
+   It writes the rest of the layer to ``<experiment>/resume/``:
    ``<layer>.resume_from_<line>.txt`` (whole program) and ``split/`` (parts of at most 80 000 lines,
    each with the full layer setup, as the normal print). Prints what was printed and what is skipped.
 2. ``run``: checks the controller (every axis enabled and homed, task 1 not in error), asks, runs the
    parts on task 1 one after another and then records the layer as printed in the experiment file.
+   Its controller log goes to ``resume/A3200_<time>.log`` and into the experiment file in any case,
+   so if it stops again, ``plan`` and ``run`` simply continue behind the new stop.
 3. ``mark``: only records the layer as printed (if you ran the parts yourself, e.g. in the Femtika
    software). After ``run`` or ``mark``, ``restart_experiment.py`` continues with the next layer.
 
@@ -42,40 +46,46 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from nanofactorysystem.aerobasic.programs.split import MAX_PROGRAM_LINES  # noqa: E402
-from nanofactorysystem.resume_layer import (failure_point, layer_program_for_part, mark_layer_printed,  # noqa: E402
-                                            plan_resume, write_resume_program)
+from nanofactorysystem.resume_layer import (find_layer_stop, mark_layer_printed, plan_from_stop,  # noqa: E402
+                                            write_resume_program)
 
 
-def find_failure(experiment: Path, stem=None):
-    """ The failure point from the newest session log that contains a part load. """
+def controller_logs(experiment: Path) -> list[tuple[str, str]]:
+    """ Every controller log of the experiment: the sessions of the experiment file and the
+    ``A3200*.log`` files of earlier ``run`` calls in ``resume/``. """
 
     from nanofactorysystem.storage import ExperimentStore
 
     logs = ExperimentStore.open(experiment).read_logs("a3200")
-    for session in sorted(logs, reverse=True):
-        try:
-            return session, failure_point(logs[session], stem)
-        except ValueError:
-            continue
-    raise SystemExit(f"No program part load in the controller logs of {experiment / 'experiment.h5'}")
+    found = [(f"session {session}", logs[session]) for session in sorted(logs)]
+    resume = experiment / "resume"
+    if resume.is_dir():
+        found += [(str(path), path.read_text()) for path in sorted(resume.rglob("A3200*.log"))]
+    return found
 
 
 def make_plan(options):
     """ Find the stop, write the rest of the layer and print a summary. Returns everything ``run`` needs. """
 
     experiment = Path(options.experiment)
-    session, point = find_failure(experiment, options.stem)
-    layer_path, part, n_parts = layer_program_for_part(experiment, point.stem)
-    reported = options.part_line if options.part_line is not None else point.last_line
+    try:
+        stop, stops = find_layer_stop(experiment, controller_logs(experiment), stem=options.stem,
+                                      part_line=options.part_line, max_lines=options.max_lines)
+    except ValueError as error:
+        raise SystemExit(f"{error} ({experiment / 'experiment.h5'}, {experiment / 'resume'})")
+    layer_path = stop.origin.layer_path
     lines = layer_path.read_text().splitlines()
-    plan = plan_resume(lines, part, n_parts, reported, max_lines=options.max_lines,
-                       margin_lines=options.margin_lines, next_column=options.next_column)
+    for s in stops:
+        mark = "->" if s is stop else "  "
+        print(f"{mark} {s.source}: {s.point.stem} stopped on task {s.point.task_id}; last reported line "
+              f"{s.point.last_line} (error state at line {s.point.error_line}) = layer line {s.stop_index + 1}")
+    print(f"Used: {stop.point.stem}, line {stop.part_line} = layer line {stop.stop_index + 1} "
+          f"(the stop furthest into the layer)")
+    plan = plan_from_stop(lines, stop.stop_index, margin_lines=options.margin_lines, next_column=options.next_column)
     program, parts = write_resume_program(lines, plan, experiment / "resume", layer_path.name,
                                           max_lines=options.max_lines)
     structure = layer_path.parent.parent.name
     layer_id = int(layer_path.name.split(".")[-2])
-    print(f"Session {session}: {point.stem} stopped on task {point.task_id}; last reported line {point.last_line}"
-          f" (error state at line {point.error_line}); used line {reported}")
     print(f"Layer program {layer_path.name}: {plan.layer_lines} lines, body {plan.header_end + 1}-{plan.footer_start}")
     print(f"  printed (not written again): body lines {plan.header_end + 1}-{plan.stop_index + 1} "
           f"({plan.printed_body_lines} lines), stop line: {lines[plan.stop_index]}")
@@ -84,13 +94,43 @@ def make_plan(options):
     print(f"Rest of the layer: {program}")
     for p in parts:
         print(f"  part: {p}")
-    note = (f"Rest of layer {layer_id} of {structure} after the stop of {point.stem} (session {session}, reported "
-            f"line {reported}): layer lines {plan.resume_index + 1}-{plan.footer_start} printed from {program.name}; "
-            f"lines {plan.stop_index + 2}-{plan.resume_index} skipped (T170)")
+    note = (f"Rest of layer {layer_id} of {structure} after the stop of {stop.point.stem} ({stop.source}, reported "
+            f"line {stop.part_line}): layer lines {plan.resume_index + 1}-{plan.footer_start} printed from "
+            f"{program.name}; lines {plan.stop_index + 2}-{plan.resume_index} skipped (T170)")
     return experiment, structure, layer_id, parts, note
 
 
-def run_parts(parts, dry_run: bool) -> None:
+def store_log(experiment: Path, text: str, dry_run: bool) -> Path:
+    """ Keep the controller log of a run: ``resume/A3200_<time>.log`` and a session of the experiment file.
+
+    A dry run writes ``resume/dry_run_A3200.log`` only, which ``plan`` does not read.
+    """
+
+    import datetime
+
+    resume = experiment / "resume"
+    resume.mkdir(parents=True, exist_ok=True)
+    if dry_run:
+        path = resume / "dry_run_A3200.log"
+        path.write_text(text)
+        return path
+    path = resume / f"A3200_{datetime.datetime.now():%Y%m%d-%H%M%S}.log"
+    path.write_text(text)
+    try:
+        from nanofactorysystem.storage import ExperimentStore
+
+        store = ExperimentStore.open(experiment)
+        store.begin_session("resume")
+        try:
+            store.write_log("a3200", text)
+        finally:
+            store.end_session("finished")
+    except Exception as error:  # the file in resume/ is enough for plan; never hide the run's own error
+        print(f"The controller log could not be stored in the experiment file ({error}); it is in {path}")
+    return path
+
+
+def run_parts(experiment: Path, parts, dry_run: bool) -> None:
     """ Check the controller, ask, and run the parts on task 1 one after another. """
 
     from nanofactorysystem.aerobasic.ascii import AerotechError
@@ -119,13 +159,14 @@ def run_parts(parts, dry_run: bool) -> None:
                 task.finish()
             except AerotechError:
                 task.abort()
-                print(f"Part {k} failed. The layer is NOT recorded as printed. Run 'plan' again: it reads the new "
-                      f"stop from the log of this run only if you pass --part-line and --stem by hand; the "
-                      f"controller log of this run is {controller.save_log(Path(parts[0]).parent)}")
+                print(f"Part {k} failed. The layer is NOT recorded as printed. Fix the cause, then run 'plan' "
+                      f"again: it reads the log of this run and continues behind the new stop.")
                 raise
     finally:
-        controller.save_log(Path(parts[0]).parent)
-        controller.close()
+        try:
+            controller.close()
+        finally:
+            print(f"Controller log of this run: {store_log(experiment, controller.command_log(), dry_run)}")
 
 
 def main(argv=None):
@@ -145,7 +186,7 @@ def main(argv=None):
         print("Nothing was run. Check the lines above, then use 'run' (or 'mark' after running the parts yourself).")
         return
     if options.action == "run":
-        run_parts(parts, options.dry_run)
+        run_parts(experiment, parts, options.dry_run)
     if options.dry_run:
         print("Dry run: the experiment file is not changed.")
         return
