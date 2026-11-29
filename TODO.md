@@ -435,6 +435,16 @@ found on the way are future todos (F18–F30, F36), not part of these todos.
 
 ### Phase B — Backlog (from T19 `todo_notes.md`, lab checks, follow-ups)
 
+- [ ] T174: After an early end, leave the controller in a clean state and say why (found during T173) [phase: B]
+  - Priority: high
+  - Size: S
+  - Depends on: T173
+  - On 2026-11-29 a part reported "complete" at line 68780 of 79991 (no task error); its footer never ran and IFOV stayed on, so the next program failed at its line 4 (`LINEAR X0 Y19` before `IFOV OFF`, legacy line of the program generator).
+  - Done when:
+    - the early-end path reads and reports the axis faults and task status like a task error;
+    - `Experiment` switches IFOV off on task 1 after an early end or before the next layer;
+    - the legacy `LINEAR X0 Y19` in the layer header is moved behind `IFOV OFF` or removed (golden programs re-recorded with the maintainer's approval);
+    - the cause of the early end itself is recorded (log of 2026-11-29 12:53, `resume/A3200_20261129-125319.log`).
 - [ ] T171: Find the cause of the X axis fault in the DOE print of 2026-11-28 (found during T169) [phase: B]
   - Priority: high
   - Size: S
@@ -700,6 +710,7 @@ found on the way are future todos (F18–F30, F36), not part of these todos.
 
 ## Done
 <!-- Claude Code adds: - [x] T<n>: title — YYYY-MM-DD — 1–2 sentences on what changed — commits: `<sha>`, … -->
+- [x] T173: Continuing a layer after an early end failed with task error 229 at line 4 (found during the layer 69 continuation of 2026-11-29) — 2026-11-29 — the early-ended part left IFOV on, and line 4 of every layer program (`LINEAR X0 Y19`) comes before the header's `IFOV OFF`; `resume_layer.py run` now runs `IFOV OFF` on task 1 first. Moving the legacy line behind `IFOV OFF` in the generator and reading axis faults on an early end are open in T174. — commits: see WORKLOG
 - [x] T172: A continuation that stops again must continue behind the newest stop (found during the layer 69 continuation of 2026-11-29) — 2026-11-29 — `plan` reads every log of the layer (sessions and `resume/A3200_<time>.log` of each `run`), maps stops in continued programs back to the layer and takes the furthest stop; `run` keeps its log in `resume/` and in the experiment file. — commits: `427e4c7`, `17c6d83`
 - [x] T169: Task failures hid their cause and the health check passed a disabled axis (found during the DOE print of 2026-11-28) — 2026-11-28 — A task error now carries its raw code/location when the lab controller refuses `ERRORDECODE` plus the axis faults read before R0; a disabled or unhomed axis is a health problem; `System.close()` logs a failed home move instead of hiding the print error. — commits: `e5f5ac9`, `1d503ab`, `9a1a2d4`
 - [x] T170: Continue a stopped layer without exposing its printed part twice (found during the DOE print of 2026-11-28) — 2026-11-28 — `nanofactorysystem/resume_layer.py` and `mains/resume_layer.py plan|run|mark` read the stop from `/logs/a3200`, write the rest of the layer from the first `RAPID` behind it and record the layer as printed for the restart. — commits: `c9d797e`, `9a1a2d4`
