@@ -3344,3 +3344,19 @@ Format and rules: see "Work log (mandatory)" in CLAUDE.md.
 - **Tests:** `python -m pytest test/test_resume_layer.py`: 14 passed; `python -m pytest -m "not slow"`: `test/integration/test_parameter_tests.py::test_inputs_file_and_experiments` fails, also without this change (T177)
 - **Commits:** `89212ef` feat(resume): write the rest of a layer in smaller parts on request [T175], plus the docs commits of this entry
 - **Follow-ups:** T176, T177, T174, T171
+
+### 2026-11-30 00:36 CET — [T178] restart_experiment continues stopped layers; one entry point after print errors
+- **Status:** done
+- **Changes:**
+  - `nanofactorysystem/resume_layer.py`: `source_line_of_part` / `layer_stop_from_part` map a reported line through the note line of the part that ran (no part size needed), `part_runs`, `layer_stops_from_logs`, `controller_logs` (from the script), `LayerCompleteError`
+  - `mains/resume_layer.py`: uses `controller_logs` from the library
+  - `nanofactorysystem/storage/experiment_store.py`: `update_progress(stop_line=)`
+  - `nanofactorysystem/experiment.py`: failed parts carry `layer_stop`; continuation in the same run after R0/R1 with IFOV off (`max_layer_continuations`, default 5); `restart_experiment()` continues failed layers behind the furthest stop from the file or the logs (`continue_failed_layers`), refuses layers that cannot be continued, switches IFOV off before a restarted IFOV structure; `PrintStoppedError` names the restart command
+  - `mains/restart_experiment.py`: argparse entry point (`--experiment`, `--part-lines` default 30000, `--max-continuations`, `--from-start`, `--continue-on-failure`), options described in the docstring
+  - `test/test_experiment.py`: three continuation tests (in the run, restart from stored stop with another part size, restart from logs) checking that no exposing line runs twice; option test; `test_restart_prints_the_failed_layer_again` now checks the refusal first and the old behaviour with `continue_failed_layers=False` (behaviour change requested by the maintainer)
+  - `test/test_resume_layer.py`: note-line mapping equals the split, rest parts, runs per load
+  - `CLAUDE.md`, `test/README.md`, `docs/design/EXPERIMENT_STORAGE.md`: documented
+  - `TODO.md`: T178 in Done, T179 (library loader) added, T174 IFOV item marked as covered
+- **Tests:** `python -m pytest test/test_experiment.py test/test_resume_layer.py`: 74 passed (final code); a mutant that restarts at the layer start is caught ("exposed twice"). Full suite started before the last two edits (error chaining, docstring) was not finished at commit time (maintainer asked to commit and push right away); it showed 2 failures by then, expected to be the two T177 tests — to be confirmed.
+- **Commits:** `095d016`, `99c41d1`, `1133a81`, `bfae8fb`, plus this bookkeeping commit
+- **Follow-ups:** T179, T176, T177, T174
