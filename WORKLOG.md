@@ -3360,3 +3360,14 @@ Format and rules: see "Work log (mandatory)" in CLAUDE.md.
 - **Tests:** `python -m pytest test/test_experiment.py test/test_resume_layer.py`: 74 passed (final code); a mutant that restarts at the layer start is caught ("exposed twice"). Full suite started before the last two edits (error chaining, docstring) was not finished at commit time (maintainer asked to commit and push right away); it showed 2 failures by then, expected to be the two T177 tests — to be confirmed.
 - **Commits:** `095d016`, `99c41d1`, `1133a81`, `bfae8fb`, plus this bookkeeping commit
 - **Follow-ups:** T179, T176, T177, T174
+
+### 2026-11-30 00:50 CET — [T177] Fix the two failing parameter-test tests
+- **Status:** done
+- **Changes:**
+  - `test/integration/test_parameter_tests.py`: the fixture sets `SKIP_CORNER = False` (as it sets `USER`); new test `test_skip_corner_setting_is_used`
+  - `test/README.md`: row of `test_parameter_tests.py`
+  - `TODO.md`: T177 in Done
+- **Analysis:** `SKIP_CORNER = True` in `mains/parametertest/common.py` (commit 73394c5, lab setting) removed corners and QR code from every spec; `test_inputs_file_and_experiments` asserted `not skip_corner`, `test_qr_code_and_corners_stay_out_of_the_grid` expected the clearance refusal, which is skipped without markers. Scripts unchanged.
+- **Tests:** `python -m pytest test/integration/test_parameter_tests.py`: 6 passed. Confirms the T178 entry: the full suite run of T178 had exactly these two failures (766 passed, 15 skipped).
+- **Commits:** `19faadc` test(parametertest): check the marker layout whatever SKIP_CORNER is [T177], plus this bookkeeping commit
+- **Follow-ups:** none

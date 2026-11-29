@@ -21,6 +21,8 @@ def pt(monkeypatch):
     monkeypatch.syspath_prepend(str(MAINS))  # the scripts import parametertest.… from mains/
     common = importlib.import_module("parametertest.common")
     monkeypatch.setattr(common, "USER", "Test")
+    # The tests check the layout with corner markers and QR code (T162), whatever the lab setting is (T177)
+    monkeypatch.setattr(common, "SKIP_CORNER", False)
     return common
 
 
@@ -48,6 +50,13 @@ def test_inputs_file_and_experiments(pt, test_config):
     gaps = [s.factory.arguments["gap_um"] for s in voxel.structures if s.factory is not None]
     assert gaps == [0.0, 0.2, 0.4, 0.6, 0.8, 1.0, 1.2, 1.4, 1.6, 1.8, 2.0]
     assert voxel.structures[-1].structure_type == StructureType.DUMMY
+
+
+def test_skip_corner_setting_is_used(pt, test_config, monkeypatch):
+    monkeypatch.setattr(pt, "SKIP_CORNER", True)
+    specs = all_specs(pt)
+    assert all(spec.resolved().skip_corner for spec in specs)
+    pt.check_marker_clearance(dataclasses.replace(specs[0], margin_um=50.0))  # no markers: nothing to keep clear
 
 
 def test_qr_code_and_corners_stay_out_of_the_grid(pt, test_config):
