@@ -188,10 +188,18 @@ def test_restart_prints_the_failed_layer_again(test_config, dummy_backend, no_sl
             experiment.print_experiment()
     assert ExperimentStore.open(path).read().status == "failed"
 
-    # The failed layer 0 is printed again (and fails again), then the restart works
+    # T178: this rectangle switches the laser in its body, so the layer cannot be continued behind the stop;
+    # the restart refuses before printing anything instead of exposing the printed part twice
+    with pytest.raises(ValueError, match="cannot be continued behind it.*--from-start"):
+        with Experiment(**Experiment.parameters_from_dictionary(path), backend=dummy_backend) as experiment:
+            experiment.restart_experiment()
+
+    # With continue_failed_layers=False (restart_experiment.py --from-start) the failed layer 0 is printed
+    # again (and fails again), then the restart works (T128)
     for expected_status in ("failed", "finished"):
         with pytest.raises(PrintStoppedError) if expected_status == "failed" else nullcontext():
-            with Experiment(**Experiment.parameters_from_dictionary(path), backend=dummy_backend) as experiment:
+            with Experiment(**Experiment.parameters_from_dictionary(path), backend=dummy_backend,
+                            continue_failed_layers=False) as experiment:
                 experiment.restart_experiment()
         assert ExperimentStore.open(path).read().status == expected_status
 
@@ -1244,3 +1252,153 @@ def test_r1_runs_at_most_the_limit_per_structure_and_r2_only_after_consent(exper
     with pytest.raises(AerotechError, match="controller was reset"):
         experiment.print_experiment()
     assert "~RESETCONTROLLER" in dummy_backend.calllog.commands()
+
+
+# T178: a layer that stops in the middle is continued behind the stop, in the same run or by the restart
+
+def _ifov_experiment(path, backend, **kwargs):
+    from nanofactorysystem.aerobasic.programs.drawings.ifov_gratings import Rectangle3D_IFOV
+
+    experiment = make_experiment(path, backend, setup="IFOV_on", **kwargs)
+    experiment.plane_fit(plane=backend.world.sample.plane())
+    experiment.add_structure(StructureType.IFOV, "ifov", axes="ABZ", power=0.7,
+                             structure=Rectangle3D_IFOV(Point3D(0, 0, -1), 20, 20, 2, hatch_size=0.2,
+                                                        slice_size=1.0, velocity=1000, power=0.7))
+    return experiment
+
+
+def _record_runs(experiment):
+    """ Keep (file name, text) of every program run on the controller (parts are removed after a layer). """
+
+    runs = []
+    run = experiment.a3200.run_program_as_task
+
+    def recording(path, *args, **kwargs):
+        runs.append((Path(path).name, Path(path).read_text()))
+        return run(path, *args, **kwargs)
+
+    experiment.a3200.run_program_as_task = recording
+    return runs
+
+
+def _exposed(text, n_lines=None):
+    """ Exposing body lines (LINEAR in A and B only) of a program, up to line ``n_lines``. """
+
+    from collections import Counter
+
+    lines = text.splitlines()[:n_lines]
+    return Counter(line for line in lines if line.startswith("LINEAR") and " A" in line and " B" in line
+                   and " X" not in line and " Y" not in line)
+
+
+def _check_no_double_exposure(layer_files, runs, early_ends):
+    """ Every exposing line of every layer ran at most once; at most a few lines are left out per stop.
+
+    ``early_ends`` maps the index of a run in ``runs`` to the line it reported "complete" at.
+    """
+
+    from collections import Counter
+
+    for layer in layer_files:
+        layer = Path(layer)
+        wanted = _exposed(layer.read_text())
+        done = Counter()
+        stops = 0
+        for i, (name, text) in enumerate(runs):
+            if name.startswith(layer.stem + "."):
+                done += _exposed(text, early_ends.get(i))
+                stops += i in early_ends
+        assert all(done[line] <= wanted[line] for line in done), f"{layer.name}: a line was exposed twice"
+        assert set(done) <= set(wanted)
+        assert sum(wanted.values()) - sum(done.values()) <= 2 * stops, f"{layer.name}: more than the gap is missing"
+
+
+def test_a_layer_that_ends_early_is_continued_in_the_same_run(test_config, dummy_backend, no_sleep, tmp_path):
+    with _ifov_experiment(tmp_path, dummy_backend, max_program_lines=150) as experiment:
+        experiment.build_programs()
+        layers = [Path(f) for f in experiment.structure_configs[0]["layer_files"]]
+        runs = _record_runs(experiment)
+        dummy_backend.transport.program_incomplete_next(120)  # the first part of the first layer
+        experiment.print_experiment()
+
+    assert len(layers) >= 2 and runs[0][0].startswith(layers[0].stem + ".part1of")
+    names = [name for name, _ in runs]
+    continued = next(i for i, name in enumerate(names) if ".resume_from_" in name)
+    assert names[continued - 1] == "ifov_off.pgm"  # IFOV off before the rest (an early end leaves it on)
+    _check_no_double_exposure(layers, runs, {0: 120})
+    events = ExperimentStore.open(tmp_path).read().progress["ifov"]
+    first = layers[0].stem.rsplit(".", 1)[-1]
+    assert [(e["layer_id"], e["status"]) for e in events][:2] == [(int(first), "failed"), (int(first), "ok")]
+    assert events[0]["stop_line"] > 0 and "ended early" in events[0]["error"]
+    assert progress(experiment, "ifov")["status"] == "printed"
+
+
+def test_restart_continues_behind_the_stop_of_an_unhealthy_controller(test_config, dummy_backend, no_sleep,
+                                                                       tmp_path, monkeypatch):
+    with pytest.raises(PrintStoppedError, match=r"restart_experiment.py --experiment .*behind layer line"):
+        with _ifov_experiment(tmp_path, dummy_backend, max_program_lines=150) as experiment:
+            experiment.build_programs()
+            layers = [Path(f) for f in experiment.structure_configs[0]["layer_files"]]
+            runs = _record_runs(experiment)
+            dummy_backend.transport.program_incomplete_next(120)
+            monkeypatch.setattr(Experiment, "_ready_to_continue", lambda *args: False)  # e.g. an axis disabled
+            experiment.print_experiment()
+    monkeypatch.undo()
+    assert ExperimentStore.open(tmp_path).read().status == "failed"
+
+    with Experiment(**Experiment.parameters_from_dictionary(tmp_path), backend=dummy_backend,
+                    max_program_lines=100) as experiment:  # another part size than the run that stopped
+        more = _record_runs(experiment)
+        experiment.restart_experiment()
+
+    assert ExperimentStore.open(tmp_path).read().status == "finished"
+    assert more[0][0] == "ifov_off.pgm" and ".resume_from_" in more[1][0]
+    _check_no_double_exposure(layers, runs + more, {0: 120})
+
+
+def test_restart_finds_the_stop_in_the_controller_logs(test_config, dummy_backend, no_sleep, tmp_path, monkeypatch):
+    """ Failures stored before T178 have no stop line: the restart reads the stop from the session logs. """
+
+    update = ExperimentStore.update_progress
+
+    def without_stop(self, *args, stop_line=None, **kwargs):
+        return update(self, *args, **kwargs)
+
+    with pytest.raises(PrintStoppedError):
+        with _ifov_experiment(tmp_path, dummy_backend, max_program_lines=150, max_layer_continuations=0) as experiment:
+            experiment.build_programs()
+            layers = [Path(f) for f in experiment.structure_configs[0]["layer_files"]]
+            runs = _record_runs(experiment)
+            dummy_backend.transport.program_incomplete_next(120)
+            monkeypatch.setattr(ExperimentStore, "update_progress", without_stop)
+            experiment.print_experiment()
+    monkeypatch.undo()
+    assert all("stop_line" not in e for e in ExperimentStore.open(tmp_path).read().progress["ifov"])
+
+    with Experiment(**Experiment.parameters_from_dictionary(tmp_path), backend=dummy_backend) as experiment:
+        more = _record_runs(experiment)
+        experiment.restart_experiment()
+
+    assert ExperimentStore.open(tmp_path).read().status == "finished"
+    _check_no_double_exposure(layers, runs + more, {0: 120})
+
+
+def test_restart_script_takes_the_folder_and_the_part_size_from_the_command_line(monkeypatch):
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location(
+        "restart_experiment", Path(__file__).parents[1] / "mains" / "restart_experiment.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    calls = []
+    monkeypatch.setattr(module, "restart", lambda path, **options: calls.append((path, options)))
+
+    module.main(["--experiment", "C:/data/exp", "--part-lines", "20000", "--max-continuations", "2"])
+    module.main(["--experiment", "C:/data/exp", "--part-lines", "0", "--from-start", "--continue-on-failure"])
+
+    assert calls[0] == ("C:/data/exp", {"max_program_lines": 20000, "max_layer_continuations": 2,
+                                        "continue_failed_layers": True, "stop_on_failure": True})
+    assert calls[1][1] == {"max_program_lines": "auto", "max_layer_continuations": 5,
+                           "continue_failed_layers": False, "stop_on_failure": False}
+    module.main(["--experiment", "x"])
+    assert calls[2][1]["max_program_lines"] == module.DEFAULT_PART_LINES == 30000
