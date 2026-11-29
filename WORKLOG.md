@@ -3331,3 +3331,16 @@ Format and rules: see "Work log (mandatory)" in CLAUDE.md.
 - **Tests:** `python -m pytest test/test_resume_layer.py`: 13 passed
 - **Commits:** see `git log` (fix(experiment): switch IFOV off before continuing a layer [T173]) plus this bookkeeping commit
 - **Follow-ups:** T174 (clean state and report after an early end, legacy header line), T171 (X OverCurrent); whether part 3 really stopped at 68780 is to be checked in its log
+
+### 2026-11-29 22:36 CET — [T175] Write the rest of a stopped layer in smaller parts
+- **Status:** done
+- **Changes:**
+  - `nanofactorysystem/resume_layer.py`: the first line of a continued program names its part size; `layer_stop_index` maps a stop in its parts with that size (older rest programs: `max_lines` as before)
+  - `mains/resume_layer.py`: `--part-lines N` for the parts of the rest written now
+  - `test/test_resume_layer.py`: a stop in a rest with smaller parts maps to the same layer line (fails without the fix: "splits into 2 parts, the log names 7")
+  - `test/README.md`, `CLAUDE.md`: `--part-lines` described
+  - `TODO.md`: T175 in Done; T176 (cause of the early ends at ~68 780) and T177 (failing parameter-test test) added
+- **Analysis:** the third continuation (`resume_from_668711`, part 1 of 2) reported "complete" at line 68784 of 79991, the second (`resume_from_440099`, part 3 of 5) at 68780: different content (A 0.845 / 0.668 mm), byte offsets 2 476 080 / 2 476 072, no task error, status0 `ProgramAssociated|ProgramReset`. The original parts (up to 2.96 MB) ran to their end, so not a plain file-size limit. Mapped on the real layer file: the stop is layer line 737446, the next rest starts at 737449 (71 962 lines; 3 parts with `--part-lines 30000`).
+- **Tests:** `python -m pytest test/test_resume_layer.py`: 14 passed; `python -m pytest -m "not slow"`: `test/integration/test_parameter_tests.py::test_inputs_file_and_experiments` fails, also without this change (T177)
+- **Commits:** `89212ef` feat(resume): write the rest of a layer in smaller parts on request [T175], plus the docs commits of this entry
+- **Follow-ups:** T176, T177, T174, T171

@@ -43,6 +43,7 @@ _TASK_POLL = re.compile(r"\[SUCCESS\] '~STATUS \((\d+), TaskMode\) \(\1, TaskSta
 _PART = re.compile(r"^(?P<layer>.+)\.part(?P<k>\d+)of(?P<n>\d+)$")
 _RESUME = re.compile(r"^(?P<layer>.+)\.resume_from_(?P<start>\d+)$")
 _INITIALIZED = re.compile(r"^Initialized: (?P<time>.+)$", re.MULTILINE)
+_PART_SIZE = re.compile(r"split into parts of at most (?P<lines>\d+) lines")
 _ERROR_STATE = 8  # TaskState.error
 
 
@@ -395,7 +396,8 @@ def layer_stop_index(layer_lines: list[str], origin: PartOrigin, part_line: int,
     part_line : int
         Program line number the task reported last (1-based line of the part file).
     max_lines : int
-        Part size of the split.
+        Part size of the split of the layer program. A continued program that names its own part
+        size in its first line (``split into parts of at most N lines``) is mapped with that size.
     program_lines : list of str, optional
         Lines of ``origin.program_path`` (read from the file if not given).
 
@@ -413,7 +415,9 @@ def layer_stop_index(layer_lines: list[str], origin: PartOrigin, part_line: int,
         return _stop_in_program(layer_lines, origin.part, origin.n_parts, part_line, max_lines)
     if program_lines is None:
         program_lines = origin.program_path.read_text().splitlines()
-    j = _stop_in_program(program_lines, origin.part, origin.n_parts, part_line, max_lines)
+    size = _PART_SIZE.search(program_lines[0]) if program_lines else None
+    j = _stop_in_program(program_lines, origin.part, origin.n_parts, part_line,
+                         int(size.group("lines")) if size else max_lines)
     header_end, _ = _body_bounds(layer_lines)
     state = _ReplayState()
     state.update(layer_lines[header_end:origin.resume_start - 1])
@@ -529,7 +533,8 @@ def write_resume_program(layer_lines: list[str], plan: ResumePlan, out_dir: Path
     layer_name : str
         File name of the layer program (for the file names and the comment).
     max_lines : int
-        Maximum lines per part.
+        Maximum lines per part. It is written into the first line of the continued program, so that
+        a stop in one of its parts is mapped with this size later (:func:`layer_stop_index`).
 
     Returns
     -------
@@ -542,7 +547,7 @@ def write_resume_program(layer_lines: list[str], plan: ResumePlan, out_dir: Path
     state.update(layer_lines[plan.header_end:plan.resume_index])
     note = (f"' Rest of {layer_name}: continues at layer line {plan.resume_index + 1} after a stop at line "
             f"{plan.stop_index + 1}; lines {plan.header_end + 1}-{plan.stop_index + 1} were printed, "
-            f"{plan.skipped_lines} lines skipped (T170)")
+            f"{plan.skipped_lines} lines skipped; split into parts of at most {max_lines} lines (T170)")
     lines = [note, *header, *state.lines(), *layer_lines[plan.resume_index:plan.footer_start], *footer]
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
