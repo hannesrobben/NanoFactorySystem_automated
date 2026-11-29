@@ -460,13 +460,6 @@ found on the way are future todos (F18–F30, F36), not part of these todos.
     - the logs `resume/A3200_20261129-125319.log` and `resume/A3200_20261129-163108.log` are compared (time per part, last polls, memory, anything sent by another client);
     - one run with `--part-lines 30000` shows whether smaller parts avoid it;
     - the cause or the next test is recorded in `docs/design/PROGRAM_LOADING.md`.
-- [ ] T177: Two tests in `test/integration/test_parameter_tests.py` fail on `main_HR` (found during T175) [phase: B]
-  - Priority: medium
-  - Size: XS
-  - `test_inputs_file_and_experiments` expects the corner spec of `mains/parametertest` as before; after the commits `f3bb4c3` "Experiment preferences" and `73394c5` "Experiment parameter" the spec differs (`skip_corner`, `CornerSpec`).
-  - `test_qr_code_and_corners_stay_out_of_the_grid` expects `check_marker_clearance` to refuse a too small margin with `ValueError`; with the current script settings it does not raise ("DID NOT RAISE ValueError"), probably the same cause.
-  - Decide with the maintainer whether the scripts or the tests are right.
-  - Done when: `python -m pytest` passes again with the maintainer's settings.
 - [ ] T171: Find the cause of the X axis fault in the DOE print of 2026-11-28 (found during T169) [phase: B]
   - Priority: high
   - Size: S
@@ -732,6 +725,7 @@ found on the way are future todos (F18–F30, F36), not part of these todos.
 
 ## Done
 <!-- Claude Code adds: - [x] T<n>: title — YYYY-MM-DD — 1–2 sentences on what changed — commits: `<sha>`, … -->
+- [x] T177: Two tests in `test/integration/test_parameter_tests.py` failed on `main_HR` (found during T175) — 2026-11-30 — cause: `SKIP_CORNER = True` in `mains/parametertest/common.py` (73394c5); the scripts are kept as the maintainer set them, the test fixture sets `SKIP_CORNER = False` like it sets `USER`, and a new test checks that `SKIP_CORNER = True` reaches every spec. — commits: see WORKLOG
 - [x] T178: `restart_experiment` continues stopped layers by itself; one entry point after print errors (maintainer request 2026-11-30) — 2026-11-30 — a layer that stops (early end, task error) is continued behind the last reported line in the same run if the controller is healthy after R0/R1 (IFOV off first, at most 5 times per layer); the failure is stored with `stop_line`; `restart_experiment()` continues failed layers behind the furthest stop from the file or the controller logs (refuses layers that cannot be continued unless `--from-start`); `mains/restart_experiment.py --experiment --part-lines (default 30 000) --max-continuations --from-start --continue-on-failure`. — commits: see WORKLOG
 - [x] T175: Write the rest of a stopped layer in smaller parts (found during the layer 69 continuation of 2026-11-29) — 2026-11-29 — `resume_layer.py --part-lines N` sets the size of the rest's parts while `--max-lines` stays the size of the original split; the size is written into the first line of the rest program and used to map a later stop in it. Cause of the early ends: T176. — commits: `89212ef`
 - [x] T173: Continuing a layer after an early end failed with task error 229 at line 4 (found during the layer 69 continuation of 2026-11-29) — 2026-11-29 — the early-ended part left IFOV on, and line 4 of every layer program (`LINEAR X0 Y19`) comes before the header's `IFOV OFF`; `resume_layer.py run` now runs `IFOV OFF` on task 1 first. Moving the legacy line behind `IFOV OFF` in the generator and reading axis faults on an early end are open in T174. — commits: see WORKLOG
