@@ -318,8 +318,8 @@ class ExperimentStore:
 
         Parameters
         ----------
-        kind : {"new", "restart"}
-            Why the file is opened for writing.
+        kind : {"new", "restart", "resume"}
+            Why the file is opened for writing ("resume": a run of ``mains/resume_layer.py``).
 
         Returns
         -------

@@ -185,3 +185,106 @@ def test_script_plans_runs_on_the_dummy_and_marks_the_layer(tmp_path, capsys, mo
 
     script.main(["mark", "--experiment", str(folder), "--max-lines", "150"])
     assert "recorded as printed" in capsys.readouterr().out
+
+
+def experiment_with_layer(tmp_path, columns=40):
+    """ Experiment folder with one structure ``s`` and its layer program ``program_s.003.txt``. """
+
+    from nanofactorysystem.storage import ExperimentRecord, ExperimentStore
+
+    folder = tmp_path / "exp"
+    store = ExperimentStore.create(folder, ExperimentRecord(
+        uuid="0f0e0d0c-0000-4000-8000-000000000172", parameters={}, user={"key": "Test"},
+        objective={"key": "Zeiss 63x"}, system={"backend": "dummy"}, software={"package_version": "0"}))
+    store.add_structure(structure_record("s"))
+    programs = folder / "structures" / "s" / "programs"
+    programs.mkdir(parents=True)
+    layer = programs / "program_s.003.txt"
+    layer.write_text("\n".join(layer_program(columns=columns)) + "\n")
+    return folder, store, layer
+
+
+def test_a_stop_in_a_continued_program_maps_back_to_the_layer(tmp_path):
+    from nanofactorysystem.resume_layer import layer_stop_index, resolve_part
+
+    folder, store, layer = experiment_with_layer(tmp_path)
+    store.end_session("finished")
+    lines = layer.read_text().splitlines()
+    first = plan_resume(lines, 2, len(split_program_file(layer, max_lines=150)), 60, max_lines=150)
+    program, parts = write_resume_program(lines, first, folder / "resume", layer.name, max_lines=150)
+    assert len(parts) > 1
+    for k, part in enumerate(parts, start=1):
+        origin = resolve_part(folder, part.stem)
+        assert (origin.part, origin.n_parts, origin.resume_start) == (k, len(parts), first.resume_index + 1)
+        part_lines = part.read_text().splitlines()
+        for number in range(1, len(part_lines) + 1, 7):
+            stop = layer_stop_index(lines, origin, number, max_lines=150)
+            if _is_motion(part_lines[number - 1]) and stop > first.resume_index - 1:
+                assert lines[stop] == part_lines[number - 1]
+            assert stop >= first.resume_index - 1  # never before the start of the continued program
+
+
+def _is_motion(line):
+    return line.startswith(("RAPID", "LINEAR"))
+
+
+def test_plan_takes_the_stop_of_the_continuation_run_and_never_the_older_one(tmp_path, capsys):
+    import importlib.util
+
+    folder, store, layer = experiment_with_layer(tmp_path)
+    parts = split_program_file(layer, max_lines=150)
+    store.write_log("a3200", "Initialized: 2026-11-28 13:00:00\n" + "\n".join([
+        load(parts[0].stem, 1), poll(3, 150), load(parts[1].stem, 2), poll(4, 40), poll(8, 60)]))
+    store.end_session("exception")
+    spec = importlib.util.spec_from_file_location("resume_script", Path(__file__).parents[1] / "mains" /
+                                                  "resume_layer.py")
+    script = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(script)
+
+    script.main(["plan", "--experiment", str(folder), "--max-lines", "150"])
+    first = sorted((folder / "resume").glob("*.resume_from_*.txt"))
+    assert len(first) == 1
+    first_parts = sorted((folder / "resume" / "split").glob(f"{first[0].stem}.part*.txt"))
+    # the continuation ran and stopped again in its first part (log file written by an old 'run')
+    (folder / "resume" / "split" / "A3200.log").write_text("Initialized: 2026-11-29 01:44:19\n" + "\n".join([
+        load(first_parts[0].stem, 1), poll(4, 50), poll(8, 90)]))
+    (folder / "resume" / "dry_run_A3200.log").write_text("Initialized: 2026-11-29 02:00:00\n" + "\n".join([
+        load(first_parts[-1].stem, 1), poll(3, 99999)]))  # a dry run is never read
+    capsys.readouterr()
+
+    script.main(["plan", "--experiment", str(folder), "--max-lines", "150"])
+    out = capsys.readouterr().out
+    lines = layer.read_text().splitlines()
+    part_lines = first_parts[0].read_text().splitlines()
+    second = sorted((folder / "resume").glob("*.resume_from_*.txt"), key=lambda p: p.stat().st_mtime)[-1]
+    start = int(second.stem.rsplit("_", 1)[-1])
+    stop_text = part_lines[89]
+    assert f"Used: {first_parts[0].stem}, line 90" in out
+    assert start > int(first[0].stem.rsplit("_", 1)[-1])
+    assert f"stop line: {stop_text}" in out  # line 90 of the continued part is that line of the layer
+    stop = next(i for i in range(start - 2, 0, -1) if lines[i] == stop_text)
+    assert lines[start - 1].startswith("RAPID") and 2 <= start - 1 - stop <= 3  # margin line, then next RAPID
+
+    # the same again with --part-line: the newest log is used as it is
+    script.main(["plan", "--experiment", str(folder), "--max-lines", "150", "--part-line", "90"])
+    assert f"Used: {first_parts[0].stem}, line 90" in capsys.readouterr().out
+
+
+def test_run_keeps_its_controller_log_where_plan_finds_it(tmp_path, monkeypatch):
+    import importlib.util
+
+    from nanofactorysystem.storage import ExperimentStore
+
+    folder, store, layer = experiment_with_layer(tmp_path)
+    store.end_session("finished")
+    spec = importlib.util.spec_from_file_location("resume_script", Path(__file__).parents[1] / "mains" /
+                                                  "resume_layer.py")
+    script = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(script)
+
+    path = script.store_log(folder, "Initialized: x\nCommands:\n", dry_run=False)
+    assert path.parent == folder / "resume" and path.name.startswith("A3200_")
+    assert "Initialized: x" in list(ExperimentStore.open(folder).read_logs("a3200").values())[-1]
+    dry = script.store_log(folder, "dry", dry_run=True)
+    assert dry.name == "dry_run_A3200.log"
+    assert [source for source, _ in script.controller_logs(folder) if "dry_run" in source] == []

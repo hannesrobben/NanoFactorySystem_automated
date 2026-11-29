@@ -440,6 +440,7 @@ found on the way are future todos (F18–F30, F36), not part of these todos.
   - Size: S
   - Depends on: T169
   - Layer 69 of `surface_16bit` (IFOV, 63x, 2048 µm field) stopped with task error 51 at location 5 in part 6 of 11; X was disabled afterwards, the fault itself was acknowledged by R0 before it was read. `A3200CallbackService.exe` grew from 0.03 to 1.1 GB during the print.
+  - 2026-11-29: the continuation stopped the same way after 87 s (task error 51/5, layer line 440097); with T169 the fault is now known: **X OverCurrent** (AxisFault 2). Both stops were on a `RAPID` of a hatch column along B (Y stage tracking about 2 mm per column, IFOV SIZE 0.15 mm, TRACKINGACCEL 600) while X itself hardly moves (A changes 0.25 um per column): suspect the X servo/drive (oscillation excited by the Y motion, amplifier, cable, temperature) rather than commanded X motion. Check X current and position error in the Aerotech Digital Scope during these lines (laser off) and the controller fault log.
   - Done when:
     - the next failure (with T169) names the axis fault, or the controller fault log of 2026-11-28 is read in the A3200 software;
     - the cause (e.g. position error of the IFOV tracking, process memory) is recorded in WORKLOG.md with a todo for the fix.
@@ -699,6 +700,7 @@ found on the way are future todos (F18–F30, F36), not part of these todos.
 
 ## Done
 <!-- Claude Code adds: - [x] T<n>: title — YYYY-MM-DD — 1–2 sentences on what changed — commits: `<sha>`, … -->
+- [x] T172: A continuation that stops again must continue behind the newest stop (found during the layer 69 continuation of 2026-11-29) — 2026-11-29 — `plan` reads every log of the layer (sessions and `resume/A3200_<time>.log` of each `run`), maps stops in continued programs back to the layer and takes the furthest stop; `run` keeps its log in `resume/` and in the experiment file. — commits: `427e4c7`, `17c6d83`
 - [x] T169: Task failures hid their cause and the health check passed a disabled axis (found during the DOE print of 2026-11-28) — 2026-11-28 — A task error now carries its raw code/location when the lab controller refuses `ERRORDECODE` plus the axis faults read before R0; a disabled or unhomed axis is a health problem; `System.close()` logs a failed home move instead of hiding the print error. — commits: `e5f5ac9`, `1d503ab`, `9a1a2d4`
 - [x] T170: Continue a stopped layer without exposing its printed part twice (found during the DOE print of 2026-11-28) — 2026-11-28 — `nanofactorysystem/resume_layer.py` and `mains/resume_layer.py plan|run|mark` read the stop from `/logs/a3200`, write the rest of the layer from the first `RAPID` behind it and record the layer as printed for the restart. — commits: `c9d797e`, `9a1a2d4`
 - [x] T168: Layer scanner kept the immersion oil for a drop facing down (found during the parameter-test print, follow-up of T43) — 2026-11-26 — Positive z points downwards, so for DOWN the oil above the substrate has the smaller z; the scanner now keeps the highest-z focus range for both directions (UP unchanged, maintainer decision 2026-11-26), with a regression test of the lab case. — commits: `7e9acdd`
