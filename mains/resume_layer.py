@@ -48,22 +48,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from nanofactorysystem.aerobasic.programs.split import MAX_PROGRAM_LINES  # noqa: E402
-from nanofactorysystem.resume_layer import (find_layer_stop, mark_layer_printed, plan_from_stop,  # noqa: E402
-                                            write_resume_program)
-
-
-def controller_logs(experiment: Path) -> list[tuple[str, str]]:
-    """ Every controller log of the experiment: the sessions of the experiment file and the
-    ``A3200*.log`` files of earlier ``run`` calls in ``resume/``. """
-
-    from nanofactorysystem.storage import ExperimentStore
-
-    logs = ExperimentStore.open(experiment).read_logs("a3200")
-    found = [(f"session {session}", logs[session]) for session in sorted(logs)]
-    resume = experiment / "resume"
-    if resume.is_dir():
-        found += [(str(path), path.read_text()) for path in sorted(resume.rglob("A3200*.log"))]
-    return found
+from nanofactorysystem.resume_layer import (controller_logs, find_layer_stop, mark_layer_printed,  # noqa: E402
+                                            plan_from_stop, write_resume_program)
 
 
 def make_plan(options):

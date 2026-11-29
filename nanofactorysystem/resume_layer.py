@@ -33,9 +33,10 @@ from nanofactorysystem.aerobasic.programs.split import (MAX_PROGRAM_LINES, _AXIS
                                                         _ReplayState, _arguments, _axes, _is_body_line, plan_split,
                                                         split_program_file)
 
-__all__ = ["FailurePoint", "LayerStop", "PartOrigin", "ResumePlan", "failure_point", "find_layer_stop",
-           "layer_program_for_part", "layer_stop_index", "mark_layer_printed", "plan_from_stop", "plan_resume",
-           "resolve_part", "write_resume_program"]
+__all__ = ["FailurePoint", "LayerCompleteError", "LayerStop", "PartOrigin", "ResumePlan", "controller_logs",
+           "failure_point", "find_layer_stop", "layer_program_for_part", "layer_stop_from_part", "layer_stop_index",
+           "layer_stops_from_logs", "mark_layer_printed", "part_runs", "plan_from_stop", "plan_resume", "resolve_part",
+           "source_line_of_part", "write_resume_program"]
 
 _LOAD = re.compile(r"'PROGRAM (\d+) LOAD \"[^\"]*?nfs_[0-9a-f]+_\d+_(?P<stem>[^\"\\/]+?)\.pgm\\?\"")
 _TASK_POLL = re.compile(r"\[SUCCESS\] '~STATUS \((\d+), TaskMode\) \(\1, TaskState\).*\(\1, ProgramLineNumber\)"
@@ -44,7 +45,12 @@ _PART = re.compile(r"^(?P<layer>.+)\.part(?P<k>\d+)of(?P<n>\d+)$")
 _RESUME = re.compile(r"^(?P<layer>.+)\.resume_from_(?P<start>\d+)$")
 _INITIALIZED = re.compile(r"^Initialized: (?P<time>.+)$", re.MULTILINE)
 _PART_SIZE = re.compile(r"split into parts of at most (?P<lines>\d+) lines")
+_SPLIT_NOTE = re.compile(r"^' Part (?P<k>\d+) of (?P<n>\d+) of .*\(lines (?P<begin>\d+)-(?P<end>\d+)\), split because")
 _ERROR_STATE = 8  # TaskState.error
+
+
+class LayerCompleteError(ValueError):
+    """ No laser-off move is left behind the stop line: nothing of the layer remains to be printed. """
 
 
 @dataclass
@@ -307,7 +313,7 @@ def plan_from_stop(layer_lines: list[str], stop: int, *, margin_lines: int = 1,
         if column_axis is not None and values(line)[column_axis] == column_value:
             continue
         return ResumePlan(len(layer_lines), body_start, footer_start, stop, i)
-    raise ValueError("No RAPID move is left behind the stop line: the layer is complete or nearly complete")
+    raise LayerCompleteError("No RAPID move is left behind the stop line: the layer is complete or nearly complete")
 
 
 @dataclass
@@ -418,21 +424,225 @@ def layer_stop_index(layer_lines: list[str], origin: PartOrigin, part_line: int,
     size = _PART_SIZE.search(program_lines[0]) if program_lines else None
     j = _stop_in_program(program_lines, origin.part, origin.n_parts, part_line,
                          int(size.group("lines")) if size else max_lines)
+    return _continued_to_layer(layer_lines, program_lines, origin.resume_start, j, origin.program_path.name,
+                               origin.layer_path.name)
+
+
+def _continued_to_layer(layer_lines: list[str], program_lines: list[str], resume_start: int, j: int,
+                        program_name: str = "the continued program", layer_name: str = "the layer program") -> int:
+    """ 0-based layer line of line ``j`` (0-based) of a continued program that starts at layer line ``resume_start``. """
+
     header_end, _ = _body_bounds(layer_lines)
     state = _ReplayState()
-    state.update(layer_lines[header_end:origin.resume_start - 1])
+    state.update(layer_lines[header_end:resume_start - 1])
     body0 = 1 + header_end + len(state.lines())  # note line + layer header + replay
-    first = origin.resume_start - 1
+    first = resume_start - 1
     if body0 >= len(program_lines) or program_lines[body0] != layer_lines[first]:
-        raise ValueError(f"{origin.program_path.name} does not continue {origin.layer_path.name} at line "
-                         f"{origin.resume_start}")
+        raise ValueError(f"{program_name} does not continue {layer_name} at line {resume_start}")
     if j < body0:
         return first - 1  # nothing of the continued body was written
     stop = first + j - body0
     if stop >= len(layer_lines) or program_lines[j] != layer_lines[stop]:
-        raise ValueError(f"Line {j + 1} of {origin.program_path.name} is not line {stop + 1} of "
-                         f"{origin.layer_path.name}")
+        raise ValueError(f"Line {j + 1} of {program_name} is not line {stop + 1} of {layer_name}")
     return stop
+
+
+def source_line_of_part(part_lines: list[str], source_lines: list[str], part_line: int) -> int:
+    """ 0-based line of the program a part was cut from that a reported part line corresponds to.
+
+    The part is read as it is: a part written by the split names its line range in its first line
+    (``' Part k of n of ... (lines b-e), split because ...``), so the part size of that split is not
+    needed. A file without that line must be the program itself (it ran unsplit).
+
+    Parameters
+    ----------
+    part_lines : list of str
+        Lines of the file that ran on the controller.
+    source_lines : list of str
+        Lines of the program it was cut from.
+    part_line : int
+        Program line number the task reported last (1-based; 0 if the part never started).
+
+    Returns
+    -------
+    int
+        Everything of the source up to this line counts as printed. A line in the header of
+        the part gives the line before its first body line (nothing of its body was written).
+
+    Raises
+    ------
+    ValueError
+        If the part does not belong to the source program.
+    """
+
+    body_start, footer_start = _body_bounds(source_lines)
+    index = part_line - 1
+    note = _SPLIT_NOTE.match(part_lines[0]) if part_lines else None
+    if note is None:
+        if len(part_lines) != len(source_lines) or part_lines[body_start:footer_start] != \
+                source_lines[body_start:footer_start]:
+            raise ValueError("The program that ran is neither a part of the source program nor the program itself")
+        return body_start - 1 if index < body_start else min(index, footer_start - 1)
+    begin, end = int(note.group("begin")) - 1, int(note.group("end"))
+    body0 = len(part_lines) - (len(source_lines) - footer_start) - (end - begin)
+    if body0 < 1 or begin < body_start or end > footer_start or part_lines[body0] != source_lines[begin]:
+        raise ValueError(f"The part (lines {begin + 1}-{end}) does not belong to the source program")
+    if index < body0:
+        return begin - 1
+    stop = min(begin + index - body0, end - 1)
+    if part_lines[body0 + stop - begin] != source_lines[stop]:
+        raise ValueError(f"Line {body0 + stop - begin + 1} of the part is not line {stop + 1} of the source program")
+    return stop
+
+
+def layer_stop_from_part(layer_path: Path, part_path: Path, part_line: int, *,
+                         layer_lines: Optional[list[str]] = None) -> int:
+    """ 0-based layer line up to which a program file that ran counts as printed.
+
+    The file is the layer program itself, one of its parts, a continued program
+    ``<layer>.resume_from_<N>`` or one of its parts (in ``split/`` next to the continued program).
+    Only the files are read, so the part size of any split is not needed.
+
+    Parameters
+    ----------
+    layer_path : Path
+        The layer program.
+    part_path : Path
+        The file that ran on the controller.
+    part_line : int
+        Program line number the task reported last (0 if the file never started).
+    layer_lines : list of str, optional
+        Lines of the layer program (read if not given).
+
+    Returns
+    -------
+    int
+
+    Raises
+    ------
+    ValueError
+        If the file does not belong to the layer program.
+    """
+
+    layer_path, part_path = Path(layer_path), Path(part_path)
+    if layer_lines is None:
+        layer_lines = layer_path.read_text().splitlines()
+    part_lines = part_path.read_text().splitlines()
+    match = _PART.match(part_path.stem)
+    program_stem = match.group("layer") if match else part_path.stem
+    resume = _RESUME.match(program_stem)
+    if resume is None:
+        return source_line_of_part(part_lines, layer_lines, part_line)
+    if resume.group("layer") != layer_path.stem:
+        raise ValueError(f"{part_path.name} does not continue {layer_path.name}")
+    program_path = part_path if match is None else part_path.parent.parent / f"{program_stem}{part_path.suffix}"
+    program_lines = part_lines if match is None else program_path.read_text().splitlines()
+    j = source_line_of_part(part_lines, program_lines, part_line)
+    return _continued_to_layer(layer_lines, program_lines, int(resume.group("start")), j, program_path.name,
+                               layer_path.name)
+
+
+def part_runs(log_text: str) -> dict[str, int]:
+    """ Every program loaded in a controller log with the highest line number reported after its load.
+
+    Parameters
+    ----------
+    log_text : str
+        Controller command log of one session or run.
+
+    Returns
+    -------
+    dict
+        Program stem → highest reported line (0 if no line was reported after the load).
+    """
+
+    runs: dict[str, int] = {}
+    current, task_id = None, None
+    for line in log_text.splitlines():
+        load = _LOAD.search(line)
+        if load:
+            task_id, current = int(load.group(1)), load.group("stem")
+            runs.setdefault(current, 0)
+            continue
+        poll = _TASK_POLL.search(line) if current is not None else None
+        if poll is not None and int(poll.group(1)) == task_id:
+            runs[current] = max(runs[current], int(poll.group("values").split()[-1]))
+    return runs
+
+
+def layer_stops_from_logs(experiment: Path, layer_path: Path, logs: list[tuple[str, str]], *,
+                          max_lines: int = MAX_PROGRAM_LINES) -> list[tuple[str, str, int, int]]:
+    """ Every run of a program of one layer in the controller logs, mapped to the layer.
+
+    A layer prints forward, so the highest of these stops is where the layer stands. A run whose
+    part file still exists is mapped through the file (:func:`layer_stop_from_part`); otherwise
+    through the split of the layer program with ``max_lines`` (:func:`layer_stop_index`, which
+    refuses a different part count). Runs that cannot be mapped are left out.
+
+    Parameters
+    ----------
+    experiment : Path
+        Experiment folder (continued programs are in ``resume/``).
+    layer_path : Path
+        The layer program.
+    logs : list of (str, str)
+        ``(source, log text)`` pairs (see :func:`controller_logs`).
+    max_lines : int
+        Part size for runs whose part file is gone.
+
+    Returns
+    -------
+    list of (str, str, int, int)
+        ``(source, stem, reported line, 0-based layer stop)``.
+    """
+
+    experiment, layer_path = Path(experiment), Path(layer_path)
+    layer_lines = None
+    found = []
+    prefix = layer_path.stem + "."
+    for source, text in logs:
+        for stem, line in part_runs(text).items():
+            if stem != layer_path.stem and not stem.startswith(prefix):
+                continue
+            match = _PART.match(stem)
+            program_stem = match.group("layer") if match else stem
+            if stem == layer_path.stem:
+                part = layer_path  # the layer program ran unsplit
+            elif _RESUME.match(program_stem):
+                part = experiment / "resume" / ("split" if match else "") / f"{stem}{layer_path.suffix}"
+            elif match:
+                part = layer_path.parent / "split" / f"{stem}{layer_path.suffix}"
+            else:
+                continue
+            if layer_lines is None:
+                layer_lines = layer_path.read_text().splitlines()
+            try:
+                if part.is_file():
+                    stop = layer_stop_from_part(layer_path, part, line, layer_lines=layer_lines)
+                else:
+                    origin = resolve_part(experiment, stem)
+                    if origin.layer_path.resolve() != layer_path.resolve():
+                        continue
+                    stop = layer_stop_index(layer_lines, origin, line, max_lines=max_lines)
+            except (ValueError, FileNotFoundError):
+                continue
+            found.append((source, stem, line, stop))
+    return found
+
+
+def controller_logs(experiment: Path) -> list[tuple[str, str]]:
+    """ Every controller log of an experiment: the sessions of the experiment file and the
+    ``A3200*.log`` files that ``mains/resume_layer.py run`` wrote to ``resume/`` (not its dry runs). """
+
+    from nanofactorysystem.storage import ExperimentStore
+
+    experiment = Path(experiment)
+    logs = ExperimentStore.open(experiment).read_logs("a3200")
+    found = [(f"session {session}", logs[session]) for session in sorted(logs)]
+    resume = experiment / "resume"
+    if resume.is_dir():
+        found += [(str(path), path.read_text()) for path in sorted(resume.rglob("A3200*.log"))]
+    return found
 
 
 @dataclass
