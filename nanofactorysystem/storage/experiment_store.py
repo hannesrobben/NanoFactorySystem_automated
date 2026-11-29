@@ -755,7 +755,8 @@ class ExperimentStore:
                 group.attrs["ended"] = utc_timestamp()
 
     def update_progress(self, structure: str, layer_id: Optional[int], status: str, *,
-                        started: Optional[str] = None, error: Optional[str] = None) -> None:
+                        started: Optional[str] = None, error: Optional[str] = None,
+                        stop_line: Optional[int] = None) -> None:
         """ Record the end of a layer.
 
         Parameters
@@ -768,13 +769,19 @@ class ExperimentStore:
             Start time of the layer.
         error : str, optional
             Error message of a failed layer.
+        stop_line : int, optional
+            Failed layer: 1-based line of the layer program up to which it counts as printed
+            (stored as the attribute ``stop_line`` only if given; ``restart_experiment()``
+            continues behind it, T178).
         """
 
         with self._write() as f:
             group = f[f"structures/{structure}/progress"]
-            _set_attrs(group.create_group(f"{len(group):04d}"), {
-                "layer_id": -1 if layer_id is None else int(layer_id), "session": self.session,
-                "started": started or "", "ended": utc_timestamp(), "status": status, "error": error or ""})
+            attrs = {"layer_id": -1 if layer_id is None else int(layer_id), "session": self.session,
+                     "started": started or "", "ended": utc_timestamp(), "status": status, "error": error or ""}
+            if stop_line is not None:
+                attrs["stop_line"] = int(stop_line)
+            _set_attrs(group.create_group(f"{len(group):04d}"), attrs)
             printed = sum(1 for g in group.values() if _attr(g, "status") == "ok")
             _set_attrs(_group(f, "progress"), {"current_structure": structure,
                                                "current_layer_id": -1 if layer_id is None else int(layer_id),

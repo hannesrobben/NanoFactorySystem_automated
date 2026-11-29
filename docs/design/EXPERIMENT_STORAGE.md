@@ -214,7 +214,7 @@ Children:
 |---|---|
 | `programs/layer_<iii>` | layer program text (variable-length UTF-8 string); attributes `layer_id`, `file` (relative path of the file copy), `sha256` |
 | `program` | whole-structure program (the concatenation of the layer programs). Since 1.2 (T124): gzip-compressed UTF-8 bytes (uint8, chunked) with attributes `storage = "compressed"`, `format = "txt"` (the unpack tool writes `program.txt`), `encoding`, `sha256`, `n_lines`, `n_bytes`, `file`; with `Experiment(structure_program="reference")` an empty dataset with `storage = "reference"` and the same attributes (only hash and file). Before 1.2: a variable-length UTF-8 string. `ExperimentStore.read_structure_program()` reads every form (None for a reference) |
-| `progress` | compound table, one row per layer event: `layer_id`, `session`, `started`, `ended`, `status` (`ok`/`failed`), `error` |
+| `progress` | compound table, one row per layer event: `layer_id`, `session`, `started`, `ended`, `status` (`ok`/`failed`), `error`; a failed row may carry `stop_line` (1-based layer program line up to which the layer counts as printed; the restart continues behind it, T178) |
 | `slicer` | slicer output if the program source is the slicer (§5.7) |
 | `captures/<nnnn>` | §5.6 |
 
