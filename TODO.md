@@ -445,6 +445,20 @@ found on the way are future todos (F18–F30, F36), not part of these todos.
     - `Experiment` switches IFOV off on task 1 after an early end or before the next layer;
     - the legacy `LINEAR X0 Y19` in the layer header is moved behind `IFOV OFF` or removed (golden programs re-recorded with the maintainer's approval);
     - the cause of the early end itself is recorded (log of 2026-11-29 12:53, `resume/A3200_20261129-125319.log`).
+- [ ] T176: Find why continued parts of layer 69 end early at part line ~68 780 (found during T175) [phase: B]
+  - Priority: high
+  - Size: S
+  - Depends on: T174
+  - On 2026-11-29 two parts of 79 991 lines reported "complete" without a task error at almost the same place: part 3 of `resume_from_440099` at line 68780 (byte 2 476 072, A 0.668 mm) and part 1 of `resume_from_668711` at line 68784 (byte 2 476 080, A 0.845 mm); status0 `ProgramAssociated|ProgramReset`. Different content, same position, so neither the X axis nor the content is the likely cause. The original parts of the same layer (up to 2.96 MB) ran to their last line, so it is not a plain file-size limit. A3200CallbackService used 1.17 GB at the start of the second run.
+  - Done when:
+    - the logs `resume/A3200_20261129-125319.log` and `resume/A3200_20261129-163108.log` are compared (time per part, last polls, memory, anything sent by another client);
+    - one run with `--part-lines 30000` shows whether smaller parts avoid it;
+    - the cause or the next test is recorded in `docs/design/PROGRAM_LOADING.md`.
+- [ ] T177: `test_parameter_tests.py::test_inputs_file_and_experiments` fails on `main_HR` (found during T175) [phase: B]
+  - Priority: medium
+  - Size: XS
+  - The test expects the corner spec of `mains/parametertest` as before; after the commits `f3bb4c3` "Experiment preferences" and `73394c5` "Experiment parameter" the spec differs (`skip_corner`, `CornerSpec`). Decide with the maintainer whether the scripts or the test are right.
+  - Done when: `python -m pytest` passes again with the maintainer's settings.
 - [ ] T171: Find the cause of the X axis fault in the DOE print of 2026-11-28 (found during T169) [phase: B]
   - Priority: high
   - Size: S
@@ -710,6 +724,7 @@ found on the way are future todos (F18–F30, F36), not part of these todos.
 
 ## Done
 <!-- Claude Code adds: - [x] T<n>: title — YYYY-MM-DD — 1–2 sentences on what changed — commits: `<sha>`, … -->
+- [x] T175: Write the rest of a stopped layer in smaller parts (found during the layer 69 continuation of 2026-11-29) — 2026-11-29 — `resume_layer.py --part-lines N` sets the size of the rest's parts while `--max-lines` stays the size of the original split; the size is written into the first line of the rest program and used to map a later stop in it. Cause of the early ends: T176. — commits: `89212ef`
 - [x] T173: Continuing a layer after an early end failed with task error 229 at line 4 (found during the layer 69 continuation of 2026-11-29) — 2026-11-29 — the early-ended part left IFOV on, and line 4 of every layer program (`LINEAR X0 Y19`) comes before the header's `IFOV OFF`; `resume_layer.py run` now runs `IFOV OFF` on task 1 first. Moving the legacy line behind `IFOV OFF` in the generator and reading axis faults on an early end are open in T174. — commits: see WORKLOG
 - [x] T172: A continuation that stops again must continue behind the newest stop (found during the layer 69 continuation of 2026-11-29) — 2026-11-29 — `plan` reads every log of the layer (sessions and `resume/A3200_<time>.log` of each `run`), maps stops in continued programs back to the layer and takes the furthest stop; `run` keeps its log in `resume/` and in the experiment file. — commits: `427e4c7`, `17c6d83`
 - [x] T169: Task failures hid their cause and the health check passed a disabled axis (found during the DOE print of 2026-11-28) — 2026-11-28 — A task error now carries its raw code/location when the lab controller refuses `ERRORDECODE` plus the axis faults read before R0; a disabled or unhomed axis is a health problem; `System.close()` logs a failed home move instead of hiding the print error. — commits: `e5f5ac9`, `1d503ab`, `9a1a2d4`
