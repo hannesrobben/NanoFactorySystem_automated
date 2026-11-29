@@ -442,9 +442,15 @@ found on the way are future todos (F18–F30, F36), not part of these todos.
   - On 2026-11-29 a part reported "complete" at line 68780 of 79991 (no task error); its footer never ran and IFOV stayed on, so the next program failed at its line 4 (`LINEAR X0 Y19` before `IFOV OFF`, legacy line of the program generator).
   - Done when:
     - the early-end path reads and reports the axis faults and task status like a task error;
-    - `Experiment` switches IFOV off on task 1 after an early end or before the next layer;
+    - `Experiment` switches IFOV off on task 1 after an early end or before the next layer (done in T178: before every continuation and before the first layer of a restarted IFOV structure);
     - the legacy `LINEAR X0 Y19` in the layer header is moved behind `IFOV OFF` or removed (golden programs re-recorded with the maintainer's approval);
     - the cause of the early end itself is recorded (log of 2026-11-29 12:53, `resume/A3200_20261129-125319.log`).
+- [ ] T179: Continue a stopped layer behind its stop also with the library loader (found during T178) [phase: B]
+  - Priority: medium
+  - Size: S
+  - Depends on: T178, T129
+  - T178 continues a stopped layer only on the ASCII path (`_run_layer`); `ProgramRunner` does not report the last line of the part that failed, so with `program_loader="library"` a failed layer is still printed again from its start.
+  - Done when: the runner's failure carries the part and its last reported line, `_print_layers_with_library` continues the layer like the ASCII path, and the restart uses the stored stop for both loaders.
 - [ ] T176: Find why continued parts of layer 69 end early at part line ~68 780 (found during T175) [phase: B]
   - Priority: high
   - Size: S
@@ -726,6 +732,7 @@ found on the way are future todos (F18–F30, F36), not part of these todos.
 
 ## Done
 <!-- Claude Code adds: - [x] T<n>: title — YYYY-MM-DD — 1–2 sentences on what changed — commits: `<sha>`, … -->
+- [x] T178: `restart_experiment` continues stopped layers by itself; one entry point after print errors (maintainer request 2026-11-30) — 2026-11-30 — a layer that stops (early end, task error) is continued behind the last reported line in the same run if the controller is healthy after R0/R1 (IFOV off first, at most 5 times per layer); the failure is stored with `stop_line`; `restart_experiment()` continues failed layers behind the furthest stop from the file or the controller logs (refuses layers that cannot be continued unless `--from-start`); `mains/restart_experiment.py --experiment --part-lines (default 30 000) --max-continuations --from-start --continue-on-failure`. — commits: see WORKLOG
 - [x] T175: Write the rest of a stopped layer in smaller parts (found during the layer 69 continuation of 2026-11-29) — 2026-11-29 — `resume_layer.py --part-lines N` sets the size of the rest's parts while `--max-lines` stays the size of the original split; the size is written into the first line of the rest program and used to map a later stop in it. Cause of the early ends: T176. — commits: `89212ef`
 - [x] T173: Continuing a layer after an early end failed with task error 229 at line 4 (found during the layer 69 continuation of 2026-11-29) — 2026-11-29 — the early-ended part left IFOV on, and line 4 of every layer program (`LINEAR X0 Y19`) comes before the header's `IFOV OFF`; `resume_layer.py run` now runs `IFOV OFF` on task 1 first. Moving the legacy line behind `IFOV OFF` in the generator and reading axis faults on an early end are open in T174. — commits: see WORKLOG
 - [x] T172: A continuation that stops again must continue behind the newest stop (found during the layer 69 continuation of 2026-11-29) — 2026-11-29 — `plan` reads every log of the layer (sessions and `resume/A3200_<time>.log` of each `run`), maps stops in continued programs back to the layer and takes the furthest stop; `run` keeps its log in `resume/` and in the experiment file. — commits: `427e4c7`, `17c6d83`

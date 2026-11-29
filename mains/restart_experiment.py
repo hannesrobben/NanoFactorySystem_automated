@@ -1,22 +1,89 @@
-"""Restart an aborted experiment on the lab PC.
+"""Restart an aborted or stopped experiment on the lab PC: the single entry point after any print error.
 
-Set ``exp_path`` to the experiment folder (the one containing experiment.h5, or
-experiment_dictionary.json and structures.json in folders written before the experiment file
-existed) and run this script. Parameters and progress are read from the experiment file; an
-old folder is imported into a new experiment file first. The experiment keeps its UUID, and
-every layer that was not printed in an earlier run is printed, also after several aborts.
+Run it with the experiment folder (the one containing experiment.h5, or experiment_dictionary.json
+and structures.json in folders written before the experiment file existed)::
+
+    python restart_experiment.py --experiment "C:\\...\\DOE_circle_V2-A_20261128-1302"
+    python restart_experiment.py --experiment "..." --part-lines 30000 --max-continuations 5
+
+Parameters and progress are read from the experiment file; an old folder is imported into a new
+experiment file first. The experiment keeps its UUID. Every layer that was not printed in an
+earlier run is printed, also after several aborts.
+
+A layer that stopped in the middle (early end, task error, abort) is continued behind the furthest
+point any earlier run reached, so nothing is exposed twice (T178). The stop comes from the
+experiment file or from the controller logs of every session (including runs of
+``resume_layer.py``). While printing, a layer that stops again is continued in the same run as soon
+as the controller is healthy after recovery R0/R1 (at most ``--max-continuations`` times per
+layer); IFOV is switched off first. Only if the controller stays unhealthy (e.g. an axis disabled)
+does printing stop; fix the cause and run this script again.
+
+Command-line options (``python restart_experiment.py --help`` prints the same)::
+
+    --experiment PATH         experiment folder (with experiment.h5); required
+    --part-lines N            maximum lines per program part (default 30000; 0: the experiment's
+                              default, 80 000 for the ASCII loader). It may differ from the earlier
+                              runs: where a layer stopped is read from the part files themselves.
+    --max-continuations N     how often a layer that stops is continued in the same run
+                              (default 5; 0: never, printing stops at the first stop instead)
+    --from-start              print failed layers again from their start (the behaviour before
+                              T178, double exposure), e.g. for structures whose programs switch the
+                              laser in their body and cannot be continued
+    --continue-on-failure     if a layer can neither be finished nor continued, go on with the next
+                              layer instead of stopping (leaves the layer for reprint_layers)
+
+Examples::
+
+    python restart_experiment.py --experiment "C:\\...\\DOE_circle_V2-A_20261128-1302"
+    python restart_experiment.py --experiment "..." --part-lines 20000 --max-continuations 3
+    python restart_experiment.py --experiment "..." --from-start
 """
+import argparse
+
 from nanofactorysystem.experiment import Experiment
 
+DEFAULT_PART_LINES = 30000  # 80 000-line parts ended early on 2026-11-29, 30 000-line parts ran (T176)
 
-def restart(path, backend=None):
-    """ Resume printing the experiment stored in ``path``. """
-    with Experiment(**Experiment.parameters_from_dictionary(path), backend=backend) as experiment:
+
+def restart(path, backend=None, **options):
+    """ Resume printing the experiment stored in ``path``.
+
+    Parameters
+    ----------
+    path : str or Path
+        Experiment folder.
+    backend : optional
+        ``None`` for the lab hardware, ``"dummy"`` or a ``DummyBackend`` for a dry run.
+    **options
+        Passed to :class:`Experiment` (e.g. ``max_program_lines``, ``max_layer_continuations``,
+        ``continue_failed_layers``).
+    """
+
+    with Experiment(**Experiment.parameters_from_dictionary(path), backend=backend, **options) as experiment:
         experiment.restart_experiment()
 
 
-exp_path = r"C:\Users\Nanofactory\Desktop\Hannes\Experiment data\test2_program\TEST_aerotech_1"
+def main(argv=None):
+    parser = argparse.ArgumentParser(description="Restart a stopped experiment; continues stopped layers behind "
+                                                 "their stop without exposing anything twice")
+    parser.add_argument("--experiment", required=True, help="experiment folder (with experiment.h5)")
+    parser.add_argument("--part-lines", type=int, default=DEFAULT_PART_LINES,
+                        help=f"maximum lines per program part (default {DEFAULT_PART_LINES}; 0: the experiment's "
+                             f"default, 80 000 for the ASCII loader)")
+    parser.add_argument("--max-continuations", type=int, default=5,
+                        help="how often a layer that stops is continued in the same run (0: never, stop instead)")
+    parser.add_argument("--from-start", action="store_true",
+                        help="print failed layers again from their start (double exposure; behaviour before T178)")
+    parser.add_argument("--continue-on-failure", action="store_true",
+                        help="go on with the next layer when a layer cannot be continued (leaves gaps for "
+                             "reprint_layers); default: stop")
+    options = parser.parse_args(argv)
+    restart(options.experiment,
+            max_program_lines=options.part_lines or "auto",
+            max_layer_continuations=options.max_continuations,
+            continue_failed_layers=not options.from_start,
+            stop_on_failure=not options.continue_on_failure)
+
 
 if __name__ == "__main__":
-    restart(exp_path)
-
+    main()

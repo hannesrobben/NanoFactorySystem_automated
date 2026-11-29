@@ -51,6 +51,8 @@ from nanofactorysystem.storage.legacy import LegacyExperiment, is_legacy_folder,
 from nanofactorysystem.storage.summary import SUMMARY_NAME, format_table, summary
 from nanofactorysystem.overview import Mosaic, field_of_view_um, grid_positions, stitch
 from nanofactorysystem.reprint import missing_layers, select_layers
+from nanofactorysystem.resume_layer import (LayerCompleteError, controller_logs, layer_stop_from_part,
+                                            layer_stops_from_logs, plan_from_stop, write_resume_program)
 from nanofactorysystem.resin_drop import drop_outline, has_drop_boundary
 from nanofactorysystem.time_estimate import (DEFAULT_LAYER_OVERHEAD_S, TimeEstimate, estimate_program_s,
                                              format_duration)
@@ -180,7 +182,9 @@ class Experiment(object):
                  optimize_programs: bool = False,
                  structure_program: str = "compressed",
                  max_r1_per_structure: int = 2,
-                 confirm_recovery: Optional[Callable[[str], bool]] = None):
+                 confirm_recovery: Optional[Callable[[str], bool]] = None,
+                 max_layer_continuations: int = 5,
+                 continue_failed_layers: bool = True):
         """ Experiment on one substrate.
 
         Only the newer parameters are documented here; see the class
@@ -309,6 +313,16 @@ class Experiment(object):
             was printed. Default: a message box on the lab hardware (a console
             message is too easy to miss), never on the dummy backend. A GUI
             passes its own dialog (T96).
+        max_layer_continuations : int
+            A layer that stops in the middle (early end, task error) is continued behind the
+            stop in the same run, at most this many times per layer, if the controller is
+            healthy after recovery R0/R1 (T178). The rest starts at the first laser-off move
+            behind the last reported line, so no printed line is exposed twice. 0 switches
+            this off (the layer is then continued by ``restart_experiment()``).
+        continue_failed_layers : bool
+            ``restart_experiment()`` continues a failed layer behind its stop (from the
+            experiment file or the controller logs) instead of printing it again from its
+            start (T178). False restores the former behaviour (T128: double exposure).
 
         Raises
         ------
@@ -330,6 +344,8 @@ class Experiment(object):
             raise ValueError(f"program_loader must be 'ascii' or 'library', not {program_loader!r}")
         self.optimize_programs = bool(optimize_programs)
         self.max_r1_per_structure = int(max_r1_per_structure)
+        self.max_layer_continuations = int(max_layer_continuations)
+        self.continue_failed_layers = bool(continue_failed_layers)
         self._confirm_recovery = confirm_recovery
         self._r1_used: dict[str, int] = {}
         self.structure_program_mode = str(structure_program).lower()
@@ -1942,10 +1958,13 @@ class Experiment(object):
         export_progress(self.store.read(include_captures=False), self.path)
         self._save_exp_dict()
         self._write_summary()
+        stop = getattr(error, "layer_stop", None)
+        where = (f"continues layer {layer_id} behind layer line {stop + 1} (nothing is exposed twice)"
+                 if stop is not None and self.continue_failed_layers else f"prints layer {layer_id} again")
         raise PrintStoppedError(
             f"Printing of '{name}' stopped at layer {layer_id}: {error}. Nothing after this layer was "
-            f"printed. Fix the cause, then restart_experiment() prints layer {layer_id} again and "
-            f"continues (T128).") from error
+            f"printed. Fix the cause, then run  python restart_experiment.py --experiment \"{self.path}\"  : "
+            f"it {where} and continues with the following layers (T128, T178).") from error
 
     def _print_layers_with_library(self, files: list[Path], layer_parts: dict[Path, list[Path]], name: str,
                                    center_mm: dict, dhm_image_count: int) -> bool:
@@ -1990,13 +2009,22 @@ class Experiment(object):
                 remaining = [(lid, path) for lid, path in remaining if lid not in done and lid != layer_id]
         return failed
 
-    def _run_layer(self, parts: list[Path]) -> None:
+    def _run_layer(self, parts: list[Path], layer_path: Optional[Path] = None) -> None:
         """ Run the program files of one layer as task 1, one after another, and wait until each has finished.
+
+        Parameters
+        ----------
+        parts : list of Path
+            The layer program, its parts, or a continued program and its parts.
+        layer_path : Path, optional
+            The layer program, to say where the layer stopped (T178).
 
         Raises
         ------
         AerotechError
-            If a program fails; with several parts the message names the part.
+            If a program fails; with several parts the message names the part. The error has the
+            attribute ``layer_stop``: the 0-based line of the layer program up to which the layer
+            counts as printed (the last line the task reported), or None if that is not known.
         """
 
         for k, part in enumerate(parts, start=1):
@@ -2006,13 +2034,102 @@ class Experiment(object):
                 task.wait_to_finish()
                 task.finish()
             except AerotechError as error:
-                # Stop the task and remove the program, so that the next program can be loaded (T127/T128);
-                # run_program_as_task cleans up after its own failures
+                line = 0  # a part that was not loaded or started wrote nothing
                 if task is not None:
+                    try:
+                        line = int(task.current_line or 0)
+                    except Exception:  # noqa: BLE001 - the original error is the one to report
+                        line = None
+                    # Stop the task and remove the program, so that the next program can be loaded (T127/T128);
+                    # run_program_as_task cleans up after its own failures
                     task.abort()
+                stop = self._layer_stop(layer_path, Path(part), line)
                 if len(parts) == 1:
+                    error.layer_stop = stop
                     raise
-                raise type(error)(f"part {k} of {len(parts)} ({Path(part).name}): {error}") from error
+                wrapped = type(error)(f"part {k} of {len(parts)} ({Path(part).name}): {error}")
+                wrapped.layer_stop = stop
+                raise wrapped from error
+
+    def _layer_stop(self, layer_path: Optional[Path], part: Path, line: Optional[int]) -> Optional[int]:
+        """ 0-based layer line up to which a stopped part counts as printed, or None (T178). """
+
+        if layer_path is None or line is None:
+            return None
+        try:
+            return layer_stop_from_part(layer_path, part, line)
+        except (ValueError, OSError) as error:
+            self.log.warning(f"Where {part.name} stopped (line {line}) cannot be mapped to {Path(layer_path).name}: "
+                             f"{error}")
+            return None
+
+    def _rest_of_layer(self, name: str, layer_id: int, layer_path: Path, stop: int) -> list[Path]:
+        """ Write the rest of a layer behind a stop line and return the files to run (T178).
+
+        Returns an empty list if nothing is left behind the stop (the layer counts as printed).
+        """
+
+        lines = Path(layer_path).read_text().splitlines()
+        try:
+            plan = plan_from_stop(lines, stop)
+        except LayerCompleteError:
+            self.log.warning(f"Layer {layer_id} of {name}: no laser-off move is left behind layer line {stop + 1}; "
+                             f"the layer counts as printed (T178)")
+            return []
+        _, parts = write_resume_program(lines, plan, self.path / "resume", Path(layer_path).name,
+                                        max_lines=self.max_program_lines or 10 ** 9)
+        self.log.warning(f"Layer {layer_id} of {name} continues behind layer line {stop + 1}: lines "
+                         f"{plan.resume_index + 1}-{plan.footer_start} in {len(parts)} part(s), "
+                         f"{plan.skipped_lines} line(s) skipped, nothing is exposed twice (T178)")
+        return parts
+
+    @staticmethod
+    def _uses_ifov(layer_path: Path, head_lines: int = 300) -> bool:
+        """ True if the header of a layer program switches IFOV on. """
+
+        with open(layer_path) as f:
+            for i, line in enumerate(f):
+                if i >= head_lines:
+                    return False
+                if line.strip().upper() == "IFOV ON":
+                    return True
+        return False
+
+    def _switch_ifov_off(self) -> None:
+        """ Run ``IFOV OFF`` as a program on task 1 (T173, T178).
+
+        A part that ended early never ran its footer and left IFOV on; every layer program moves
+        ``LINEAR X.. Y..`` before its own ``IFOV OFF``, which then fails with task error 229.
+        Nothing moves.
+        """
+
+        program = self.path / "resume" / "ifov_off.pgm"
+        program.parent.mkdir(parents=True, exist_ok=True)
+        program.write_text("' Switch IFOV off on task 1 before a layer is printed after a stop (T178)\n"
+                           "IFOV OFF\nEND PROGRAM\n")
+        task = self.a3200.run_program_as_task(program, task_id=1)
+        try:
+            task.wait_to_finish()
+            task.finish()
+        except AerotechError:
+            task.abort()
+            raise
+        self.log.info("IFOV switched off on task 1")
+
+    def _ready_to_continue(self, name: str, layer_id: int, layer_path: Path) -> bool:
+        """ Recovery R0/R1 and a health check after a stopped layer; IFOV off. True if the layer can go on (T178). """
+
+        try:
+            report = self.check_controller(f"after the stop of layer {layer_id} of {name}, before continuing it",
+                                           recover=True, structure=name)
+            if not report.ok:
+                return False
+            if self._uses_ifov(layer_path):
+                self._switch_ifov_off()
+        except Exception as error:  # noqa: BLE001 - then printing stops with the original error
+            self.log.error(f"Layer {layer_id} of {name} cannot be continued now: {error}")
+            return False
+        return True
 
     def log_duration(self) -> None:
         """ Log the actual printing time next to the expected one (T28). """
@@ -2108,8 +2225,12 @@ class Experiment(object):
                         name: str,
                         power: float,
                         dhm_image_count: int = 0,
-                        restart: bool = False):
+                        restart: bool = False,
+                        resume_from: Optional[dict[int, int]] = None):
         """ Print the given layer programs of one structure in the order of the drop direction.
+
+        A layer that stops in the middle is continued behind the stop in the same run, if the
+        controller is healthy after recovery (at most ``max_layer_continuations`` times, T178).
 
         Parameters
         ----------
@@ -2124,7 +2245,11 @@ class Experiment(object):
         dhm_image_count : int
             DHM images per capture.
         restart : bool
-            Skip the "before" capture (the structure was started earlier).
+            Skip the "before" capture (the structure was started earlier) and switch IFOV off
+            on task 1 before the first layer (an earlier run may have left it on).
+        resume_from : dict, optional
+            Layer id → 0-based layer line up to which that layer was printed in an earlier run;
+            such a layer is printed from behind that line (T178).
 
         Raises
         ------
@@ -2138,10 +2263,15 @@ class Experiment(object):
         """
 
         self._ensure_structure(name, pgm_files_list, x, y, power, dhm_image_count)
+        resume_from = dict(resume_from or {})
         # Every layer must be loadable before the first one is printed: too long programs are split (or were
-        # split by the build); a program that cannot be split raises ProgramSplitError here (T125)
-        layer_parts = self._prepare_layers([Path(p) for p in pgm_files_list], name)
+        # split by the build); a program that cannot be split raises ProgramSplitError here (T125). A layer
+        # continued behind an earlier stop runs as its rest, written when it is its turn (T178).
+        layer_parts = self._prepare_layers([Path(p) for p in pgm_files_list
+                                            if self._layer_id(p) not in resume_from], name)
         self._ensure_controller_ready(name)
+        if restart and self.program_loader == "ascii" and pgm_files_list and self._uses_ifov(Path(pgm_files_list[0])):
+            self._switch_ifov_off()
         self.store.set_status(schema.STATUS_PRINTING)
         self.store.set_structure_status(name, "printing")
 
@@ -2171,23 +2301,46 @@ class Experiment(object):
                                                      name, structure_center_absolute_mm, dhm_image_count)
             layer_indices = []
         for index in layer_indices:
-            layer_pgm_path = pgm_files_list[index]
+            layer_pgm_path = Path(pgm_files_list[index])
             layer_id = self._layer_id(layer_pgm_path)
             started = utc_timestamp()
-            try:
-                # A program longer than max_program_lines runs as several parts (T125)
-                self._run_layer(layer_parts[Path(layer_pgm_path)])
-                self.store.update_progress(name, layer_id, "ok", started=started)
-                # The parts of a printed layer are not needed any more (the layer program is in the file)
-                remove_parts(layer_pgm_path)
-                self.measure(structure_center_absolute_mm, structure=name, phase="layer", layer_id=layer_id,
-                             dhm_image_count=dhm_image_count)
-            except AerotechError as e:
-                self.log.error(f"Program failed for {name}: {e}")
-                failed = True
-                self.store.update_progress(name, layer_id, "failed", started=started, error=str(e))
-                if self.stop_on_failure:
-                    self._stop_printing(name, layer_id, e)
+            if layer_id in resume_from:
+                parts = self._rest_of_layer(name, layer_id, layer_pgm_path, resume_from[layer_id])
+            else:
+                parts = layer_parts[layer_pgm_path]  # several parts above max_program_lines (T125)
+            continuations = 0
+            while True:
+                recorded = False
+                try:
+                    if parts:
+                        self._run_layer(parts, layer_pgm_path)
+                    self.store.update_progress(name, layer_id, "ok", started=started)
+                    recorded = True
+                    # The parts of a printed layer are not needed any more (the layer program is in the file)
+                    remove_parts(layer_pgm_path)
+                    self.measure(structure_center_absolute_mm, structure=name, phase="layer", layer_id=layer_id,
+                                 dhm_image_count=dhm_image_count)
+                    break
+                except AerotechError as e:
+                    stop = None if recorded else getattr(e, "layer_stop", None)
+                    self.log.error(f"Program failed for {name}: {e}")
+                    self.store.update_progress(name, layer_id, "failed", started=started, error=str(e),
+                                               stop_line=None if stop is None else stop + 1)
+                    # T178: continue the layer behind the stop in this run if the controller is healthy again
+                    rest = None
+                    if stop is not None and continuations < self.max_layer_continuations:
+                        try:
+                            rest = self._rest_of_layer(name, layer_id, layer_pgm_path, stop)
+                        except ValueError as plan_error:
+                            self.log.error(f"Layer {layer_id} of {name} cannot be continued: {plan_error}")
+                    if rest is not None and self._ready_to_continue(name, layer_id, layer_pgm_path):
+                        continuations += 1
+                        parts, started = rest, utc_timestamp()
+                        continue
+                    failed = True
+                    if self.stop_on_failure:
+                        self._stop_printing(name, layer_id, e)
+                    break
             export_progress(self.store.read(include_captures=False), self.path)
         t2 = time.time()
         self.log.info(f"Making {name} took {t2 - t1:.2f}s")
@@ -2235,10 +2388,15 @@ class Experiment(object):
         works after any number of aborts. Structures that were never started
         get their "before" capture.
 
+        T178: with ``continue_failed_layers`` (default) a failed layer is not printed again from its
+        start but continued behind the furthest point any earlier run reached (stored with the
+        failure, or read from the controller logs of every session and of ``resume_layer.py``).
+
         Raises
         ------
         ValueError
-            If the experiment has no built structures.
+            If the experiment has no built structures, or a failed layer has to be continued but
+            where it stopped is not known.
         """
 
         record = self.store.read()
@@ -2259,6 +2417,7 @@ class Experiment(object):
             layer_files = sorted((Path(f) for f in config["layer_files"]
                                   if self._layer_id(f) not in skip), key=self._layer_id)
             started = bool(events) or structure.status == "printing"
+            resume_from = self._restart_stops(structure.name, events, layer_files)
             self.log.info(f"Resuming structure '{structure.name}': {len(layer_files)} of {structure.n_layers} "
                           f"layers left")
             self.print_structure(
@@ -2268,13 +2427,66 @@ class Experiment(object):
                 name=structure.name,
                 power=config["power"],
                 dhm_image_count=config["number of dhm images"],
-                restart=started
+                restart=started,
+                resume_from=resume_from,
             )
         if self.overview_capture:
             self.capture_overview("after")
         self.store.set_status(schema.STATUS_FINISHED)
         self._save_exp_dict()
         self.log.info("Experiment summary:\n" + format_table(self._write_summary()))
+
+    def _restart_stops(self, name: str, events: list[dict], layer_files: list[Path]) -> dict[int, int]:
+        """ Where each failed layer that the restart prints stands: layer id → 0-based layer line (T178).
+
+        The furthest of: the stops stored with the failures, and every run of a program of the layer
+        in the controller logs (sessions of the experiment file, ``resume/A3200*.log``).
+
+        Raises
+        ------
+        ValueError
+            If a failed layer is to be continued but no stop of it is known.
+        """
+
+        printed = {e["layer_id"] for e in events if e.get("status") == "ok"}
+        failed = {e["layer_id"] for e in events if e.get("status") != "ok"} - printed
+        to_print = {self._layer_id(f): Path(f) for f in layer_files}
+        failed &= to_print.keys()
+        if not failed or not self.continue_failed_layers:
+            return {}
+        if self.program_loader != "ascii":
+            self.log.warning(f"Structure '{name}': failed layers {sorted(failed)} are printed again from their start "
+                             f"(continuing behind the stop needs the ASCII loader, T178)")
+            return {}
+        try:
+            logs = controller_logs(self.path)
+        except Exception as error:  # noqa: BLE001 - the stored stops may be enough
+            self.log.warning(f"The controller logs cannot be read: {error}")
+            logs = []
+        sizes = sorted({MAX_PROGRAM_LINES, *([self.max_program_lines] if self.max_program_lines else [])})
+        stops = {}
+        for layer_id in sorted(failed):
+            path = to_print[layer_id]
+            found = [int(e["stop_line"]) - 1 for e in events if e.get("layer_id") == layer_id and "stop_line" in e]
+            for size in sizes:
+                found += [stop for *_, stop in layer_stops_from_logs(self.path, path, logs, max_lines=size)]
+            if not found:
+                raise ValueError(
+                    f"Layer {layer_id} of '{name}' failed, but where it stopped is neither in the experiment file nor "
+                    f"in the controller logs. Continue it with  mains/resume_layer.py plan --part-line N --stem ... , "
+                    f"or restart with --from-start to print it again from its start (double exposure).")
+            stops[layer_id] = max(found)
+            try:
+                plan_from_stop(path.read_text().splitlines(), stops[layer_id])
+            except LayerCompleteError:
+                pass
+            except ValueError as error:
+                raise ValueError(f"Layer {layer_id} of '{name}' failed at layer line {stops[layer_id] + 1} and cannot "
+                                 f"be continued behind it: {error}. Restart with --from-start to print it again from "
+                                 f"its start (double exposure).") from error
+            self.log.info(f"Layer {layer_id} of '{name}' stopped at layer line {stops[layer_id] + 1} (furthest of "
+                          f"{len(found)} run(s)); the restart continues behind it (T178)")
+        return stops
 
     def _layers_to_skip_on_restart(self, events: list[dict], name: str) -> set[int]:
         """ Layers :meth:`restart_experiment` does not print: printed ones, and failed ones behind a printed layer.

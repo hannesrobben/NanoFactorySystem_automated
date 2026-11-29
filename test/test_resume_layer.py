@@ -338,3 +338,48 @@ def test_a_rest_with_smaller_parts_is_mapped_with_its_own_part_size(tmp_path, ca
     assert stop.point.stem == rest_parts[1].stem
     assert lines[stop.stop_index] == part_lines[stop_line - 1]
     assert stop.stop_index > int(program.stem.rsplit("_", 1)[-1])
+
+
+def test_a_part_maps_itself_through_its_note_line_like_the_split(tmp_path):
+    """ T178: the file that ran says which lines it holds, so no part size is needed. """
+    from nanofactorysystem.resume_layer import _stop_in_program, layer_stop_from_part, source_line_of_part
+
+    lines = layer_program(columns=40)
+    path = tmp_path / "program_s.003.txt"
+    path.write_text("\n".join(lines) + "\n")
+    parts = split_program_file(path, max_lines=150)
+    assert len(parts) > 2
+    for k, part in enumerate(parts, start=1):
+        part_lines = part.read_text().splitlines()
+        for number in range(0, len(part_lines) + 1):
+            expected = _stop_in_program(lines, k, len(parts), number, 150) if number else None
+            got = source_line_of_part(part_lines, lines, number)
+            if expected is not None:
+                assert got == expected
+            assert layer_stop_from_part(path, part, number) == got
+    # the unsplit program maps to itself; a part of another program is refused
+    assert source_line_of_part(lines, lines, 30) == 29
+    with pytest.raises(ValueError):
+        source_line_of_part(parts[1].read_text().splitlines(),
+                            [line.replace(" A", " A1") for line in lines], 60)
+
+
+def test_a_rest_part_maps_through_the_rest_program_to_the_layer(tmp_path):
+    from nanofactorysystem.resume_layer import layer_stop_from_part, part_runs
+
+    lines = layer_program(columns=40)
+    path = tmp_path / "program_s.003.txt"
+    path.write_text("\n".join(lines) + "\n")
+    plan = plan_resume(lines, 1, 1, 200, max_lines=10_000)
+    program, parts = write_resume_program(lines, plan, tmp_path / "resume", path.name, max_lines=70)
+    assert len(parts) > 1
+    for part in parts:
+        part_lines = part.read_text().splitlines()
+        for number in range(1, len(part_lines) + 1, 5):
+            stop = layer_stop_from_part(path, part, number)
+            assert stop >= plan.resume_index - 1
+            if part_lines[number - 1].startswith(("RAPID A", "LINEAR A")) and stop >= plan.resume_index:
+                assert lines[stop] == part_lines[number - 1]
+    log = "\n".join([load(parts[0].stem, 1), poll(4, 10), poll(3, 40), load("ifov_off", 2), poll(3, 3),
+                     load(parts[1].stem, 3), poll(4, 12)])
+    assert part_runs(log) == {parts[0].stem: 40, "ifov_off": 3, parts[1].stem: 12}
