@@ -66,10 +66,23 @@ def test_dry_program_switches_the_laser_off_and_scales_the_feed_rates():
 
     assert dry[:6] == ["GALVO LASEROVERRIDE A OFF", "$AO[0].A=0", "F2.5", "AF2.5", "BF2.5", "ZF0.5"]
     assert dry[7:10] == ["RAPID A-1.0 B-1.0", "LINEAR A-1.0 B-0.99 F2", "' F9 in a comment"]
-    assert info == {"gate_lines": 1, "power_lines": 1, "feed_words": 5}
+    assert info == {"gate_lines": 1, "power_lines": 1, "feed_words": 5, "critical_lines": 0, "xy_lines": 0}
     assert probe.dry_program(lines)[0][2:6] == ["F5", "AF5", "BF5", "ZF1"]
     with pytest.raises(ValueError, match="cannot be made dry"):
         probe.dry_program(["LINEAR A1 B1"])
+
+
+def test_dry_program_can_drop_the_critical_section_and_the_xy_header_move():
+    probe = _probe()
+    lines = ["' Part 15 of 16", "LINEAR X0.0000000000 Y19.0000000000", "LOOKAHEAD FAST", "CRITICAL START",
+             "GALVO LASEROVERRIDE A AUTO", "LINEAR X1 Y2", "LINEAR A1 B1", "CRITICAL END", "IFOV OFF"]
+
+    dry, info = probe.dry_program(lines, no_critical=True, no_xy_line=True)
+
+    assert dry[1] == "' (probe) LINEAR X0.0000000000 Y19.0000000000" and dry[3] == "' (probe) CRITICAL START"
+    assert dry[5] == "LINEAR X1 Y2"  # behind the setup: kept
+    assert dry[7] == "' (probe) CRITICAL END" and info["critical_lines"] == 2 and info["xy_lines"] == 1
+    assert probe.dry_program(lines)[0][1:4] == lines[1:4]
 
 
 def test_synthetic_probe_runs_on_the_simulated_controller(test_config, dummy_backend, tmp_path):

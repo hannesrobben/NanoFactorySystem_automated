@@ -9,6 +9,9 @@ Two kinds of runs, both with the laser off; everything happens on task 1 like a 
                - same line at half speed           -> a line/program limit
                - about the same time, fewer lines  -> something stops the task after a time
                - runs to the end dry               -> it depends on the laser or on the real print
+               ``--no-critical`` comments out ``CRITICAL START``/``END`` (the whole layer is one
+               critical section), ``--no-xy-line`` the legacy ``LINEAR X0 Y19`` before the setup:
+               if the part then runs past the line where it stopped, that block is the cause.
 ``synthetic``  ``--seconds 120``: slow 2 µm galvo moves (A only), IFOV off, laser off, few lines. If
                this also ends after ~50 s, neither the program content nor IFOV is the cause.
 
@@ -19,6 +22,8 @@ Usage (``mains/`` as working directory; the axes must be enabled and homed)::
 
     python lab_checks/early_end_probe.py part --file "...\\program_surface_16bit.068.resume_from_83197.part01of40.txt"
     python lab_checks/early_end_probe.py part --file "..." --feed-scale 0.5
+    python lab_checks/early_end_probe.py part --file "..." --no-critical
+    python lab_checks/early_end_probe.py part --file "..." --no-xy-line
     python lab_checks/early_end_probe.py synthetic --seconds 120
     (add --repeat 3 to run the same program several times)
 """
@@ -36,9 +41,13 @@ _POWER = re.compile(r"^(\s*\$AO\[0\]\.A\s*=\s*)(.+)$", re.IGNORECASE)
 _FEED = re.compile(r"(?<![A-Z$])F(-?\d+(?:\.\d*)?)", re.IGNORECASE)
 _FEED_LINE = re.compile(r"^(\s*[A-Z]?F)(-?\d+(?:\.\d*)?)(\s*)$", re.IGNORECASE)  # F5, AF5, BF5, ZF1
 _MOTION = re.compile(r"^\s*(RAPID|LINEAR|G0|G1)\b", re.IGNORECASE)
+_CRITICAL = re.compile(r"^\s*CRITICAL\s+(START|END)\b", re.IGNORECASE)
+_SETUP = re.compile(r"^\s*(CRITICAL\s+START|LOOKAHEAD)\b", re.IGNORECASE)
+_XY_MOVE = re.compile(r"^\s*(RAPID|LINEAR|G0|G1)\b.*\b[XY]-?\d", re.IGNORECASE)
 
 
-def dry_program(lines: list[str], feed_scale: float = 1.0) -> tuple[list[str], dict]:
+def dry_program(lines: list[str], feed_scale: float = 1.0, *, no_critical: bool = False,
+                no_xy_line: bool = False) -> tuple[list[str], dict]:
     """ A copy of a program with the laser off: gate lines OFF, ``$AO[0].A`` 0, feed rates scaled.
 
     Parameters
@@ -47,6 +56,11 @@ def dry_program(lines: list[str], feed_scale: float = 1.0) -> tuple[list[str], d
         Program lines.
     feed_scale : float
         Factor for every feed rate (``F`` words on motion lines and the lines ``F5``, ``AF5``, ``BF5``, ``ZF1``).
+    no_critical : bool
+        Comment out ``CRITICAL START`` / ``CRITICAL END`` (the whole layer is one critical section).
+    no_xy_line : bool
+        Comment out the stage moves in X/Y before ``CRITICAL START`` / ``LOOKAHEAD`` (the legacy
+        ``LINEAR X0 Y19`` line at the top of every layer program).
 
     Returns
     -------
@@ -54,10 +68,19 @@ def dry_program(lines: list[str], feed_scale: float = 1.0) -> tuple[list[str], d
         The dry program and what was changed (counts).
     """
 
-    out, info = [], {"gate_lines": 0, "power_lines": 0, "feed_words": 0}
+    out, info = [], {"gate_lines": 0, "power_lines": 0, "feed_words": 0, "critical_lines": 0, "xy_lines": 0}
+    in_header = True
     for line in lines:
+        if _SETUP.match(line):
+            in_header = False
         gate = _GATE.match(line)
-        if gate:
+        if no_critical and _CRITICAL.match(line):
+            line = "' (probe) " + line.strip()
+            info["critical_lines"] += 1
+        elif no_xy_line and in_header and _XY_MOVE.match(line):
+            line = "' (probe) " + line.strip()
+            info["xy_lines"] += 1
+        elif gate:
             line = f"{gate.group(1)}OFF{gate.group(3)}"
             info["gate_lines"] += 1
         elif _POWER.match(line):
@@ -128,7 +151,11 @@ def main(argv=None):
     parser.add_argument("kind", choices=("part", "synthetic"))
     parser.add_argument("--file", help="part: the program part to run dry")
     parser.add_argument("--feed-scale", type=float, default=1.0, help="part: factor for every feed rate")
-    parser.add_argument("--seconds", type=float, default=120.0, help="synthetic: duration of the program")
+    parser.add_argument("--no-critical", action="store_true",
+                        help="part: comment out CRITICAL START / CRITICAL END (one critical section per layer)")
+    parser.add_argument("--no-xy-line", action="store_true",
+                        help="part: comment out the X/Y stage move before the setup (legacy LINEAR X0 Y19)")
+    parser.add_argument("--seconds",type=float, default=120.0, help="synthetic: duration of the program")
     parser.add_argument("--repeat", type=int, default=1, help="run the same program this many times")
     parser.add_argument("--out", default=None, help="folder for the probe programs and the log "
                                                     "(default: ~/nfs_probe/<time>)")
@@ -140,10 +167,13 @@ def main(argv=None):
         if not options.file:
             raise SystemExit("part needs --file")
         source = Path(options.file)
-        lines, info = dry_program(source.read_text().splitlines(), options.feed_scale)
-        program = folder / f"probe_dry_x{options.feed_scale:g}_{source.stem}.pgm"
+        lines, info = dry_program(source.read_text().splitlines(), options.feed_scale,
+                                  no_critical=options.no_critical, no_xy_line=options.no_xy_line)
+        tags = "".join(tag for tag, on in (("_nocritical", options.no_critical), ("_noxy", options.no_xy_line)) if on)
+        program = folder / f"probe_dry_x{options.feed_scale:g}{tags}_{source.stem}.pgm"
         print(f"Dry copy of {source.name}: {info['gate_lines']} gate line(s) OFF, {info['power_lines']} power line(s) "
-              f"0, {info['feed_words']} feed rate(s) x{options.feed_scale:g}")
+              f"0, {info['feed_words']} feed rate(s) x{options.feed_scale:g}, {info['critical_lines']} CRITICAL "
+              f"line(s) and {info['xy_lines']} X/Y header move(s) commented out")
         print("The stage moves to the structure and the objective to the print height of this layer (laser off).")
     else:
         lines = synthetic_program(options.seconds)
