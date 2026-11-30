@@ -60,14 +60,21 @@ def main(argv=None):
     files = program_files(experiment)
     lengths: dict[str, int] = {}
     rows = []
+    seen: set = set()
     for source, text in controller_logs(experiment):
         runs = program_runs(text, source)
         for run in runs:
             if run.stem in files and run.stem not in lengths:
                 lengths[run.stem] = last_statement_line(files[run.stem])
         kinds = mark_continued(runs, [classify(run, lengths.get(run.stem)) for run in runs])
-        rows += [(run, kind) for run, kind in zip(runs, kinds)
-                 if run.stem.startswith("program_") or options.all]  # helper programs: ifov_off, probes, z-line
+        for run, kind in zip(runs, kinds):
+            if not (run.stem.startswith("program_") or options.all):  # helper programs: ifov_off, probes, z-line
+                continue
+            key = (run.stem, run.started_at)
+            if key in seen:  # a continuation run is in its session log and in resume/A3200_<time>.log
+                continue
+            seen.add(key)
+            rows.append((run, kind))
 
     table = []
     for run, kind in rows:

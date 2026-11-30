@@ -3385,3 +3385,15 @@ Format and rules: see "Work log (mandatory)" in CLAUDE.md.
 - **Tests:** `python -m pytest test/test_experiment.py test/test_resume_layer.py test/devices`: 123 passed, 3 skipped
 - **Commits:** `afb5893`, `11b9240`, `4b5a289`, plus this bookkeeping commit
 - **Follow-ups:** run `early_end_report.py` on the DOE experiment, probe runs in the lab, read the state before R0 of the next early end; workaround meanwhile `--part-lines 10000`
+
+### 2026-11-30 07:52 CET — [T176] Early-end report without duplicates; statement counts up to the stop
+- **Status:** partial
+- **Changes:**
+  - `mains/lab_checks/early_end_report.py`: list each run once (a continuation run is in its session log and in `resume/A3200_<time>.log`)
+  - `mains/lab_checks/stop_content.py` (new): bytes and statement counts of a program up to `program:line`, to find what is counted from the program start
+  - `test/devices/test_run_report.py`: test of `stop_content.py`
+  - `test/README.md`, `CLAUDE.md`: describe the script
+  - `TODO.md`: T176 evidence from the lab report (no fixed time; same part line per layer; error 78:6)
+- **Tests:** `python -m pytest test/devices/test_run_report.py test/test_experiment.py::test_early_end_report_lists_the_runs_of_an_experiment`: 5 passed
+- **Commits:** `58c413d` fix(lab_checks): list each program run once in the early-end report [T176], `91d075a` feat(lab_checks): count what a program holds up to its early stop [T176], plus the docs(todo) commit of this entry
+- **Follow-ups:** T176 stays open: probe runs (dry part x1/x0.5), `stop_content.py` on the stops of layers 68 and 69, axis state before R0 of the 78:6 error.

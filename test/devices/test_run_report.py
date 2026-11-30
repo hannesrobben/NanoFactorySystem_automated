@@ -89,3 +89,21 @@ def test_synthetic_probe_runs_on_the_simulated_controller(test_config, dummy_bac
     assert "probe.pgm: complete" in text and f"line {len(lines)} of {len(lines)}" in text
     assert "nothing acknowledged yet" in text
     assert not dummy_backend.world.exposures
+
+
+def test_stop_content_counts_bytes_and_statements_up_to_the_stop(tmp_path, capsys):
+    spec = importlib.util.spec_from_file_location("stop_content", MAINS / "lab_checks" / "stop_content.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    split = tmp_path / "structures" / "s" / "split"
+    split.mkdir(parents=True)
+    (split / "p.part1of2.txt").write_text("' Part 1\nIFOV ON\n$AO[0].A=1.2\nLINEAR A1 B2 F3\nRAPID A0 B0\n"
+                                          "LINEAR A1 B1 ' F9\nIFOV OFF\n", newline="\n")
+
+    _, size, counts = module.content(split / "p.part1of2.txt", 5)
+    assert size == len("' Part 1\nIFOV ON\n$AO[0].A=1.2\nLINEAR A1 B2 F3\nRAPID A0 B0\n")
+    assert counts == {"IFOV": 1, "$AO[].A": 1, "LINEAR": 1, "RAPID": 1, "(motion)": 2}
+
+    module.main(["--experiment", str(tmp_path), "p.part1of2:7"])
+    out = capsys.readouterr().out.splitlines()
+    assert out[0].split()[:3] == ["program", "line", "bytes"] and out[1].startswith("p.part1of2")
