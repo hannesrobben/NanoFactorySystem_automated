@@ -535,20 +535,6 @@ found on the way are future todos (F18–F30, F36), not part of these todos.
     - the maintainer ran it; every checklist point is recorded in WORKLOG.md as working or as a new todo
       `(found during T167)`; T69 is closed with it.
 
-- [ ] T181: `early_end_probe.py` leaves its last program added and fails while task 1 still runs (found during T153) [phase: B]
-  - Priority: low
-  - Size: S
-  - Depends on: –
-  - Background: after block A of 2026-11-30 `NFS_E2626E_0012_PROBE_DRY_…PART15OF16.PGM` stayed added; a probe started after Ctrl+C was refused because task 1 still ran the previous one; `--from-line` raises `LayerCompleteError` for parts of other layers.
-  - Done when: the probe stops task 1 before loading and removes its program at the end (also after Ctrl+C); `--from-line` falls back to the next laser-off move with A/B; unit tests.
-
-- [ ] T182: A restart after a crash of a library run has no stop to continue from (found during T129) [phase: B]
-  - Priority: medium
-  - Size: S
-  - Depends on: –
-  - Background: library parts leave no `PROGRAM LOAD` in the controller command log, so `layer_stops_from_logs` finds nothing; the stop is only stored when `Experiment` catches the failure. After a killed process or a PC crash the restart refuses the layer (no double exposure) and the operator has to choose `--from-start` or `resume_layer.py` by hand.
-  - Done when: the runner records each started part and its last polled line where the restart reads it (command log or experiment file), `restart_experiment()` continues behind it, dummy test with an interrupted run.
-
 ## In Progress
 <!-- Claude Code moves a todo here when starting work. -->
 
@@ -610,6 +596,8 @@ found on the way are future todos (F18–F30, F36), not part of these todos.
 
 ## Done
 <!-- Claude Code adds: - [x] T<n>: title — YYYY-MM-DD — 1–2 sentences on what changed — commits: `<sha>`, … -->
+- [x] T182: A restart after a crash or Ctrl+C printed the running layer from its start (found during T129) — 2026-11-30 — print journal `print_journal.jsonl` (start/end of every part, fsync'ed) for both loaders; Ctrl+C stops the running part; the restart treats a part without a known end as printed up to its end and continues behind it (gap possible, never double). Open lab question: does `ProgramLineNumber` survive `PROGRAM STOP`? — commits: `d4d71ba`, `a6809ad`
+- [x] T181: `early_end_probe.py` left its program added and failed while task 1 still ran (found during T153) — 2026-11-30 — Ctrl+C stops and removes the probe, a probe does not start while task 1 runs, `--from-line` behind the end of a part is a clear error, `--from-fraction`, `controller_health.py --remove-program NAME`. — commits: `f83f13e`, `dcb3167`
 - [x] T129: Load layer programs through the A3200 C library instead of `PROGRAM LOAD` over ASCII (found during T125) — 2026-11-30 — lab session 3b passed (runner 4 × 100k, P5 3 × 200k lines of layer 68 on task 1 to the last line, gaps 0.31–0.36 s); the library loader is the default (`program_loader="ascii"` and `restart_experiment.py --loader ascii` stay), with the T178 continuation behind a stop. — commits: `7a53769`, `97c6f16`, `b758059`
 - [x] T132: Task 2 runs the same program 1.8× slower than task 1 (found during T129) — 2026-11-30 — option (b) implemented and checked in the lab: every part on task 1 with add-ahead, gaps 0.31–0.36 s. — commits: `4c5cf7c`, `97c6f16`
 - [x] T153: Lab session 3 for program loading (follow-up of T134) — 2026-11-30 — session 3b answered runner, P5, T152 names, path limit, camera unit and states (`PROGRAM_LOADING.md` §6.4); the INtime prompt was not needed any more. — commits: `b758059`
