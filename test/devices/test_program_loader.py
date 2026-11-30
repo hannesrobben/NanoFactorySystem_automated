@@ -161,8 +161,43 @@ def test_early_end_is_a_failure(tmp_path, transport, api, low_memory_use):
     items = layer_parts(tmp_path, n_layers=1, n_parts=2)
     transport.program_incomplete_next(2)
 
-    with pytest.raises(ProgramRunError, match="ended early: .* line 2 of 6"):
+    with pytest.raises(ProgramRunError, match="ended early: .* line 2 of 6") as error:
         runner(transport, api, tmp_path).run(items)
+    assert transport.loaded_programs == {}
+    # Where the layer stopped, for the continuation behind the stop (T178)
+    assert error.value.part == items[0][1][0] and error.value.line == 2
+
+
+def test_a_part_that_never_started_reports_line_0(tmp_path, transport, api, low_memory_use):
+    items = layer_parts(tmp_path, n_layers=1, n_parts=2)
+    run = runner(transport, api, tmp_path)
+    original = run.loader.add_async
+    calls = []
+
+    def add(path):
+        calls.append(path)
+        if len(calls) == 2:  # the compile of part 2 fails while part 1 runs
+            run.loader.fail_next_load("Compiler Error: out of memory")
+        return original(path)
+
+    run.loader.add_async = add
+    with pytest.raises(ProgramRunError) as error:
+        run.run(items)
+    assert error.value.part == items[0][1][1] and error.value.line == 0
+
+
+def test_a_completed_layer_is_reported_before_the_deferred_compile_fails(tmp_path, transport, api, world,
+                                                                          monkeypatch):
+    # No room to compile layer 1 while layer 0 runs, and still none afterwards: layer 0 is done all the same
+    readings = iter([4.0, 4.0, 30.0, 30.0])  # first check, memory log of part 1, prefetch check, deferred check
+    monkeypatch.setattr(loader_module, "used_memory_gb", lambda: next(readings, 30.0))
+    items = layer_parts(tmp_path, n_layers=2, n_parts=1)
+    done = []
+
+    with pytest.raises(ProgramRunError, match="does not fit") as error:
+        runner(transport, api, tmp_path, budget=MemoryBudget(budget_gb=22)).run(items, done.append)
+
+    assert done == [0] and error.value.key == 1 and error.value.line == 0
     assert transport.loaded_programs == {}
 
 

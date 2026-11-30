@@ -295,11 +295,19 @@ class PartRecord:
 
 
 class ProgramRunError(AerotechError):
-    """A part failed in :class:`ProgramRunner`; ``key`` names the item (layer) it belongs to."""
+    """A part failed in :class:`ProgramRunner`.
 
-    def __init__(self, message: str, key: Hashable = None):
+    ``key`` names the item (layer) it belongs to, ``part`` the part file that failed and ``line`` the
+    program line number its task reported last (0 if the part never started, None if unknown), so
+    that the caller can say where the layer stopped (T178).
+    """
+
+    def __init__(self, message: str, key: Hashable = None, *, part: Optional[Path] = None,
+                 line: Optional[int] = None):
         super().__init__(message)
         self.key = key
+        self.part = part
+        self.line = line
 
 
 @dataclass
@@ -379,7 +387,11 @@ class ProgramRunner:
         ProgramRunError
             On the first part that cannot be compiled, associated or started, ends in an error or
             before its last line, or stalls. The task is stopped and every added program removed
-            first; ``key`` names the item.
+            first; ``key`` names the item, ``part`` and ``line`` where it stopped. An item whose
+            last part has completed is always reported to ``on_item_done`` before a later part fails.
+        ProgramLoadError
+            If the first part does not fit into the memory budget (nothing ran; ``part`` and
+            ``line`` = 0 are set).
         """
 
         queue = [(key, Path(part), k == len(parts) - 1) for key, parts in items for k, part in enumerate(parts)]
@@ -420,15 +432,18 @@ class ProgramRunner:
             for name in list(added):
                 release(name)
 
-        def fail(message: str, key: Hashable) -> ProgramRunError:
+        def fail(message: str, key: Hashable, part: Optional[Path] = None,
+                 line: Optional[int] = 0) -> ProgramRunError:
             discard_all()
             self.log.error(message)
-            return ProgramRunError(message, key)
+            return ProgramRunError(message, key, part=part, line=line)
 
         lines = count_lines(queue[0][1])
         if not self.budget.fits(lines):
-            raise ProgramLoadError(f"{queue[0][1].name} ({lines} lines, about {self.budget.peak_gb(lines):.1f} GB to "
-                                   f"compile) does not fit into the memory budget of {self.budget.budget_gb} GB")
+            error = ProgramLoadError(f"{queue[0][1].name} ({lines} lines, about {self.budget.peak_gb(lines):.1f} GB "
+                                     f"to compile) does not fit into the memory budget of {self.budget.budget_gb} GB")
+            error.key, error.part, error.line = queue[0][0], queue[0][1], 0
+            raise error
         begin_add(0)
         for index, (key, part, item_done) in enumerate(queue):
             exec_path = upcoming
@@ -438,17 +453,18 @@ class ProgramRunner:
             pending = None
             record.waited_for_load_s, record.load_s = round(time.time() - wait_start, 2), result.load_s
             if not result.ok:
-                raise fail(f"Could not compile {part.name}: {result.error}", key)
+                raise fail(f"Could not compile {part.name}: {result.error}", key, part)
             try:
                 self.loader.associate(task_id, exec_path.name)
             except AerotechError as error:
-                raise fail(f"Could not associate {part.name} with task {task_id}: {error}", key) from error
+                raise fail(f"Could not associate {part.name} with task {task_id}: {error}", key, part) from error
             if self.loader.state(task_id) != TaskState.program_ready:
-                raise fail(f"{part.name} is not ready on task {task_id} ({self.loader.state(task_id).name})", key)
+                raise fail(f"{part.name} is not ready on task {task_id} ({self.loader.state(task_id).name})", key,
+                           part)
             try:
                 self.loader.start(task_id)
             except AerotechError as error:
-                raise fail(f"Could not start {part.name} on task {task_id}: {error}", key) from error
+                raise fail(f"Could not start {part.name} on task {task_id}: {error}", key, part) from error
             started = time.time()
             record.gap_s = round(started - last_end, 2) if last_end is not None else None
             record.used_gb = used_memory_gb()
@@ -475,7 +491,7 @@ class ProgramRunner:
                     last_line, last_change = line, time.time()
                 elif time.time() - last_change > self.stall_timeout_s:
                     raise fail(f"{part.name} made no progress on task {task_id} for {self.stall_timeout_s} s "
-                               f"(line {line})", key)
+                               f"(line {line})", key, part, line)
             last_end = time.time()
             record.run_s = round(last_end - started, 2)
             record.last_line = self._line(task_id)
@@ -484,10 +500,10 @@ class ProgramRunner:
                 # The decoded error code names the cause (e.g. an axis that is not enabled); read it before the stop
                 detail = f": {Task(self.api, task_id).error_info()}" if state == TaskState.error else ""
                 raise fail(f"{part.name} on task {task_id} ended in state {state.name} at line {record.last_line}"
-                           f"{detail}", key)
+                           f"{detail}", key, part, record.last_line)
             if record.last_line is not None and record.last_line < expected:
                 raise fail(f"Program ended early: {part.name} on task {task_id} reported complete at line "
-                           f"{record.last_line} of {expected}", key)
+                           f"{record.last_line} of {expected}", key, part, record.last_line)
             self.loader.stop(task_id)
             if not release(exec_path.name):
                 self.log.warning(f"Removing {exec_path.name} did not lower the added-program count")
@@ -495,19 +511,21 @@ class ProgramRunner:
             self.log.info(f"Part {part.name} on task {task_id}: {record.lines} lines, compile {record.load_s} s "
                           f"(waited {record.waited_for_load_s} s), run {record.run_s} s, gap {record.gap_s} s, "
                           f"PC memory {record.used_gb if record.used_gb is None else round(record.used_gb, 1)} GB")
-            if prefetch_after:
-                next_lines = count_lines(queue[index + 1][1])
-                if not self.budget.fits(next_lines):
-                    raise fail(f"{queue[index + 1][1].name} ({next_lines} lines) does not fit into the memory budget",
-                               queue[index + 1][0])
-                begin_add(index + 1)
             if item_done and on_item_done is not None:
+                # Before the deferred compile below: a layer that has completed is reported even if the next
+                # part cannot be compiled (otherwise a restart would print it twice)
                 try:
                     on_item_done(key)
                 except BaseException:
                     # Do not leave the next part added on the controller
                     discard_all()
                     raise
+            if prefetch_after:
+                next_lines = count_lines(queue[index + 1][1])
+                if not self.budget.fits(next_lines):
+                    raise fail(f"{queue[index + 1][1].name} ({next_lines} lines) does not fit into the memory budget",
+                               queue[index + 1][0], queue[index + 1][1])
+                begin_add(index + 1)
         return self.records
 
 
