@@ -12,6 +12,9 @@ Two kinds of runs, both with the laser off; everything happens on task 1 like a 
                ``--no-critical`` comments out ``CRITICAL START``/``END`` (the whole layer is one
                critical section), ``--no-xy-line`` the legacy ``LINEAR X0 Y19`` before the setup:
                if the part then runs past the line where it stopped, that block is the cause.
+               ``--from-line N`` keeps header and footer and starts the body behind line N (shift
+               test): stops at the same original line -> a line there ends the program; runs about
+               as many lines as before -> something is counted from the program start.
 ``synthetic``  ``--seconds 120``: slow 2 µm galvo moves (A only), IFOV off, laser off, few lines. If
                this also ends after ~50 s, neither the program content nor IFOV is the cause.
 
@@ -100,6 +103,33 @@ def dry_program(lines: list[str], feed_scale: float = 1.0, *, no_critical: bool 
     return out, info
 
 
+def from_line(lines: list[str], line: int) -> tuple[list[str], int]:
+    """ The program with its header and footer but the body only from the first ``RAPID`` behind ``line``.
+
+    Shift test: if the shortened program stops at the same *content* as the full one, a line there
+    ends the program; if it runs about as many lines as before from its start, something is counted.
+
+    Parameters
+    ----------
+    lines : list of str
+        Program lines (a layer program, a part or a continued program).
+    line : int
+        1-based line; the body continues at the first full ``RAPID`` behind it.
+
+    Returns
+    -------
+    (list of str, int)
+        The shortened program and the offset: original line = line of the shortened program + offset
+        (for body lines).
+    """
+
+    from nanofactorysystem.resume_layer import plan_from_stop
+
+    plan = plan_from_stop(lines, line - 1, margin_lines=0)
+    out = lines[:plan.header_end] + lines[plan.resume_index:plan.footer_start] + lines[plan.footer_start:]
+    return out, plan.resume_index - plan.header_end
+
+
 def synthetic_program(seconds: float, step_mm: float = 0.002, move_s: float = 1.0) -> list[str]:
     """ Slow back-and-forth galvo moves in A with the laser off, ``seconds`` long, IFOV off. """
 
@@ -121,7 +151,7 @@ def _ifov_off(controller, folder: Path) -> None:
     task.finish()
 
 
-def run_probe(controller, program: Path, total: int) -> str:
+def run_probe(controller, program: Path, total: int, offset: int = 0) -> str:
     """ Run one probe program on task 1 and describe how it ended (state and faults read first). """
 
     from nanofactorysystem.aerobasic.ascii import AerotechError
@@ -142,7 +172,8 @@ def run_probe(controller, program: Path, total: int) -> str:
     except AerotechError as error:
         outcome += f" (clean-up: {error})"
     rate = f"{int(line) / elapsed:.0f} lines/s" if elapsed > 0 and line else "-"
-    return (f"{program.name}: {outcome}\n  line {line} of {total} after {elapsed:.1f} s ({rate})\n"
+    original = f" (original line {int(line) + offset})" if offset and line else ""
+    return (f"{program.name}: {outcome}\n  line {line}{original} of {total} after {elapsed:.1f} s ({rate})\n"
             f"  state right after the run (nothing acknowledged yet):\n  " + state.text().replace("\n", "\n  "))
 
 
@@ -155,7 +186,10 @@ def main(argv=None):
                         help="part: comment out CRITICAL START / CRITICAL END (one critical section per layer)")
     parser.add_argument("--no-xy-line", action="store_true",
                         help="part: comment out the X/Y stage move before the setup (legacy LINEAR X0 Y19)")
-    parser.add_argument("--seconds",type=float, default=120.0, help="synthetic: duration of the program")
+    parser.add_argument("--from-line", type=int, default=0,
+                        help="part: keep header and footer, start the body at the first RAPID behind this line "
+                             "(shift test: same content or same count?)")
+    parser.add_argument("--seconds", type=float, default=120.0, help="synthetic: duration of the program")
     parser.add_argument("--repeat", type=int, default=1, help="run the same program this many times")
     parser.add_argument("--out", default=None, help="folder for the probe programs and the log "
                                                     "(default: ~/nfs_probe/<time>)")
@@ -163,13 +197,20 @@ def main(argv=None):
 
     folder = Path(options.out) if options.out else Path.home() / "nfs_probe" / f"{datetime.datetime.now():%Y%m%d-%H%M%S}"
     folder.mkdir(parents=True, exist_ok=True)
+    offset = 0
     if options.kind == "part":
         if not options.file:
             raise SystemExit("part needs --file")
         source = Path(options.file)
-        lines, info = dry_program(source.read_text().splitlines(), options.feed_scale,
+        lines = source.read_text().splitlines()
+        if options.from_line:
+            lines, offset = from_line(lines, options.from_line)
+            print(f"Shortened copy: the body continues at the first RAPID behind original line {options.from_line}; "
+                  f"original line = probe line + {offset} (body lines)")
+        lines, info = dry_program(lines, options.feed_scale,
                                   no_critical=options.no_critical, no_xy_line=options.no_xy_line)
-        tags = "".join(tag for tag, on in (("_nocritical", options.no_critical), ("_noxy", options.no_xy_line)) if on)
+        tags = "".join(tag for tag, on in (("_nocritical", options.no_critical), ("_noxy", options.no_xy_line),
+                                           (f"_from{options.from_line}", bool(options.from_line))) if on)
         program = folder / f"probe_dry_x{options.feed_scale:g}{tags}_{source.stem}.pgm"
         print(f"Dry copy of {source.name}: {info['gate_lines']} gate line(s) OFF, {info['power_lines']} power line(s) "
               f"0, {info['feed_words']} feed rate(s) x{options.feed_scale:g}, {info['critical_lines']} CRITICAL "
@@ -197,7 +238,7 @@ def main(argv=None):
         for k in range(1, options.repeat + 1):
             _ifov_off(controller, folder)
             print(f"Run {k} of {options.repeat}:")
-            print(run_probe(controller, program, total))
+            print(run_probe(controller, program, total, offset))
     finally:
         try:
             controller.close()

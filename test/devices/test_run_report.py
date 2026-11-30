@@ -120,3 +120,16 @@ def test_stop_content_counts_bytes_and_statements_up_to_the_stop(tmp_path, capsy
     module.main(["--experiment", str(tmp_path), "p.part1of2:7"])
     out = capsys.readouterr().out.splitlines()
     assert out[0].split()[:3] == ["program", "line", "bytes"] and out[1].startswith("p.part1of2")
+
+
+def test_from_line_keeps_header_and_footer_and_starts_behind_the_line():
+    probe = _probe()
+    body = []
+    for k in range(6):
+        body += [f"RAPID A{k} B0", f"LINEAR A{k} B1"]
+    lines = ["' Part 1 of 2", "GALVO LASEROVERRIDE A AUTO", "IFOV ON", *body, "IFOV OFF", "END PROGRAM"]
+
+    short, offset = probe.from_line(lines, 7)  # line 7 is "LINEAR A1 B1"; the next RAPID is line 8
+
+    assert short[:3] == lines[:3] and short[3] == "RAPID A2 B0" and short[-2:] == ["IFOV OFF", "END PROGRAM"]
+    assert lines[3 + offset] == short[3] and offset == 4  # probe line 4 is original line 8
