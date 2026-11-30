@@ -163,6 +163,7 @@ session 2026-11-17/18, master plan v0.4). Still deferred and relevant here:
   - Status 2026-11-26: lab step `states` written (session 3b, commit `1c8d3d1`); open: the lab run and the evaluation
     into `INFORMATION_MODEL.md` §7.
   - Status 2026-11-26: lab step `states` written (session 3b, `1c8d3d1`); open: the lab run.
+  - Status 2026-11-30 (lab session 3b, `PROGRAM_LOADING.md` §6.4): not conclusive. The modes were already at the setter's values before the setter ran (the dry IFOV layer of `layer-dry` had just run) and no phase changed them, not even `DefaultSetup`; the rotation probe read 0 in every phase. Open: repeat `states` right after a restart of the A3200 software.
 
 ### Phase 7 — DHM service integration
 
@@ -468,6 +469,7 @@ found on the way are future todos (F18–F30, F36), not part of these todos.
     - probe runs: dry part at feed x1 and x0.5, synthetic 120 s program; the result tells time limit vs line limit vs laser/print dependence;
     - the axis faults before R0 of the next early end are read from `/logs/health`;
     - the cause or the next test is recorded in `docs/design/PROGRAM_LOADING.md`.
+  - Status 2026-11-30 (afternoon, lab session 3b): the library loader ran 3 × 200k-line parts of layer 68 and 4 × 100k-line parts to their last line; `A3200CallbackService` fell from 0.29 to 0.16 GB during the library runs. The library loader is the default since then (T129); the ASCII path keeps the early-end risk after long uptime.
 - [ ] T171: Find the cause of the X axis fault in the DOE print of 2026-11-28 (found during T169) [phase: B]
   - Priority: high
   - Size: S
@@ -533,6 +535,20 @@ found on the way are future todos (F18–F30, F36), not part of these todos.
     - the maintainer ran it; every checklist point is recorded in WORKLOG.md as working or as a new todo
       `(found during T167)`; T69 is closed with it.
 
+- [ ] T181: `early_end_probe.py` leaves its last program added and fails while task 1 still runs (found during T153) [phase: B]
+  - Priority: low
+  - Size: S
+  - Depends on: –
+  - Background: after block A of 2026-11-30 `NFS_E2626E_0012_PROBE_DRY_…PART15OF16.PGM` stayed added; a probe started after Ctrl+C was refused because task 1 still ran the previous one; `--from-line` raises `LayerCompleteError` for parts of other layers.
+  - Done when: the probe stops task 1 before loading and removes its program at the end (also after Ctrl+C); `--from-line` falls back to the next laser-off move with A/B; unit tests.
+
+- [ ] T182: A restart after a crash of a library run has no stop to continue from (found during T129) [phase: B]
+  - Priority: medium
+  - Size: S
+  - Depends on: –
+  - Background: library parts leave no `PROGRAM LOAD` in the controller command log, so `layer_stops_from_logs` finds nothing; the stop is only stored when `Experiment` catches the failure. After a killed process or a PC crash the restart refuses the layer (no double exposure) and the operator has to choose `--from-start` or `resume_layer.py` by hand.
+  - Done when: the runner records each started part and its last polled line where the restart reads it (command log or experiment file), `restart_experiment()` continues behind it, dummy test with an interrupted run.
+
 ## In Progress
 <!-- Claude Code moves a todo here when starting work. -->
 
@@ -570,111 +586,6 @@ found on the way are future todos (F18–F30, F36), not part of these todos.
   - Status 2026-11-26: research and lab tooling done (`33ee66f`): `docs/design/POWER_SWITCH_CHECK.md`, `docs/guides/POWER_SWITCH_CHECK.md`, `mains/lab_checks/power_switch_check.py`, `testprint/power_switch.py`. Finding: since A3200 6.01 motion commands are buffered and `$AO` may run ahead of them; the pattern shows that too. Open: three questions in the A3200 help on the lab PC, the print and its evaluation (maintainer).
   - Status 2026-11-27: test pattern redesigned with the maintainer (`8b544d5`, `9cdd3ea`, `cb025e3`): 50 µm lines switching 0.25 → 0.75 mW at x = 0 inside running motion (no block between the halves), one line without pause and four with `WAIT MOVEDONE` + `DWELL` 5 / 20 / 100 / 500 ms, 11 z levels −1 … +1 µm, `LOOKAHEAD FAST` removed, 5–10 repetitions as grid cells; points at standstill are kept on purpose. Explicit laser gate as F40. Open: the A3200 help questions, the print and its evaluation (maintainer).
 
-- [ ] T154: ASCII `PROGRAM LOAD` cannot open program files at long paths (found during T153) [phase: B]
-  - Priority: low
-  - Size: S
-  - Depends on: T153 (session 3b confirms the short path)
-  - Background: in lab session 3 every execution copy at a 191-character path was refused with "Compiler Error: The
-    program file could not be opened", while files at 162-166 characters loaded. `run_program_as_task` copies to the
-    home folder when no `program_dir` is set (the print path), so prints are not affected; a long `program_dir` is.
-  - Maintainer 2026-11-26: approved as written.
-  - Done when: the limit is known (lab: a few lengths between 166 and 191 characters) and `run_program_as_task`
-    refuses or relocates execution copies above it with a clear message; a unit test.
-  - Status 2026-11-26: execution copies above `MAX_LOAD_PATH_CHARS` (166) go to `~/nfs_exec` or are refused (`bbabb39`); lab step `path-limit` in session 3b (`ece4b9c`). Open: raise the limit to the measured value.
-
-- [ ] T102: Camera image timeout uses the exposure in µs as if it were ms (found during T73) [phase: 9]
-  - Priority: high
-  - Size: S
-  - Depends on: – (verification on the lab PC)
-  - Decided 2026-11-26 (maintainer): implement the bounded timeout now; the unit of `ExposureTime` is confirmed
-    in lab session 3b (T153).
-  - Done when:
-    - `CameraDevice.getimage()` waits at most a bounded time derived from the exposure in ms (e.g. twice the
-      exposure plus a transfer margin, at least 50 ms) instead of `2000 × ExposureTime[µs]` ms (≈ 11 h at
-      20 ms); the unit of `ExposureTime` returned by mvIMPACT is confirmed on the lab PC;
-    - a missed frame raises a clear error instead of blocking; a unit test with the dummy driver checks
-      the computed timeout; the camera service (T93) relies on it for its stop bound.
-  - Status 2026-11-26: bounded timeout implemented (`image_timeout_ms`, `TimeoutError` on a missed frame, tests;
-    commit `46994e1`). Open: the unit check on the lab PC (session 3b step `camera`, T153).
-  - Status 2026-11-26 (later): unchanged; the unit check is step 7 (`camera`) of session 3b.
-
-- [ ] T132: Task 2 runs the same program 1.8× slower than task 1 (found during T129) [phase: B]
-  - Priority: high
-  - Size: S
-  - Depends on: –
-  - Background: in the cycle of 2026-11-24 the same synthetic 200k-line galvo program ran 279.6 s on task 1 and
-    500.5 s on task 2 (1.4 vs. 2.5 ms per line), twice each. Every automated print so far ran on task 2
-    (`run_program_as_task` default). The synthetic program sets no `SECONDS`/`METRIC`/`LOOKAHEAD`/ramp, so task
-    defaults may explain it.
-  - Lab session 2 (2026-11-25, `PROGRAM_LOADING.md` §6.2): cause found. Ratio 1.79 with the bare and with the real
-    layer header (1.399 vs. 2.502 ms per line). In every parameter file of the controller task 1 is tuned and task 2
-    has the defaults: `MaxLookaheadMoves` 10000 / 100, `ExecuteNumLines` 100 / 1, `MotionUpdateRate` 48 / 1,
-    `DefaultCoordinatedSpeed` 12.5 / 50, `DefaultCoordinatedRampRate` 2000 / 500, `DefaultCoordinatedRampTime`
-    0.1 / 0.5. Correction: the ASCII print path of `Experiment` always used task 1, so earlier prints ran on the
-    tuned task; only the library loader alternates onto task 2.
-  - Decided 2026-11-25 (maintainer): option (b). Print on task 1 only; compile the next part ahead without a task
-    (`A3200ProgramAdd`, lab: same time and memory as a load) and associate it to task 1 when the current part has
-    completed (< 0.05 s). No change of the controller configuration; one velocity profile per structure; task 2
-    stays free (z-line, T135). Rejected: (a) aligning the task-2 parameters.
-  - Done when: the library loader prints on task 1 only with add-ahead (`ProgramRunner` mode, library wrapper for
-    `A3200ProgramAdd`/`A3200ProgramAssociate`, dummy loader and tests: order, gap, failure in the middle) and never
-    puts a print part on task 2; lab check of the gap with 4 synthetic parts (T153 runner step).
-  - Status 2026-11-25: implemented. `ProgramRunner(task=1)` compiles the next part in a worker with `A3200ProgramAdd`
-    while the current part runs, then stops the task, removes the finished part, associates the next one
-    (`A3200ProgramAssociate`) and starts it; execution names use the T152 scheme with a session token; `LibraryLoader`
-    has `add_async`/`associate` (replacing `load_async`); the dummy loader simulates both; tests in
-    `test/devices/test_program_loader.py` and `test/test_experiment.py`. Open: the lab check of the gap (T153).
-
-- [ ] T129: Load layer programs through the A3200 C library instead of `PROGRAM LOAD` over ASCII (found during T125) [phase: B]
-  - Priority: high
-  - Size: M
-  - Depends on: lab result of `mains/lab_checks/library_load_check.py`
-  - Background: on 2026-11-21 `PROGRAM 1 LOAD` over the ASCII interface answered "An out of memory error occurred."
-    (FAULT, 1.6 s and 19 s) for layer 70 after layer 71 (81 751 lines) had loaded in 10 s; every later LOAD was
-    refused with `!` within 0.4 s until the A3200 software was restarted. On 2026-11-23 the maintainer loaded the
-    full layers 69 and 68 (millions of lines) by hand in Motion Composer 6.04.005 on tasks 1 and 2 while layer 69
-    ran ("Program Running", not queue mode). Hypothesis: the ASCII interface compiles inside the process serving
-    port 8000 (possibly 32 bit), Motion Composer through the library in its own process.
-  - Lab result 2026-11-24 (`mains/lab_checks/library_load_check_2026112*`): confirmed. Port 8000 is served by
-    `A3200AsciiInterface.exe`, a 32-bit process. `A3200ProgramLoad` from 64-bit Python (`A3200C64.dll`) loaded the
-    full layer 68 (1 253 745 lines, 45.8 MB) in 129 s to `program_ready`; the Python process peaked at 19.3 GB
-    (about 15 kB per line) and still held 12.4 GB after the load. `PROGRAM LOAD` of Motion Composer's `.ogm` over
-    ASCII is refused ("Build Result: -536325553" = 0xE008524F, it is compiled as source); after that every LOAD over
-    ASCII (also the `.pgm`, tasks 1 and 2) was refused within 0.1 s with the same text until a restart. Task 3 is
-    `inactive` (not enabled on this controller); tasks 1 and 2 are usable.
-  - Work order: `docs/design/PROGRAM_LOADING.md` (requirements R1-R10: memory budget 20-25 GB for the whole PC,
-    compilation bounded by a memory-based split, tasks 1/2 alternating with prefetch); lab tests:
-    `docs/guides/PROGRAM_LOADING_LAB_TESTS.md` with `mains/lab_checks/program_loading_lab.py`.
-  - Lab session 1 of the work order (2026-11-24, details in section 6 of `docs/design/PROGRAM_LOADING.md`):
-    compiling costs 19.6 kB and 96 µs per line (linear up to 400k lines); the memory is freed at `A3200Disconnect`;
-    a program stays loaded after the worker process exits and can be started and removed by another process;
-    removal works for `.pgm` loads (count verified); the cycle of 4 × 200k lines alternating on tasks 1/2 with
-    prefetch had gaps of 0.15 s and every part ended at its last line. Default part size for the library path:
-    400 000 lines (from the budget, not fixed). Follow-ups T131 (precompiled `.ogm`), T132 (task 2 1.8× slower),
-    T133 (health check and recovery), T134 (lab session 2).
-  - Design consequences: load through the library in a short-lived 64-bit worker process (memory returned after
-    each load); alternate tasks 1 and 2 so the next layer compiles while the current one prints (about 2 min per
-    1.25 M-line layer); check the PC's RAM against the 19 GB peak; keep ASCII for START/status.
-  - Done when: the lab check confirms or refutes the hypothesis; if confirmed, `run_program_as_task` loads through
-    `A3200C64.dll` (ctypes, signatures from the installed headers) behind a loader seam with the ASCII path as
-    fallback, the next layer is loaded on a second task while the current one prints, the T125 split is only used
-    for the ASCII path, the dummy backend simulates the library loader, and the T126 queue mode is reconsidered.
-  - Status 2026-11-24: P1 (T127/T128) done; P2-P4 implemented opt-in: `Experiment(program_loader="library")`
-    (`devices/aerotech/library.py`, `loader.py`: worker process, `MemoryBudget`, `ProgramRunner` on tasks 1/2 with
-    prefetch; dummy loader), commit `0a4e261`. Open: lab check of the integrated path (`program_loading_lab.py
-    runner`, then one real layer with laser off, P5), then switch the default (R9, maintainer decision).
-  - Status 2026-11-25 (lab session 2): the integrated `ProgramRunner` ran 4 × 200k galvo lines on tasks 1/2 to
-    their last lines with gaps of 0.31-0.33 s (P5, first half passed). Task 2 is untuned (T132): no real print with
-    alternation before the T132 decision; with option (b) the runner gets a single-task add-ahead mode. Next: T152,
-    T132 decision, one real layer with laser off.
-  - Status 2026-11-25 (later): T152 done (`5b856bb`); T132 decided as option (b): task 1 only with add-ahead. Next:
-    the add-ahead mode (T132), then P5 with one real layer, laser off, on task 1.
-  - Status 2026-11-25 (T132): the library loader runs every part on task 1 with add-ahead; next is lab session 3
-    (T153) with the runner check and P5.
-  - Decided 2026-11-26 (maintainer): the library loader may become the default later, but the current ASCII path
-    stays and remains selectable. No default switch and no change of the add-ahead behaviour before the lab test
-    (T153 session 3b) has shown that add-ahead works.
-
 ## Blocked
 <!-- Format: todo as above, plus the line "Blocked by: <reason or T<n>>". -->
 - [ ] T78: Settings per structure with experiment defaults [phase: 6]
@@ -697,42 +608,13 @@ found on the way are future todos (F18–F30, F36), not part of these todos.
 
 
 
-- [ ] T153: Lab session 3 for program loading: .NET compile path, added-program names, R1 and R3 (follow-up of
-  T134) [phase: B]
-  - Priority: medium
-  - Size: S
-  - Depends on: T132 decision (the runner check uses the chosen task mode)
-  - Background: the gaps of lab session 2 (`PROGRAM_LOADING.md` §6.2): the .NET `Aerotech.AeroBasic.Builder.Build`
-    was found but not run; INtime memory not readable (the prompt took one line of a pasted block); R3 refused
-    without administrator rights; 2 programs stayed added all day (names unknown); R1 not tested on a blocked name.
-  - Scope extended 2026-11-25 (maintainer, option 2: one lab date for everything open): also T152 on the real
-    controller (fresh names; a refused load, then the next program loads) and the runner in the add-ahead mode of
-    T132 (gap per part), then P5 of T129 (one real layer, laser off).
-  - Done when: `program_loading_lab.py` has the steps and the lab run answers: T152 and the add-ahead gap as above;
-    compile of layer 68 with `Builder.Build` in a 64-bit process (time, peak memory, does the library load the result); the names and
-    task association of the added programs (`A3200ProgramGetAddedPrograms`) before and after `REMOVEPROGRAM`;
-    whether R1 clears a name blocked by `sticky`; R3 in an administrator PowerShell (time, axis state); the INtime
-    prompt reads a pasted multi-line block or a file; the `api` filter also lists `Build` methods; the runner
-    check in the add-ahead mode of T132; results entered in `docs/design/PROGRAM_LOADING.md`.
-  - Status 2026-11-25: lab tooling done (commits `461f4f2`, `6cc29c1`): steps `ascii-names`, `recover-blocked`,
-    `dotnet-build`, `layer-dry` (P5 with a dry copy of layer 68: laser gate off, `$AO` 0, no Z, stage XY around the
-    current position), added-program names in `system`, INtime prompt for pasted blocks, Build methods in the
-    `api` log; guide section "Session 3" in `docs/guides/PROGRAM_LOADING_LAB_TESTS.md`.
-  - Status 2026-11-25 (lab session 3, `PROGRAM_LOADING.md` §6.3): run in three attempts, all motion steps with
-    disabled, unhomed axes, so `runner`, `layer-dry` (task error at the first motion line) and `ascii-names` (copies
-    at a 191-character path not opened) answered nothing. Answered: .NET `Builder.Build` 19.9 kB per line (no
-    whole-layer compile), `ImmediateProgram0` is the program that stays added, R1 does not clear a blocked name, R3
-    works as administrator, no library compile or load failed. Session 3b prepared (commits `2b0fdec`, `ad6f1f8`,
-    `47f3147`): motion steps require homed axes, the runner names the task error code, `ascii-names` uses
-    `~/nfs_lab`; guide section "Session 3b" (about 35 minutes).
-  - Scope extended 2026-11-26 (todo review): session 3b also runs the controller-state check of T101 (no laser)
-    and confirms the unit of the camera `ExposureTime` (T102).
-  - Blocked by: lab session 3b on the lab PC (maintainer).
-  - Status 2026-11-26: steps `states` (T101) and `camera` (T102) added, guide section "Session 3b" updated (about
-    45 minutes; commit `1c8d3d1`).
-
 ## Done
 <!-- Claude Code adds: - [x] T<n>: title — YYYY-MM-DD — 1–2 sentences on what changed — commits: `<sha>`, … -->
+- [x] T129: Load layer programs through the A3200 C library instead of `PROGRAM LOAD` over ASCII (found during T125) — 2026-11-30 — lab session 3b passed (runner 4 × 100k, P5 3 × 200k lines of layer 68 on task 1 to the last line, gaps 0.31–0.36 s); the library loader is the default (`program_loader="ascii"` and `restart_experiment.py --loader ascii` stay), with the T178 continuation behind a stop. — commits: `7a53769`, `97c6f16`, `b758059`
+- [x] T132: Task 2 runs the same program 1.8× slower than task 1 (found during T129) — 2026-11-30 — option (b) implemented and checked in the lab: every part on task 1 with add-ahead, gaps 0.31–0.36 s. — commits: `4c5cf7c`, `97c6f16`
+- [x] T153: Lab session 3 for program loading (follow-up of T134) — 2026-11-30 — session 3b answered runner, P5, T152 names, path limit, camera unit and states (`PROGRAM_LOADING.md` §6.4); the INtime prompt was not needed any more. — commits: `b758059`
+- [x] T154: ASCII `PROGRAM LOAD` cannot open program files at long paths (found during T153) — 2026-11-30 — measured: 185 characters load, 191 are refused; `MAX_LOAD_PATH_CHARS` = 185. — commits: `bbabb39`, `979250e`
+- [x] T102: Camera image timeout uses the exposure in µs as if it were ms (found during T73) — 2026-11-30 — the bounded timeout was implemented on 2026-11-26; the lab confirmed that `ExposureTime` is in µs (0.96 µs of grab time per unit). — commits: `46994e1`, `b758059`
 - [x] T177: Two tests in `test/integration/test_parameter_tests.py` failed on `main_HR` (found during T175) — 2026-11-30 — cause: `SKIP_CORNER = True` in `mains/parametertest/common.py` (73394c5); the scripts are kept as the maintainer set them, the test fixture sets `SKIP_CORNER = False` like it sets `USER`, and a new test checks that `SKIP_CORNER = True` reaches every spec. — commits: see WORKLOG
 - [x] T180: Enable and home every axis from `controller_health.py` (maintainer request 2026-11-30) — 2026-11-30 — `health.enable_and_home()` / `controller_health.py --home` (after a recovery level, asks first): Z, A, B and Y together, Y to +80 000 µm, X, Y back to 0. — commits: see WORKLOG
 - [x] T178: `restart_experiment` continues stopped layers by itself; one entry point after print errors (maintainer request 2026-11-30) — 2026-11-30 — a layer that stops (early end, task error) is continued behind the last reported line in the same run if the controller is healthy after R0/R1 (IFOV off first, at most 5 times per layer); the failure is stored with `stop_line`; `restart_experiment()` continues failed layers behind the furthest stop from the file or the controller logs (refuses layers that cannot be continued unless `--from-start`); `mains/restart_experiment.py --experiment --part-lines (default 30 000) --max-continuations --from-start --continue-on-failure`. — commits: see WORKLOG

@@ -3481,3 +3481,25 @@ Format and rules: see "Work log (mandatory)" in CLAUDE.md.
 - **Tests:** none (documentation only)
 - **Commits:** `d86ed05` docs(guides): plan the lab session of 2026-11-30 [T176], plus the docs(todo) commit of this entry
 - **Follow-ups:** evaluate the session results into T176, PROGRAM_LOADING.md §6 and the session-3b todos.
+
+### 2026-11-30 14:27 CET — [T176] Lab guide limited to dry tests (entry missing from the morning)
+- **Status:** done
+- **Changes:**
+  - `docs/guides/LAB_SESSION_2026-11-30.md`: every step dry (laser gate OFF, power 0), block C only leaves a clean state (no DOE print), step A1b loads 10 different programs, result of A1
+- **Tests:** none (documentation only)
+- **Commits:** `581eb63` docs(guides): keep the lab session to dry tests and add mixed loads [T176], merge `7de870a` (pushed 2026-11-30)
+- **Follow-ups:** –
+
+### 2026-11-30 14:27 CET — [T129, T132, T153, T154, T102, T101] Lab session 3b evaluated; library loader is the default
+- **Status:** done (T129, T132, T153, T154, T102); partial (T101: not conclusive, repeat after a restart)
+- **Changes:**
+  - `nanofactorysystem/devices/aerotech/loader.py`: `ProgramRunError` carries `part` and `line`; a completed layer is reported before the deferred compile of the next part (before, a failure there made a restart print the layer twice)
+  - `nanofactorysystem/experiment.py`: default `program_loader="library"`; `_print_layers_with_library` continues a stopped layer behind the stop (T178) in the same run and takes `resume_from` on restart; `_restart_stops` for both loaders; IFOV off on restart for both loaders
+  - `mains/restart_experiment.py`: `--loader` (default library), `--part-lines` default per loader (budget / 30 000)
+  - `nanofactorysystem/devices/aerotech/__init__.py`: `MAX_LOAD_PATH_CHARS` 166 → 185 (measured)
+  - `test/devices/test_program_loader.py`, `test/test_experiment.py`: part/line of a failure, completed layer before a deferred compile failure, library continuation in the same run and by the restart without double exposure; ASCII tests pinned to `program_loader="ascii"`; restart options
+  - `docs/design/PROGRAM_LOADING.md` (§6.4), `docs/guides/PROGRAM_LOADING_LAB_TESTS.md`, `CLAUDE.md`, `test/README.md`: lab results and the new default
+  - `TODO.md`: T129, T132, T153, T154, T102 to Done; status of T101 and T176; new T181, T182
+- **Tests:** `python -m pytest`: 785 passed, 15 skipped (26 min)
+- **Commits:** `7a53769` fix(loader): report where a part stopped and never hide a printed layer [T129], `97c6f16` feat(experiment): make the library loader the default and continue its stops [T129], `979250e` fix(aerotech): raise the ASCII load path limit to the measured 185 [T154], `b758059` docs(loading): record lab session 3b and the library loader default [T153], plus the docs(todo) commit of this entry
+- **Follow-ups:** first real print with the library loader (watch the gaps and `A3200CallbackService`); T182 (stop after a crash of a library run); T181 (probe clean-up); T101 states after a restart; the lab session folder `mains/lab_checks/program_loading_lab_20261130` is not versioned.
