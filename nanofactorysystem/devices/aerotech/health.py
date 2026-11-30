@@ -333,6 +333,39 @@ def reset_controller(api) -> list[str]:
     return [f"controller reset ({reply or 'ok'}); enable and home all axes before the next experiment"]
 
 
+Y_CLEAR_FOR_X_HOME_MM = 80.0  # X can be homed only while Y stands at +80 000 µm (hardware, maintainer 2026-11-30)
+
+
+def enable_and_home(api, *, y_clear_mm: float = Y_CLEAR_FOR_X_HOME_MM, speed_mm_s: float = 10.0) -> list[str]:
+    """ Enable every axis and home it in the order the hardware needs (after R2 or a power-up).
+
+    Z, A, B and Y have no restriction and are homed together. X can only be homed while Y stands at
+    ``y_clear_mm`` (hardware limit of this machine), so Y moves there first and back to 0 after X is homed.
+    The same order as :meth:`Aerotech3200.home`, plus the enable and the explicit wait for Y.
+
+    Parameters
+    ----------
+    api : AerotechAsciiInterface
+        Connected interface; its response timeout must cover a home cycle (e.g. 300 s).
+    y_clear_mm : float
+        Y position (mm) while X is homed.
+    speed_mm_s : float
+        Speed of the Y moves (mm/s).
+
+    Returns
+    -------
+    list of str
+        What was done, for the log.
+    """
+
+    done = []
+    for command in ("ENABLE X Y Z A B", "HOME Y Z A B", f"MOVEABS Y {y_clear_mm:g} {speed_mm_s:g}", "WAIT MOVEDONE Y",
+                    "HOME X", f"MOVEABS Y 0 {speed_mm_s:g}", "WAIT MOVEDONE Y"):
+        api.send(command)
+        done.append(command)
+    return done
+
+
 def restart_a3200_service() -> str:
     """ Recovery level R3: restart the service ``A3200CommService`` (administrator rights, lab session 3).
 

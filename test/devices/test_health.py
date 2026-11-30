@@ -164,3 +164,35 @@ def test_controller_health_script_recovery_levels(capsys):
     module.main(["--dry-run", "--r2"], confirm=lambda q: True)
     assert "R2: controller reset" in capsys.readouterr().out
     assert module.main(["--dry-run", "--r3"], confirm=lambda q: False) == 1
+
+
+def test_enable_and_home_moves_y_out_of_the_way_before_x(api, transport):
+    """ X can only be homed while Y stands at +80 000 µm; afterwards Y returns to 0 (maintainer 2026-11-30). """
+    from nanofactorysystem.devices.aerotech.health import enable_and_home
+    transport.world.enabled.discard("X")
+
+    steps = enable_and_home(api)
+
+    assert steps == ["ENABLE X Y Z A B", "HOME Y Z A B", "MOVEABS Y 80 10", "WAIT MOVEDONE Y", "HOME X",
+                     "MOVEABS Y 0 10", "WAIT MOVEDONE Y"]
+    commands = transport.world.calllog.commands()
+    assert commands.index("HOME X") > commands.index("MOVEABS Y 80 10") > commands.index("HOME Y Z A B")
+    assert "X" in transport.world.enabled and transport.world.stage["Y"] == 0.0
+    assert controller_health(api, check_processes=False).ok
+
+
+def test_controller_health_script_homes_after_confirmation(capsys):
+    import importlib.util
+    from pathlib import Path
+
+    script = Path(__file__).parents[2] / "mains" / "controller_health.py"
+    spec = importlib.util.spec_from_file_location("controller_health", script)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    questions = []
+
+    assert module.main(["--dry-run", "--home"], confirm=lambda q: questions.append(q) or True) == 0
+    out = capsys.readouterr().out
+    assert "home: HOME X" in out and "Controller health: ok" in out and "+80 000" in questions[0]
+    assert module.main(["--dry-run", "--home"], confirm=lambda q: False) == 1
+    assert "Homing not confirmed." in capsys.readouterr().out

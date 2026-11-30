@@ -10,11 +10,17 @@ memory of the PC and of the A3200 processes. Recovery levels (docs/design/PROGRA
   removed. Only between experiments; asks in a message box first.
 - ``--r3`` restarts the service ``A3200CommService`` (administrator PowerShell); asks in a message box first.
 
+``--home`` enables every axis and homes it (after the recovery level, if one is given; asks in a message box
+first): Z, A, B and Y together, then Y to +80 000 µm, X, and Y back to 0 (X can only be homed while Y stands
+at +80 000 µm). Move the objective to a safe Z first.
+
 Usage (any working directory):
 
     python mains/controller_health.py
     python mains/controller_health.py --r0
     python mains/controller_health.py --r2          # after the confirmation in the message box
+    python mains/controller_health.py --r2 --home   # reset, then enable and home every axis
+    python mains/controller_health.py --home        # enable and home only
     python mains/controller_health.py --dry-run     # on the simulated controller
 """
 import argparse
@@ -25,11 +31,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from nanofactorysystem.aerobasic.ascii import AerotechAsciiInterface, AerotechError  # noqa: E402
 from nanofactorysystem.devices.aerotech.health import (controller_health, recover_r0, recover_r1,  # noqa: E402
-                                                       reset_controller, restart_a3200_service,
+                                                       enable_and_home, reset_controller, restart_a3200_service,
                                                        terminate_ascii_interface)
 
 R2_QUESTION = ("Recovery level R2 resets the controller: every axis is disabled and loses its home, every program "
                "is removed. Only between experiments; move the objective to a safe Z first.\n\nReset the controller now?")
+HOME_QUESTION = ("Enable and home every axis: Z, A, B and Y together, then Y to +80 000 um, X, and Y back to 0. "
+                 "Every axis moves; move the objective to a safe Z first.\n\nHome all axes now?")
 R3_QUESTION = ("Recovery level R3 restarts the A3200 service (administrator rights needed). No task may run and the "
                "laser must be off.\n\nRestart the A3200 service now?")
 
@@ -57,6 +65,8 @@ def main(argv=None, *, confirm=None) -> int:
     group.add_argument("--r1", action="store_true", help="restart the ASCII interface first (R0 before)")
     group.add_argument("--r2", action="store_true", help="reset the controller first (asks first)")
     group.add_argument("--r3", action="store_true", help="restart the A3200 service first (asks first)")
+    parser.add_argument("--home", action="store_true",
+                        help="enable and home every axis (after the recovery level; asks first)")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8000)
     parser.add_argument("--dry-run", action="store_true", help="use the simulated controller")
@@ -83,7 +93,8 @@ def main(argv=None, *, confirm=None) -> int:
             except AerotechError as error:
                 print(error)
                 return 1
-    api = AerotechAsciiInterface(args.host, args.port, transport_factory=factory, response_timeout=30.0)
+    api = AerotechAsciiInterface(args.host, args.port, transport_factory=factory,
+                                 response_timeout=300.0 if args.home else 30.0)  # a home cycle takes a while
     try:
         api.connect()
     except OSError as error:
@@ -102,6 +113,16 @@ def main(argv=None, *, confirm=None) -> int:
                 return 1
             for step in reset_controller(api):
                 print(f"R2: {step}")
+        if args.home:
+            if not confirm(HOME_QUESTION):
+                print("Homing not confirmed.")
+                return 1
+            try:
+                for step in enable_and_home(api):
+                    print(f"home: {step}")
+            except AerotechError as error:
+                print(f"Homing failed: {error}")
+                return 1
         report = controller_health(api, check_processes=not args.dry_run)
         print(report.text())
         return 0 if report.ok else 1
