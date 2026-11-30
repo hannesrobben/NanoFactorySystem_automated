@@ -136,6 +136,45 @@ def test_from_line_keeps_header_and_footer_and_starts_behind_the_line():
     assert lines[3 + offset] == short[3] and offset == 4  # probe line 4 is original line 8
 
 
+def test_from_line_behind_the_end_of_a_short_part_is_a_clear_error():
+    # T181: --from-line 40000 on the 30 000-line parts of DOE_circle_V2 raised LayerCompleteError
+    probe = _probe()
+    lines = ["' Part 1 of 2", "GALVO LASEROVERRIDE A AUTO", "IFOV ON", "RAPID A0 B0", "LINEAR A1 B1", "IFOV OFF",
+             "END PROGRAM"]
+
+    with pytest.raises(ValueError, match="nothing to run behind line 40000: the program has 7 lines"):
+        probe.from_line(lines, 40000)
+    assert probe.fraction_line(lines, 0.5) == 3
+    with pytest.raises(ValueError, match="between 0 and 1"):
+        probe.fraction_line(lines, 1.5)
+
+
+def test_an_interrupted_probe_is_stopped_and_removed(test_config, dummy_backend, tmp_path, monkeypatch):
+    # T181: Ctrl+C left the probe running on task 1 and added on the controller
+    from nanofactorysystem.devices.aerotech import Aerotech3200
+    from nanofactorysystem.devices.aerotech.task import Task
+
+    probe = _probe()
+    lines = probe.synthetic_program(10)
+    program = tmp_path / "probe.pgm"
+    program.write_text("\n".join(lines) + "\n")
+    controller = Aerotech3200(transport_factory=lambda: dummy_backend.transport, program_dir=tmp_path)
+    controller.connect()
+
+    def interrupted(self, *args, **kwargs):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(Task, "wait_to_finish", interrupted)
+    try:
+        with pytest.raises(KeyboardInterrupt):
+            probe.run_probe(controller, program, len(lines))
+    finally:
+        controller.close()
+    assert controller.exec_programs == {}
+    assert not any(name.startswith("nfs_") for name in dummy_backend.transport.loaded_programs)
+    assert "PROGRAM 1 STOP" in dummy_backend.calllog.commands()
+
+
 def test_dry_program_comments_out_lines_by_their_first_word():
     probe = _probe()
     lines = ["LOOKAHEAD FAST", "VELOCITY ON", "GALVO LASEROVERRIDE A AUTO", "LINEAR A1 B1", "lookahead fast"]

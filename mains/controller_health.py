@@ -4,7 +4,8 @@ Reads the ASCII interface, the task states of tasks 1 and 2, the axis faults and
 memory of the PC and of the A3200 processes. Recovery levels (docs/design/PROGRAM_LOADING.md section 8):
 
 - ``--r0`` stops tasks 1 and 2, removes the programs this package loads under fixed names and acknowledges
-  faults; nothing moves.
+  faults; nothing moves. ``--remove-program NAME`` (repeatable, implies ``--r0``) also removes a program another
+  process left added, e.g. a probe program that ``program_loading_lab.py system`` lists (T181).
 - ``--r1`` restarts the ASCII interface (``A3200AsciiInterface.exe``, about 1 s); tasks, programs and axes stay.
 - ``--r2`` resets the controller (``~RESETCONTROLLER``): every axis is disabled and unhomed, every program
   removed. Only between experiments; asks in a message box first.
@@ -18,6 +19,7 @@ Usage (any working directory):
 
     python mains/controller_health.py
     python mains/controller_health.py --r0
+    python mains/controller_health.py --remove-program NFS_E2626E_0012_PROBE_DRY_X1_PROGRAM_SURFACE_16BIT.068.PART15OF16.PGM
     python mains/controller_health.py --r2          # after the confirmation in the message box
     python mains/controller_health.py --r2 --home   # reset, then enable and home every axis
     python mains/controller_health.py --home        # enable and home only
@@ -30,7 +32,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from nanofactorysystem.aerobasic.ascii import AerotechAsciiInterface, AerotechError  # noqa: E402
-from nanofactorysystem.devices.aerotech.health import (controller_health, recover_r0, recover_r1,  # noqa: E402
+from nanofactorysystem.devices.aerotech.health import (EXEC_PROGRAM_NAMES, controller_health,  # noqa: E402
+                                                       recover_r0, recover_r1,
                                                        enable_and_home, reset_controller, restart_a3200_service,
                                                        terminate_ascii_interface)
 
@@ -65,6 +68,8 @@ def main(argv=None, *, confirm=None) -> int:
     group.add_argument("--r1", action="store_true", help="restart the ASCII interface first (R0 before)")
     group.add_argument("--r2", action="store_true", help="reset the controller first (asks first)")
     group.add_argument("--r3", action="store_true", help="restart the A3200 service first (asks first)")
+    parser.add_argument("--remove-program", action="append", default=[], metavar="NAME",
+                        help="also remove this added program (repeatable; runs R0)")
     parser.add_argument("--home", action="store_true",
                         help="enable and home every axis (after the recovery level; asks first)")
     parser.add_argument("--host", default="127.0.0.1")
@@ -101,8 +106,8 @@ def main(argv=None, *, confirm=None) -> int:
         print(f"ASCII interface not reachable ({error}): is the A3200 software running?")
         return 1
     try:
-        if args.r0 or args.r1:
-            for step in recover_r0(api):
+        if args.r0 or args.r1 or args.remove_program:
+            for step in recover_r0(api, program_names=EXEC_PROGRAM_NAMES + tuple(args.remove_program)):
                 print(f"R0: {step}")
         if args.r1:
             for step in recover_r1(api, restart):

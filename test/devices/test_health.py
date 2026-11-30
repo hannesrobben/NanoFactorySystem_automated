@@ -104,6 +104,11 @@ def test_controller_health_script_dry_run(capsys):
     out = capsys.readouterr().out
     assert "R0: faults acknowledged" in out and "Controller health: ok" in out
 
+    # T181: a program another process left added is removed by name
+    assert module.main(["--dry-run", "--remove-program", "NFS_PROBE.PGM"]) == 0
+    out = capsys.readouterr().out
+    assert "R0: NFS_PROBE.PGM" in out and "R0: python_aerobasic_program.pgm" in out
+
 
 def test_recovery_level_r0_removes_the_given_names(api, transport):
     """ T152: R0 removes the execution names the controller still lists and reports each removal. """
