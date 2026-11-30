@@ -456,9 +456,12 @@ found on the way are future todos (F18–F30, F36), not part of these todos.
   - Size: S
   - Depends on: T174
   - On 2026-11-29 two parts of 79 991 lines reported "complete" without a task error at almost the same place: part 3 of `resume_from_440099` at line 68780 (byte 2 476 072, A 0.668 mm) and part 1 of `resume_from_668711` at line 68784 (byte 2 476 080, A 0.845 mm); status0 `ProgramAssociated|ProgramReset`. Different content, same position, so neither the X axis nor the content is the likely cause. The original parts of the same layer (up to 2.96 MB) ran to their last line, so it is not a plain file-size limit. A3200CallbackService used 1.17 GB at the start of the second run.
+  - 2026-11-30 restart with `--part-lines 30000`: layer 68 ended early five times in a row at part line 16673-16684 of 29991, each time 49-52 s after the start, with different content (the continuation moved 16 630 layer lines on every run); the first run of layer 68 (80 000-line part) ended at line 16670 after ~50 s as well. So the stop does not depend on the part size or the content; per run it is either a time (~50 s) or a number of lines. 30 000-line parts of layer 69 ran to their end. One LOAD in between was refused ("Compiler Error"), the next name loaded.
+  - Diagnosis tools (2026-11-30): `mains/lab_checks/early_end_report.py` (duration, last line, line rate and end of every run from the controller logs), `mains/lab_checks/early_end_probe.py` (dry part with laser off, optionally half feed; synthetic 2 µm galvo program of N seconds), health check before R0 in the experiment log.
   - Done when:
-    - the logs `resume/A3200_20261129-125319.log` and `resume/A3200_20261129-163108.log` are compared (time per part, last polls, memory, anything sent by another client);
-    - one run with `--part-lines 30000` shows whether smaller parts avoid it;
+    - `early_end_report.py` on the DOE experiment shows whether every early end lasted ~50 s (and whether any complete run since then lasted longer);
+    - probe runs: dry part at feed x1 and x0.5, synthetic 120 s program; the result tells time limit vs line limit vs laser/print dependence;
+    - the axis faults before R0 of the next early end are read from `/logs/health`;
     - the cause or the next test is recorded in `docs/design/PROGRAM_LOADING.md`.
 - [ ] T171: Find the cause of the X axis fault in the DOE print of 2026-11-28 (found during T169) [phase: B]
   - Priority: high
