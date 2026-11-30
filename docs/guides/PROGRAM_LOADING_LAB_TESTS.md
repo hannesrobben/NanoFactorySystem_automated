@@ -68,7 +68,7 @@ Send back the session folder `program_loading_lab_<date>` and the console output
 | `ascii-names` fails again at the short path | The ASCII fallback needs another look (T152); the library loader is not affected |
 | `runner` or `layer-dry` fail with an error code | Evaluate the code; the loader code is changed only if the cause is in it |
 | `states` | T101: the reset commands that `DefaultSetup` and `SetupIFOV` need (T78) are listed in `INFORMATION_MODEL.md` §7; a mode that leaks into `IFOV_off` experiments gets a `fix:` todo |
-| `path-limit` | T154: the limit is entered in `devices/aerotech` (`MAX_LOAD_PATH_CHARS`); until then 166 characters, the longest path known to load |
+| `path-limit` | T154: the limit is entered in `devices/aerotech` (`MAX_LOAD_PATH_CHARS`): 185 characters (2026-11-30: 185 loaded, 191 refused) |
 | `camera` says `unit us` | T102 is done (the bounded timeout assumes µs); otherwise the timeout is changed to the measured unit |
 
 
