@@ -3465,3 +3465,11 @@ Format and rules: see "Work log (mandatory)" in CLAUDE.md.
 - **Tests:** see the T180 entry (same run)
 - **Commits:** `fc236ce` feat(lab_checks): path figures up to the early stop [T176], plus the docs(todo) commit of this entry
 - **Follow-ups:** lab: path figures, wait-mode probe, step 3 after `--r2 --home`; Aerotech support case.
+
+### 2026-11-30 10:47 CET — [T176] Early ends gone after a full restart
+- **Status:** partial
+- **Changes:**
+  - `TODO.md`: T176 result of the full restart (the stop line falls over days with a state of the A3200 software; after the restart the dry part runs to its end)
+- **Tests:** lab only (probe runs before and after the restart)
+- **Commits:** the docs(todo) commit of this entry
+- **Follow-ups:** repeated probes to see the stop line fall with the A3200CallbackService memory; R3 (services only) as a cure; library loader (T129); memory-based recovery before each structure.
