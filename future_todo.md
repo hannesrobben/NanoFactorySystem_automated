@@ -497,3 +497,22 @@ the decision session. **Every one of them must be discussed with the maintainer 
 - **Prerequisites:** T148 result; the A3200 help on `GALVO LASEROVERRIDE` (on/off timing relative to buffered
   motion).
 - **Open questions:** Is `GALVO LASEROVERRIDE` buffered with the motion or executed ahead of it like `$AO`?
+
+## F41: No stage move before the setup block of a layer program
+- **Status:** request of the maintainer, 2026-11-30 (during T176).
+- **Goal:** A layer program (and every split part) starts with its setup block, not with a motion. The
+  legacy line before the setup (e.g. `LINEAR X0.0000000000 Y19.0000000000` right after the `' Created on`
+  comment) is left out when the program already moves to the same or a similar position after the
+  setup block (absolute alignment of the experiment).
+- **Context:** the line runs before the header's `IFOV OFF`; if an early end left IFOV on, it fails with
+  task error 229, which is why `Experiment` and the probes first load the helper program `ifov_off.pgm`
+  (T174/T178). Without the line the header's own `IFOV OFF` comes first, so the extra program load is no
+  longer needed. T176 probes test with `early_end_probe.py --no-xy-line` whether the line plays a part in
+  the early ends.
+- **Prerequisites:** T176 result.
+- **Watch out for:** find where the line is generated (structure start position vs. program header) and
+  check that every structure family moves to its start after the setup; the golden programs change and
+  must be re-recorded with approval; the program splitter copies the header into every part; when the
+  helper `ifov_off.pgm` is dropped, a program that starts with a motion still needs it.
+- **Open questions:** "similar line": same X/Y within which tolerance? Drop the line always, or only when
+  the setup block moves the stage itself?
