@@ -3371,3 +3371,17 @@ Format and rules: see "Work log (mandatory)" in CLAUDE.md.
 - **Tests:** `python -m pytest test/integration/test_parameter_tests.py`: 6 passed. Confirms the T178 entry: the full suite run of T178 had exactly these two failures (766 passed, 15 skipped).
 - **Commits:** `19faadc` test(parametertest): check the marker layout whatever SKIP_CORNER is [T177], plus this bookkeeping commit
 - **Follow-ups:** none
+
+### 2026-11-30 01:04 CET — [T176] Analyse the early ends; diagnosis tools
+- **Status:** partial
+- **Changes:**
+  - `nanofactorysystem/devices/aerotech/run_report.py` (new): program runs from controller command logs (load/start/polls with epoch times; end = first complete/error poll), classification, summary of the early ends
+  - `mains/lab_checks/early_end_report.py` (new): table of every run of an experiment (duration, last line, line rate, end) and summary
+  - `mains/lab_checks/early_end_probe.py` (new): dry part on task 1 (gate OFF, `$AO` 0, `--feed-scale`) or synthetic slow galvo program, state read before anything is acknowledged
+  - `nanofactorysystem/experiment.py`: `check_controller(recover=True)` logs the state before R0
+  - `test/devices/test_run_report.py` (new), `test/test_experiment.py`: tests of the above
+  - `CLAUDE.md`, `test/README.md`, `TODO.md` (T176 evidence and new done-criteria)
+- **Analysis:** restart of 2026-11-30 00:39: layer 68 ended early five times in a row at part line 16673-16684 of 29991, 49-52 s after each start, with different content; the first layer-68 run (80 000-line part) ended at 16670 after ~50 s. Independent of part size and content; per run either ~50 s or ~16 680 lines. Layer 69 ended at 68 780/68 784 (consistent with a time limit if its line rate is ~4x higher; 30 000-line parts of layer 69 completed). R0 acknowledged faults before the health check, so possible axis faults were never seen.
+- **Tests:** `python -m pytest test/test_experiment.py test/test_resume_layer.py test/devices`: 123 passed, 3 skipped
+- **Commits:** `afb5893`, `11b9240`, `4b5a289`, plus this bookkeeping commit
+- **Follow-ups:** run `early_end_report.py` on the DOE experiment, probe runs in the lab, read the state before R0 of the next early end; workaround meanwhile `--part-lines 10000`

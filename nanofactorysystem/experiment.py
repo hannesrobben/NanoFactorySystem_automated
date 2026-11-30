@@ -1868,6 +1868,10 @@ class Experiment(object):
         tasks = (1, 2) if self.program_loader == "library" else (1,)
         lines = [f"[{utc_timestamp()}] {context}"]
         if recover:
+            # T176: R0 acknowledges the axis faults, so read the state first; an early end or a task error
+            # may come from a fault that R0 would hide
+            before = controller_health(api, tasks=tasks, check_processes=False)
+            lines.append("  before R0: " + before.text().replace("\n", "\n  "))
             names = EXEC_PROGRAM_NAMES + tuple(self.a3200.exec_programs)  # T152: one name per load
             lines += [f"  R0: {step}" for step in recover_r0(api, tasks=tasks, program_names=names,
                                                              on_removed=self.a3200.program_removed)]

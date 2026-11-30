@@ -143,6 +143,7 @@ def test_failed_layer_stops_the_structure(experiment, dummy_backend):
     # The health check after the failure ran recovery level R0 and is stored in the experiment file (T133)
     health = "".join(ExperimentStore.open(experiment.path).read_logs("health").values())
     assert "R0: task 1 stopped" in health and "before printing" in health
+    assert "before R0: Controller health" in health  # T176: the state before R0 acknowledges the faults
 
 
 def test_early_end_counts_as_failure(experiment, dummy_backend):
@@ -1402,3 +1403,25 @@ def test_restart_script_takes_the_folder_and_the_part_size_from_the_command_line
                            "continue_failed_layers": False, "stop_on_failure": False}
     module.main(["--experiment", "x"])
     assert calls[2][1]["max_program_lines"] == module.DEFAULT_PART_LINES == 30000
+
+
+def test_early_end_report_lists_the_runs_of_an_experiment(test_config, dummy_backend, no_sleep, tmp_path, capsys):
+    """ T176: mains/lab_checks/early_end_report.py reads the runs back from the controller logs. """
+    import importlib.util
+
+    with _ifov_experiment(tmp_path, dummy_backend, max_program_lines=150) as experiment:
+        experiment.build_programs()
+        dummy_backend.transport.program_incomplete_next(120)
+        experiment.print_experiment()
+    spec = importlib.util.spec_from_file_location(
+        "early_end_report", Path(__file__).parents[1] / "mains" / "lab_checks" / "early_end_report.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    capsys.readouterr()
+
+    module.main(["--experiment", str(tmp_path), "--csv", str(tmp_path / "runs.csv")])
+
+    out = capsys.readouterr().out
+    assert "early end" in out and "program_ifov.000.part1of" in out and ".resume_from_" in out
+    assert out.count("<--") == 1 and "1 early end(s)" in out
+    assert (tmp_path / "runs.csv").read_text().splitlines()[0].startswith("started,program,end")
