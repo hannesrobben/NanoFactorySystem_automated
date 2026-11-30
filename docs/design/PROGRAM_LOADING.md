@@ -201,6 +201,33 @@ Changes for session 3b (T153): every motion step stops unless all axes are enabl
 the decoded task error code; `ascii-names` copies to `~/nfs_lab`. The procedure is in
 `docs/guides/PROGRAM_LOADING_LAB_TESTS.md`, section "Session 3b".
 
+### 6.4 Lab session 3b (2026-11-30, T153) and the default switch
+
+Session folder `mains/lab_checks/program_loading_lab_20261130` (`log.txt`, `results.jsonl`, `A3200.log`),
+12:13–13:15, guide `docs/guides/LAB_SESSION_2026-11-30.md` block B. The A3200 processes were started at 10:31 (the
+full restart of the morning, T176); all axes were enabled and homed. Motion Composer was open (0.8–1.9 GB).
+
+| Question | Step | Result |
+|---|---|---|
+| Add-ahead on task 1 (T132) | `runner --lines 100000` | **Passed.** 4 parts × 100k lines on task 1: compile 9.8–9.9 s each, run 42.2 s each, every part to its last line (100 000), gaps **0.31–0.34 s**, PC 8.2–8.5 GB. |
+| P5: real layer through the library, dry | `layer-dry` layer 68 of DOE_circle_V1, `--part-lines 200000 --max-parts 3` | **Passed.** 3 of 7 parts of 200k lines (gate OFF, `$AO` 0, no Z): compile 20.1–20.7 s while the previous part ran, run 530–539 s each, **every part to its last line (199 992)**, gaps 0.35–0.36 s, PC 8.8–9.3 GB. The ASCII loads of the same day stopped at about line 8 400 of 80 000-line parts before the full restart (T176); 200 000-line parts are far beyond that. |
+| T152 on the controller | `ascii-names` (`~/nfs_lab`, 68 characters) | **Passed.** Valid → valid under a new name → invalid (refused) → valid: as expected, 3 distinct names for 3 loads. |
+| T154: path limit of the ASCII `PROGRAM LOAD` | `path-limit` | 160–185 characters load, **191 and more are refused** ("The program file could not be opened"). `MAX_LOAD_PATH_CHARS` = 185. |
+| T101: which modes persist | `states` | **Not conclusive.** The modes were already at the setter's values in the phase `before` (the dry IFOV layer of `layer-dry` had just run: `RAMP RATE` 0, absolute, `VELOCITY ON`), and no phase changed them, not even `DefaultSetup`. The rotation probe read 0 in every phase. Repeat right after a restart of the A3200 software. |
+| T102: unit of the camera `ExposureTime` | `camera` | **µs.** 10 000 / 50 000 / 200 000: grab 0.018 / 0.057 / 0.200 s (0.96 µs of grab time per unit), mean grey value proportional. |
+| `A3200CallbackService` memory with the library loader | `system` before/after | 0.29 GB before block B (after the ASCII probes of block A), **0.16 GB after** 7 library parts (1 M lines). The library path does not make it grow (T176). |
+| Programs left added | `system` | `ImmediateProgram0`, `ImmediateProgram1` and one probe program of block A (`NFS_E2626E_0012_PROBE_DRY_…PART15OF16.PGM`, not associated): `early_end_probe.py` leaves its last program added. |
+
+**Decision (maintainer, 2026-11-30): the library loader is the default** (`Experiment(program_loader="library")`,
+R9). The ASCII path stays selectable (`program_loader="ascii"`, `restart_experiment.py --loader ascii`). Before the
+switch the library path got the same continuation behind a stop as the ASCII path (T178): `ProgramRunError`
+carries the failed part and its last reported line, `Experiment` maps it to the layer, stores `stop_line`,
+continues the rest of the layer in the same run after R0/R1 and IFOV off, and `restart_experiment()` continues
+behind the stored stop. The controller command log has no `PROGRAM LOAD` for library parts, so for a library run
+the stop comes from the experiment file only; if none is stored, the restart refuses instead of printing the layer
+twice. A layer whose last part completed is now always recorded before a deferred compile of the next part can
+fail (it was printed again before).
+
 ## 7 Plan after lab session 1
 
 What the cycle proved is already enough to print large layers safely:

@@ -23,9 +23,9 @@ EXEC_PROGRAM_PREFIX = "nfs_"
 """Prefix of the execution copies loaded by :meth:`AerotechController.run_program_as_task` (T152)."""
 
 
-#: Longest program path known to load with ``PROGRAM LOAD`` over ASCII (lab session 3: 162-166 characters loaded,
-#: 191 were refused with "The program file could not be opened"). Raised once lab session 3b measures it (T154).
-MAX_LOAD_PATH_CHARS = 166
+#: Longest program path known to load with ``PROGRAM LOAD`` over ASCII (lab session 3b, 2026-11-30: 160-185
+#: characters loaded, 191 and more were refused with "The program file could not be opened"; T154).
+MAX_LOAD_PATH_CHARS = 185
 #: Short folder for execution copies whose path in ``program_dir`` would be too long (T154)
 SHORT_EXEC_DIR = Path.home() / "nfs_exec"
 

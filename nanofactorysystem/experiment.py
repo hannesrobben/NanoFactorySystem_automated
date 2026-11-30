@@ -178,7 +178,7 @@ class Experiment(object):
                  plan_id: Optional[str] = None,
                  max_program_lines: Optional[int] | str = "auto",
                  stop_on_failure: bool = True,
-                 program_loader: str = "ascii",
+                 program_loader: str = "library",
                  optimize_programs: bool = False,
                  structure_program: str = "compressed",
                  max_r1_per_structure: int = 2,
@@ -280,15 +280,18 @@ class Experiment(object):
             :class:`PrintStoppedError` is raised; :meth:`restart_experiment`
             prints that layer again and continues. False: log the failure
             and continue with the next layer (the behaviour before T128).
-        program_loader : {"ascii", "library"}
-            How layer programs are loaded. ``"ascii"`` (default):
-            ``PROGRAM LOAD`` over the ASCII interface on task 1. ``"library"``:
-            compiled through the A3200 C library in a worker process within
-            the memory budget of the config section ``controller``
-            (``memoryBudgetGb``, ``memoryReserveGb``, ``compileKbPerLine``,
-            ``libraryDll``), run on task 1 while the next part is compiled
-            without a task (add-ahead, T129/T132, ``devices/aerotech/loader.py``).
-            Opt-in until the lab validation.
+        program_loader : {"library", "ascii"}
+            How layer programs are loaded. ``"library"`` (default since the
+            lab session of 2026-11-30): compiled through the A3200 C library
+            in a worker process within the memory budget of the config section
+            ``controller`` (``memoryBudgetGb``, ``memoryReserveGb``,
+            ``compileKbPerLine``, ``libraryDll``), run on task 1 while the next
+            part is compiled without a task (add-ahead, T129/T132,
+            ``devices/aerotech/loader.py``). ``"ascii"``: ``PROGRAM LOAD`` over
+            the ASCII interface on task 1, parts of at most 80 000 lines (the
+            path before T129, still selectable; its loads end early after days
+            of uptime, T176). Both continue a stopped layer behind its stop
+            (T178).
         optimize_programs : bool
             Shorten every layer program while building with
             ``aerobasic.programs.optimize`` (trailing zeros, modal feed rates
@@ -1971,8 +1974,28 @@ class Experiment(object):
             f"it {where} and continues with the following layers (T128, T178).") from error
 
     def _print_layers_with_library(self, files: list[Path], layer_parts: dict[Path, list[Path]], name: str,
-                                   center_mm: dict, dhm_image_count: int) -> bool:
+                                   center_mm: dict, dhm_image_count: int,
+                                   resume_from: Optional[dict[int, int]] = None) -> bool:
         """ Print layers (in the given order) through the library loader on task 1 with add-ahead (T129, T132).
+
+        A layer that stops in the middle (task error, early end, stall) is continued behind the stop
+        as with the ASCII loader (T178): the failure is stored with its stop line, and if the controller
+        is healthy after R0/R1 the rest of the layer is written to ``resume/`` and printed in the same
+        run, at most ``max_layer_continuations`` times per layer. Nothing is exposed twice.
+
+        Parameters
+        ----------
+        files : list of Path
+            Layer programs in print order.
+        layer_parts : dict
+            Layer program → its parts (layers not in ``resume_from``).
+        name : str
+            Structure name.
+        center_mm : dict
+            Structure centre for the captures.
+        dhm_image_count : int
+        resume_from : dict, optional
+            Layer id → 0-based layer line behind which a failed layer continues (restart, T178).
 
         Returns
         -------
@@ -1980,37 +2003,66 @@ class Experiment(object):
             True if a layer failed (only with ``stop_on_failure`` False; otherwise PrintStoppedError).
         """
 
+        resume_from = dict(resume_from or {})
         remaining = [(self._layer_id(f), Path(f)) for f in files]
+        paths = dict(remaining)
+        parts_of: dict[int, list[Path]] = {}
+        for layer_id, path in remaining:
+            parts_of[layer_id] = (self._rest_of_layer(name, layer_id, path, resume_from[layer_id])
+                                  if layer_id in resume_from else layer_parts[path])
+        continuations: dict[int, int] = {}
         failed = False
-        self.a3200.note_task_load(1)  # the parts replace a program kept on task 1 (the z-line program, T135)
+        layer_start = [utc_timestamp()]
+        done: list[int] = []
+
+        def on_layer_done(layer_id: int) -> None:
+            self.store.update_progress(name, layer_id, "ok", started=layer_start[0])
+            remove_parts(paths[layer_id])
+            export_progress(self.store.read(include_captures=False), self.path)
+            done.append(layer_id)
+            self.measure(center_mm, structure=name, phase="layer", layer_id=layer_id,
+                         dhm_image_count=dhm_image_count)
+            layer_start[0] = utc_timestamp()
+
         while remaining:
-            paths = dict(remaining)
-            done: list[int] = []
-            layer_start = [utc_timestamp()]
-
-            def on_layer_done(layer_id: int) -> None:
-                self.store.update_progress(name, layer_id, "ok", started=layer_start[0])
-                remove_parts(paths[layer_id])
-                export_progress(self.store.read(include_captures=False), self.path)
-                done.append(layer_id)
-                self.measure(center_mm, structure=name, phase="layer", layer_id=layer_id,
-                             dhm_image_count=dhm_image_count)
-                layer_start[0] = utc_timestamp()
-
+            # Layers continued behind their stop have nothing left to print
+            while remaining and not parts_of[remaining[0][0]]:
+                on_layer_done(remaining.pop(0)[0])
+            if not remaining:
+                break
+            self.a3200.note_task_load(1)  # the parts replace a program kept on task 1 (the z-line program, T135)
             try:
-                self._program_runner().run([(lid, layer_parts[path]) for lid, path in remaining], on_layer_done)
+                self._program_runner().run([(lid, parts_of[lid]) for lid, _ in remaining], on_layer_done)
                 remaining = []
             except AerotechError as error:
                 layer_id = getattr(error, "key", None)
                 if layer_id is None:
                     layer_id = next(lid for lid, _ in remaining if lid not in done)
+                part, line = getattr(error, "part", None), getattr(error, "line", None)
+                stop = None if part is None else self._layer_stop(paths[layer_id], Path(part), line)
+                error.layer_stop = stop
                 self.log.error(f"Program failed for {name}: {error}")
+                self.store.update_progress(name, layer_id, "failed", started=layer_start[0], error=str(error),
+                                           stop_line=None if stop is None else stop + 1)
+                remaining = [(lid, path) for lid, path in remaining if lid not in done]
+                # T178: continue the layer behind the stop in this run if the controller is healthy again
+                rest = None
+                if stop is not None and continuations.get(layer_id, 0) < self.max_layer_continuations:
+                    try:
+                        rest = self._rest_of_layer(name, layer_id, paths[layer_id], stop)
+                    except ValueError as plan_error:
+                        self.log.error(f"Layer {layer_id} of {name} cannot be continued: {plan_error}")
+                if rest is not None and self._ready_to_continue(name, layer_id, paths[layer_id]):
+                    continuations[layer_id] = continuations.get(layer_id, 0) + 1
+                    parts_of[layer_id] = rest
+                    layer_start[0] = utc_timestamp()
+                    continue
                 failed = True
-                self.store.update_progress(name, layer_id, "failed", started=layer_start[0], error=str(error))
                 if self.stop_on_failure:
                     self._stop_printing(name, layer_id, error)
                 export_progress(self.store.read(include_captures=False), self.path)
-                remaining = [(lid, path) for lid, path in remaining if lid not in done and lid != layer_id]
+                remaining = [(lid, path) for lid, path in remaining if lid != layer_id]
+                layer_start[0] = utc_timestamp()
         return failed
 
     def _run_layer(self, parts: list[Path], layer_path: Optional[Path] = None) -> None:
@@ -2274,7 +2326,7 @@ class Experiment(object):
         layer_parts = self._prepare_layers([Path(p) for p in pgm_files_list
                                             if self._layer_id(p) not in resume_from], name)
         self._ensure_controller_ready(name)
-        if restart and self.program_loader == "ascii" and pgm_files_list and self._uses_ifov(Path(pgm_files_list[0])):
+        if restart and pgm_files_list and self._uses_ifov(Path(pgm_files_list[0])):
             self._switch_ifov_off()
         self.store.set_status(schema.STATUS_PRINTING)
         self.store.set_structure_status(name, "printing")
@@ -2302,7 +2354,8 @@ class Experiment(object):
         if self.program_loader == "library":
             # Task 1 only; the next part is compiled while the current one runs (T129, T132 add-ahead)
             failed = self._print_layers_with_library([Path(pgm_files_list[i]) for i in layer_indices], layer_parts,
-                                                     name, structure_center_absolute_mm, dhm_image_count)
+                                                     name, structure_center_absolute_mm, dhm_image_count,
+                                                     resume_from)
             layer_indices = []
         for index in layer_indices:
             layer_pgm_path = Path(pgm_files_list[index])
@@ -2457,10 +2510,6 @@ class Experiment(object):
         to_print = {self._layer_id(f): Path(f) for f in layer_files}
         failed &= to_print.keys()
         if not failed or not self.continue_failed_layers:
-            return {}
-        if self.program_loader != "ascii":
-            self.log.warning(f"Structure '{name}': failed layers {sorted(failed)} are printed again from their start "
-                             f"(continuing behind the stop needs the ASCII loader, T178)")
             return {}
         try:
             logs = controller_logs(self.path)
