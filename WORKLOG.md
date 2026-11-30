@@ -3425,3 +3425,12 @@ Format and rules: see "Work log (mandatory)" in CLAUDE.md.
 - **Tests:** `python -m pytest test/devices/test_run_report.py`: 6 passed
 - **Commits:** `09397fd` feat(lab_checks): shift test for the early-end probe [T176], plus the docs(todo) commit of this entry
 - **Follow-ups:** lab: lines around 8633 of `program_surface_16bit.068.part15of16.txt`, shift test with `--from-line 4000` and `--from-line 8640`.
+
+### 2026-11-30 09:36 CET — [T176] Probe option to comment out header settings; test sequence
+- **Status:** partial
+- **Changes:**
+  - `mains/lab_checks/early_end_probe.py`: `--comment-out WORD` (repeatable) comments out every line starting with WORD in the dry copy (lookahead test)
+  - `test/devices/test_run_report.py`: test of the option
+- **Tests:** `python -m pytest test/devices/test_run_report.py`: 7 passed
+- **Commits:** `c26138c` feat(lab_checks): comment out header settings in the early-end probe [T176], plus the docs(todo) commit of this entry
+- **Follow-ups:** lab test sequence (file inspection, shift test, lookahead, size limit) given to the maintainer in the session of 2026-11-30.

@@ -66,7 +66,8 @@ def test_dry_program_switches_the_laser_off_and_scales_the_feed_rates():
 
     assert dry[:6] == ["GALVO LASEROVERRIDE A OFF", "$AO[0].A=0", "F2.5", "AF2.5", "BF2.5", "ZF0.5"]
     assert dry[7:10] == ["RAPID A-1.0 B-1.0", "LINEAR A-1.0 B-0.99 F2", "' F9 in a comment"]
-    assert info == {"gate_lines": 1, "power_lines": 1, "feed_words": 5, "critical_lines": 0, "xy_lines": 0}
+    assert info == {"gate_lines": 1, "power_lines": 1, "feed_words": 5, "critical_lines": 0, "xy_lines": 0,
+                    "commented_lines": 0}
     assert probe.dry_program(lines)[0][2:6] == ["F5", "AF5", "BF5", "ZF1"]
     with pytest.raises(ValueError, match="cannot be made dry"):
         probe.dry_program(["LINEAR A1 B1"])
@@ -133,3 +134,14 @@ def test_from_line_keeps_header_and_footer_and_starts_behind_the_line():
 
     assert short[:3] == lines[:3] and short[3] == "RAPID A2 B0" and short[-2:] == ["IFOV OFF", "END PROGRAM"]
     assert lines[3 + offset] == short[3] and offset == 4  # probe line 4 is original line 8
+
+
+def test_dry_program_comments_out_lines_by_their_first_word():
+    probe = _probe()
+    lines = ["LOOKAHEAD FAST", "VELOCITY ON", "GALVO LASEROVERRIDE A AUTO", "LINEAR A1 B1", "lookahead fast"]
+
+    dry, info = probe.dry_program(lines, comment_out=("LOOKAHEAD", "galvo"))
+
+    assert dry[0] == "' (probe) LOOKAHEAD FAST" and dry[4] == "' (probe) lookahead fast"
+    assert dry[2] == "GALVO LASEROVERRIDE A OFF"  # the gate is always switched off, never commented out
+    assert dry[1] == "VELOCITY ON" and info["commented_lines"] == 2
