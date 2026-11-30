@@ -1,13 +1,14 @@
-# Lab session 2026-11-30: early ends, library loader, DOE print
+# Lab session 2026-11-30: early ends and library loader
 
-A plan for 1-2 hours. It works through the lab tests collected so far, most important first. Blocks A and B
-switch the laser off (dry runs); block C prints.
+A plan for 1-2 hours. It works through the lab tests collected so far, most important first. Every step is a
+test with the laser off (dry runs: laser gate forced OFF, power 0); nothing in this session prints, and the DOE
+experiment is not continued here (maintainer decision 2026-11-30).
 
 | Block | Todos | Time | Question |
 |---|---|---|---|
 | A | T176 | 35 min | When do early ends start, and does R3 (services only) cure them instead of a full restart? |
 | B | T129, T132, T153, T154, T101 | 40 min | Is the library loader ready? It compiles in its own process, which would avoid the early ends altogether. |
-| C | DOE experiment | 5 min, then unattended | Continue the DOE print on a cured controller |
+| C | – | 3 min | Leave the controller in a clean state |
 | D (optional) | T102 | 5 min | Camera exposure unit |
 
 Background (T176): an ASCII-loaded program reports "complete" before its last line. The stop line is the same for a
@@ -36,8 +37,8 @@ it. `A3200CallbackService` was at 1.13 GB before the restart, 0.03 GB after it a
    Get-Service *A3200* | Format-Table Name, DisplayName, Status
    ```
    If an axis is disabled or not homed: `python controller_health.py --home`.
-4. Note what the A3200 services are called (Get-Service above): R3 restarts `A3200CommService`; it is
-   unknown whether that also restarts `A3200CallbackService`.
+4. In the session `Get-Service *A3200*` listed only `A3200CommService`: `A3200CallbackService` is a process of
+   that service, so R3 (restart of `A3200CommService`) most likely restarts it too; the memory after R3 shows it.
 
 ## Block A: when do early ends start, does R3 cure them? (T176, 35 min)
 
@@ -46,10 +47,22 @@ Laser off; the stage moves to layer 68 and the objective to its print height, as
 | # | Command | Time | Note down |
 |---|---|---|---|
 | A1 | `python lab_checks/early_end_probe.py part --file $f --repeat 6` (type `yes`) | ~27 min | Per run: `complete` or the stop line, and the `A3200CallbackService` memory after the run |
+| A1b | different programs (see below) | ~25 min | The same, for 10 different programs |
 | A2 | only if a run ended early: `python controller_health.py --r3 --home` (confirm both message boxes) | 2 min | `A3200CallbackService` memory afterwards (did it drop to ~0.03 GB?) |
 | A3 | only after A2: `python lab_checks/early_end_probe.py part --file $f` | 5 min | Runs to line 79 992? |
 
-If no run of A1 ends early, the memory values still show how fast the service grows; skip A2 and A3.
+Result of A1 in the session: five loads of the same program ran to their end and `A3200CallbackService` stayed at
+0.504-0.506 GB. The same program does not make it grow (the freed memory is reused, or the compiled program is
+kept), but a print loads a different part every time. A1b therefore loads 10 different programs: the second half
+(`--from-line 40000`) of random parts of other layers, about 2 minutes each, laser off:
+
+```
+$split = "$exp\structures\surface_16bit\programs\split"
+$parts = Get-ChildItem $split -Filter "program_surface_16bit.0*.part*.txt" | Where-Object { $_.Name -notmatch "\.06[89]\.|\.07" } | Get-Random -Count 10
+foreach ($p in $parts) { "yes" | python lab_checks/early_end_probe.py part --file $p.FullName --from-line 40000 | Tee-Object -Append probe_mix.txt }
+```
+
+If no run ends early, the memory values still show how fast the service grows; skip A2 and A3.
 
 | Result | Consequence |
 |---|---|
@@ -80,15 +93,12 @@ of the DOE substrate, check that the printed X/Y range is free, or skip B5.
 | B4 and B5 pass | The library loader is ready; next: one real DOE layer with `program_loader="library"`, then the default switch (maintainer decision R9) |
 | B5 fails with an error code | Send the folder; the loader is changed only if the cause is in it |
 
-## Block C: continue the DOE print (5 min, then unattended)
+## Block C: clean state (3 min)
 
 | # | Command | Note |
 |---|---|---|
 | C0 | `cd ..` | back to `mains` after block B |
-| C1 | `python controller_health.py --r3 --home` (or restart the A3200 software as usual) | Clean state after the tests (B6 leaves IFOV modes set; block A grew the callback service) |
-| C2 | `python restart_experiment.py --experiment $exp --part-lines 30000` | Continues layer 68 behind its last stop; early ends are continued automatically (at most 5 per layer) |
-
-If the print stops with "cannot be continued" or a controller that stays unhealthy, send the console output.
+| C1 | `python controller_health.py --r3 --home` (or restart the A3200 software as usual) | B6 leaves IFOV modes set and block A grew the callback service; note its memory afterwards |
 
 ## Block D (optional): camera exposure unit (T102, 5 min)
 
