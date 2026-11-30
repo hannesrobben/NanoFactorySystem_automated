@@ -27,7 +27,9 @@ from nanofactorysystem.aerobasic import SingleAxis, AxisStatusDataItem
 from nanofactorysystem.aerobasic.ascii import AerotechError
 from nanofactorysystem.devices.aerotech.health import (EXEC_PROGRAM_NAMES, HealthReport, controller_health,
                                                        recover_r0, recover_r1, reset_controller)
-from nanofactorysystem.devices.aerotech.loader import DEFAULT_KB_PER_LINE, MemoryBudget, ProgramRunner, max_part_lines
+from nanofactorysystem.devices.aerotech.loader import (DEFAULT_KB_PER_LINE, MemoryBudget, ProgramRunner,
+                                                       last_statement_line, max_part_lines)
+from nanofactorysystem.print_journal import append_event, layer_parts as journal_layer_parts, read_events
 from nanofactorysystem.aerobasic.programs import AeroBasicProgram
 from nanofactorysystem.aerobasic.programs.drawings import DrawableObject, DrawableAeroBasicProgram
 from nanofactorysystem.aerobasic.programs.drawings.lines import Corner
@@ -1833,7 +1835,18 @@ class Experiment(object):
                             reserve_gb=float(setting("memoryReserveGb", 3.0)),
                             kb_per_line=float(setting("compileKbPerLine", DEFAULT_KB_PER_LINE)))
 
-    def _program_runner(self) -> ProgramRunner:
+    def _journal(self, event: str, name: Optional[str], layer_id: Optional[int], part: Path, *,
+                 status: Optional[str] = None, line: Optional[int] = None) -> None:
+        """ Record a part start or end in the print journal (T182); a failure to write it is logged. """
+
+        if name is None or layer_id is None:
+            return
+        try:
+            append_event(self.path, event, name, layer_id, part, status=status, line=line)
+        except OSError as error:
+            self.log.error(f"Print journal not written ({event} of {Path(part).name}): {error}")
+
+    def _program_runner(self, name: Optional[str] = None) -> ProgramRunner:
         """ Runner of the library loader (T129); the loader is created on first use. """
 
         if self._loader is None:
@@ -1843,8 +1856,14 @@ class Experiment(object):
             except (KeyError, AttributeError):
                 pass
             self._loader = self.system.backend.program_loader(dll)
+        def on_part(event, layer_id, part, line):
+            if event == "start":
+                self._journal("start", name, layer_id, part)
+            else:
+                self._journal("end", name, layer_id, part, status=event, line=line)
+
         return ProgramRunner(self._loader, self.a3200.api, self.memory_budget(), exec_dir=self.path / "exec",
-                             logger=self.log)
+                             logger=self.log, on_part=on_part)
 
     def check_controller(self, context: str, *, recover: bool = False,
                          structure: Optional[str] = None) -> HealthReport:
@@ -2032,7 +2051,7 @@ class Experiment(object):
                 break
             self.a3200.note_task_load(1)  # the parts replace a program kept on task 1 (the z-line program, T135)
             try:
-                self._program_runner().run([(lid, parts_of[lid]) for lid, _ in remaining], on_layer_done)
+                self._program_runner(name).run([(lid, parts_of[lid]) for lid, _ in remaining], on_layer_done)
                 remaining = []
             except AerotechError as error:
                 layer_id = getattr(error, "key", None)
@@ -2065,7 +2084,8 @@ class Experiment(object):
                 layer_start[0] = utc_timestamp()
         return failed
 
-    def _run_layer(self, parts: list[Path], layer_path: Optional[Path] = None) -> None:
+    def _run_layer(self, parts: list[Path], layer_path: Optional[Path] = None, *, name: Optional[str] = None,
+                   layer_id: Optional[int] = None) -> None:
         """ Run the program files of one layer as task 1, one after another, and wait until each has finished.
 
         Parameters
@@ -2074,6 +2094,8 @@ class Experiment(object):
             The layer program, its parts, or a continued program and its parts.
         layer_path : Path, optional
             The layer program, to say where the layer stopped (T178).
+        name, layer_id : optional
+            Structure and layer, for the print journal (T182). Ctrl+C stops the running part on task 1.
 
         Raises
         ------
@@ -2087,8 +2109,21 @@ class Experiment(object):
             task = None
             try:
                 task = self.a3200.run_program_as_task(part, task_id=1)
+                # Right after the start: if the process dies while the part runs, the restart knows it ran (T182)
+                self._journal("start", name, layer_id, Path(part))
                 task.wait_to_finish()
                 task.finish()
+                self._journal("end", name, layer_id, Path(part), status="ok", line=last_statement_line(Path(part)))
+            except (KeyboardInterrupt, SystemExit):
+                # Stop the part instead of letting it run on unattended; where it stopped is not known. Interrupted
+                # inside run_program_as_task: the part ran only if task 1 runs now (it was started)
+                line = None
+                if task is not None:
+                    task.abort()
+                elif not self._task_running(1):
+                    line = 0
+                self._journal("end", name, layer_id, Path(part), status="interrupted", line=line)
+                raise
             except AerotechError as error:
                 line = 0  # a part that was not loaded or started wrote nothing
                 if task is not None:
@@ -2099,6 +2134,7 @@ class Experiment(object):
                     # Stop the task and remove the program, so that the next program can be loaded (T127/T128);
                     # run_program_as_task cleans up after its own failures
                     task.abort()
+                self._journal("end", name, layer_id, Path(part), status="failed", line=line)
                 stop = self._layer_stop(layer_path, Path(part), line)
                 if len(parts) == 1:
                     error.layer_stop = stop
@@ -2106,6 +2142,28 @@ class Experiment(object):
                 wrapped = type(error)(f"part {k} of {len(parts)} ({Path(part).name}): {error}")
                 wrapped.layer_stop = stop
                 raise wrapped from error
+
+    def _task_running(self, task_id: int) -> bool:
+        """ False only if the task has certainly not started its program (``idle`` or ``program_ready``).
+
+        Any other state, or a state that cannot be read, counts as started (the safe side for T182); a
+        running program is stopped.
+        """
+
+        from nanofactorysystem.aerobasic import TaskStatusDataItem
+        from nanofactorysystem.aerobasic.constants.tasks import TaskState
+        try:
+            state = TaskState(int(float(self.a3200.api.STATUS((task_id, TaskStatusDataItem.TaskState)))))
+        except Exception:  # noqa: BLE001 - unknown counts as started
+            return True
+        if state in (TaskState.idle, TaskState.program_ready):
+            return False
+        if state in (TaskState.program_running, TaskState.program_paused, TaskState.programfeed_held):
+            try:
+                self.a3200.api.PROGRAM_STOP(task_id)
+            except AerotechError as error:
+                self.log.error(f"Could not stop task {task_id}: {error}")
+        return True
 
     def _layer_stop(self, layer_path: Optional[Path], part: Path, line: Optional[int]) -> Optional[int]:
         """ 0-based layer line up to which a stopped part counts as printed, or None (T178). """
@@ -2370,7 +2428,7 @@ class Experiment(object):
                 recorded = False
                 try:
                     if parts:
-                        self._run_layer(parts, layer_pgm_path)
+                        self._run_layer(parts, layer_pgm_path, name=name, layer_id=layer_id)
                     self.store.update_progress(name, layer_id, "ok", started=started)
                     recorded = True
                     # The parts of a printed layer are not needed any more (the layer program is in the file)
@@ -2506,8 +2564,12 @@ class Experiment(object):
         """
 
         printed = {e["layer_id"] for e in events if e.get("status") == "ok"}
-        failed = {e["layer_id"] for e in events if e.get("status") != "ok"} - printed
         to_print = {self._layer_id(f): Path(f) for f in layer_files}
+        # T182: a layer with parts in the print journal was started, even if no failure was stored (a killed
+        # process, a crash of the PC, Ctrl+C): it is continued like a failed layer, never printed from its start
+        journal = journal_layer_parts(read_events(self.path), self.path, name)
+        started = {lid for lid, runs in journal.items() if runs}
+        failed = ({e["layer_id"] for e in events if e.get("status") != "ok"} | started) - printed
         failed &= to_print.keys()
         if not failed or not self.continue_failed_layers:
             return {}
@@ -2523,6 +2585,7 @@ class Experiment(object):
             found = [int(e["stop_line"]) - 1 for e in events if e.get("layer_id") == layer_id and "stop_line" in e]
             for size in sizes:
                 found += [stop for *_, stop in layer_stops_from_logs(self.path, path, logs, max_lines=size)]
+            found += self._journal_stops(name, layer_id, path, journal.get(layer_id, []))
             if not found:
                 raise ValueError(
                     f"Layer {layer_id} of '{name}' failed, but where it stopped is neither in the experiment file nor "
@@ -2539,6 +2602,40 @@ class Experiment(object):
                                  f"its start (double exposure).") from error
             self.log.info(f"Layer {layer_id} of '{name}' stopped at layer line {stops[layer_id] + 1} (furthest of "
                           f"{len(found)} run(s)); the restart continues behind it (T178)")
+        return stops
+
+    def _journal_stops(self, name: str, layer_id: int, layer_path: Path, runs: list) -> list[int]:
+        """ 0-based layer lines up to which the print journal says a layer was printed (T182).
+
+        A part whose end is not known (a start without an end, or Ctrl+C) counts as printed up to its
+        last line: the part may have run on after the process died. That may leave a gap, never a
+        double exposure; the warning names the layer line.
+
+        Raises
+        ------
+        ValueError
+            If a part in the journal cannot be mapped to the layer (e.g. its file is gone).
+        """
+
+        stops = []
+        for run in runs:
+            line = run.line
+            try:
+                if line is None:
+                    line = last_statement_line(run.part)
+                stop = layer_stop_from_part(layer_path, run.part, line)
+            except (OSError, ValueError) as error:
+                raise ValueError(
+                    f"Layer {layer_id} of '{name}': {run.part.name} ran ({run.status}), but it cannot be mapped to "
+                    f"the layer ({error}). Continue the layer with  mains/resume_layer.py , or restart with "
+                    f"--from-start to print it again from its start (double exposure).") from error
+            if run.line is None:
+                self.log.warning(
+                    f"Layer {layer_id} of '{name}': {run.part.name} was started but where it stopped is not known "
+                    f"({run.status}: the process was interrupted or died). It counts as printed up to its end "
+                    f"(layer line {stop + 1}); lines of it that did not run stay unexposed (a gap), none is "
+                    f"exposed twice (T182).")
+            stops.append(stop)
         return stops
 
     def _layers_to_skip_on_restart(self, events: list[dict], name: str) -> set[int]:

@@ -3503,3 +3503,28 @@ Format and rules: see "Work log (mandatory)" in CLAUDE.md.
 - **Tests:** `python -m pytest`: 785 passed, 15 skipped (26 min)
 - **Commits:** `7a53769` fix(loader): report where a part stopped and never hide a printed layer [T129], `97c6f16` feat(experiment): make the library loader the default and continue its stops [T129], `979250e` fix(aerotech): raise the ASCII load path limit to the measured 185 [T154], `b758059` docs(loading): record lab session 3b and the library loader default [T153], plus the docs(todo) commit of this entry
 - **Follow-ups:** first real print with the library loader (watch the gaps and `A3200CallbackService`); T182 (stop after a crash of a library run); T181 (probe clean-up); T101 states after a restart; the lab session folder `mains/lab_checks/program_loading_lab_20261130` is not versioned.
+
+### 2026-11-30 14:56 CET — [T181] Probe clean-up and --remove-program
+- **Status:** done
+- **Changes:**
+  - `mains/lab_checks/early_end_probe.py`: Ctrl+C stops and removes the probe; no start while task 1 runs; `--from-line` behind the end of a part is a clear error (cause of the lab traceback: 30 000-line parts of DOE_circle_V2); `--from-fraction`
+  - `mains/controller_health.py`: `--remove-program NAME` (implies R0)
+  - `test/devices/test_run_report.py`, `test/devices/test_health.py`: tests of the above
+  - `CLAUDE.md`, `test/README.md`, `docs/guides/LAB_SESSION_2026-11-30.md` (`--from-fraction 0.5`): documentation
+- **Tests:** `python -m pytest test/devices/test_health.py test/devices/test_run_report.py`: 25 passed
+- **Commits:** `f83f13e` fix(lab_checks): stop interrupted probes and refuse lines behind a part [T181], `dcb3167` docs: describe the probe clean-up and --remove-program [T181], plus the docs(todo) commit of this entry
+- **Follow-ups:** –
+
+### 2026-11-30 14:56 CET — [T182] Print journal: no double exposure after a crash or Ctrl+C
+- **Status:** done
+- **Changes:**
+  - `nanofactorysystem/print_journal.py` (new): append/read/pair the journal events
+  - `nanofactorysystem/devices/aerotech/loader.py`: `ProgramRunner(on_part=)` events, Ctrl+C stops the part
+  - `nanofactorysystem/experiment.py`: journal in the ASCII and library print paths, Ctrl+C stops the part, `_journal_stops` and journal layers in `_restart_stops`
+  - `mains/restart_experiment.py`: docstring
+  - `test/test_print_journal.py` (new), `test/devices/test_program_loader.py`: journal pairing, crash of a library run, Ctrl+C (ASCII, during a load), runner events
+  - `CLAUDE.md`, `test/README.md`: documentation
+  - `TODO.md`: T181, T182 to Done
+- **Tests:** `python -m pytest test/test_print_journal.py test/devices/test_program_loader.py test/test_experiment.py test/devices/test_health.py test/devices/test_run_report.py`: all passed; the full suite was still running when the maintainer asked to push (result in the next entry or the chat)
+- **Commits:** `d4d71ba` feat(experiment): journal every started part so a restart never prints twice [T182], `a6809ad` docs: describe the print journal and its tests [T182], plus the docs(todo) commit of this entry
+- **Follow-ups:** lab: does `ProgramLineNumber` keep its value after `PROGRAM STOP` (then Ctrl+C can continue at the exact line)?

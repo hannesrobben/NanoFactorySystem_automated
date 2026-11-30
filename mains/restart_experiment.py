@@ -13,7 +13,9 @@ earlier run is printed, also after several aborts.
 A layer that stopped in the middle (early end, task error, abort) is continued behind the furthest
 point any earlier run reached, so nothing is exposed twice (T178). The stop comes from the
 experiment file or from the controller logs of every session (including runs of
-``resume_layer.py``). While printing, a layer that stops again is continued in the same run as soon
+``resume_layer.py``), and from the print journal ``print_journal.jsonl`` (T182): after a crash of the
+PC, a killed process or Ctrl+C, the part that was running counts as printed up to its end, so the
+layer goes on behind it (a gap is possible, never a double exposure). While printing, a layer that stops again is continued in the same run as soon
 as the controller is healthy after recovery R0/R1 (at most ``--max-continuations`` times per
 layer); IFOV is switched off first. Only if the controller stays unhealthy (e.g. an axis disabled)
 does printing stop; fix the cause and run this script again.

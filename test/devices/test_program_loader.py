@@ -240,3 +240,29 @@ def test_first_part_over_budget_is_refused(tmp_path, transport, api, monkeypatch
 
     with pytest.raises(ProgramLoadError, match="does not fit into the memory budget"):
         runner(transport, api, tmp_path, budget=MemoryBudget(budget_gb=22)).run(items)
+
+
+def test_runner_reports_every_part_to_the_print_journal(tmp_path, transport, api, world, low_memory_use):
+    # T182: "start" right before a part is started, its end with the last line
+    items = layer_parts(tmp_path, n_layers=1, n_parts=2)
+    events = []
+    runner(transport, api, tmp_path, on_part=lambda *event: events.append(event)).run(items)
+    assert [(e[0], e[2].name, e[3]) for e in events] == [
+        ("start", "program_rect.000.part001.pgm", None), ("ok", "program_rect.000.part001.pgm", 6),
+        ("start", "program_rect.000.part002.pgm", None), ("ok", "program_rect.000.part002.pgm", 6)]
+
+
+def test_ctrl_c_stops_the_running_part_and_reports_it_without_a_line(tmp_path, transport, api, world,
+                                                                      low_memory_use, monkeypatch):
+    items = layer_parts(tmp_path, n_layers=1, n_parts=2)
+    events = []
+    run = runner(transport, api, tmp_path, on_part=lambda *event: events.append(event))
+
+    def interrupted(*args):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(run, "_line", interrupted)
+    with pytest.raises(KeyboardInterrupt):
+        run.run(items)
+    assert [(e[0], e[3]) for e in events] == [("start", None), ("interrupted", None)]
+    assert transport.loaded_programs == {}

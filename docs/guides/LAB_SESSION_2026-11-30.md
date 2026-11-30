@@ -54,12 +54,12 @@ Laser off; the stage moves to layer 68 and the objective to its print height, as
 Result of A1 in the session: five loads of the same program ran to their end and `A3200CallbackService` stayed at
 0.504-0.506 GB. The same program does not make it grow (the freed memory is reused, or the compiled program is
 kept), but a print loads a different part every time. A1b therefore loads 10 different programs: the second half
-(`--from-line 40000`) of random parts of other layers, about 2 minutes each, laser off:
+(`--from-fraction 0.5`) of random parts of other layers, about 2 minutes each, laser off:
 
 ```
 $split = "$exp\structures\surface_16bit\programs\split"
 $parts = Get-ChildItem $split -Filter "program_surface_16bit.0*.part*.txt" | Where-Object { $_.Name -notmatch "\.06[89]\.|\.07" } | Get-Random -Count 10
-foreach ($p in $parts) { "yes" | python lab_checks/early_end_probe.py part --file $p.FullName --from-line 40000 | Tee-Object -Append probe_mix.txt }
+foreach ($p in $parts) { "yes" | python lab_checks/early_end_probe.py part --file $p.FullName --from-fraction 0.5 | Tee-Object -Append probe_mix.txt }
 ```
 
 If no run ends early, the memory values still show how fast the service grows; skip A2 and A3.

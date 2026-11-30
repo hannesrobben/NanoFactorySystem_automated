@@ -18,8 +18,13 @@ Two kinds of runs, both with the laser off; everything happens on task 1 like a 
                ``--from-line N`` keeps header and footer and starts the body behind line N (shift
                test): stops at the same original line -> a line there ends the program; runs about
                as many lines as before -> something is counted from the program start.
+               ``--from-fraction 0.5`` does the same at a fraction of the program (parts of any size;
+               a line behind the end of a part is refused with a clear message, T181).
 ``synthetic``  ``--seconds 120``: slow 2 µm galvo moves (A only), IFOV off, laser off, few lines. If
                this also ends after ~50 s, neither the program content nor IFOV is the cause.
+
+Ctrl+C stops the probe on task 1 and removes it; a probe does not start while task 1 still runs a program
+(T181).
 
 After every run the task state and the axis faults are read before anything is acknowledged
 (R0 hides faults otherwise), and the controller log is written next to the probe programs.
@@ -144,13 +149,31 @@ def from_line(lines: list[str], line: int) -> tuple[list[str], int]:
     (list of str, int)
         The shortened program and the offset: original line = line of the shortened program + offset
         (for body lines).
+
+    Raises
+    ------
+    ValueError
+        If no ``RAPID`` is left behind ``line`` (e.g. ``line`` beyond the end of a short part; the parts
+        of DOE_circle_V2 have 30 000 lines, T181).
     """
 
-    from nanofactorysystem.resume_layer import plan_from_stop
+    from nanofactorysystem.resume_layer import LayerCompleteError, plan_from_stop
 
-    plan = plan_from_stop(lines, line - 1, margin_lines=0)
+    try:
+        plan = plan_from_stop(lines, line - 1, margin_lines=0)
+    except LayerCompleteError as error:
+        raise ValueError(f"nothing to run behind line {line}: the program has {len(lines)} lines and no RAPID "
+                         f"behind that line (use --from-fraction for parts of different sizes)") from error
     out = lines[:plan.header_end] + lines[plan.resume_index:plan.footer_start] + lines[plan.footer_start:]
     return out, plan.resume_index - plan.header_end
+
+
+def fraction_line(lines: list[str], fraction: float) -> int:
+    """ 1-based line at ``fraction`` (0 < fraction < 1) of a program, for ``--from-fraction``. """
+
+    if not 0.0 < fraction < 1.0:
+        raise ValueError(f"--from-fraction must be between 0 and 1, not {fraction}")
+    return max(1, int(len(lines) * fraction))
 
 
 def synthetic_program(seconds: float, step_mm: float = 0.002, move_s: float = 1.0) -> list[str]:
@@ -187,6 +210,14 @@ def run_probe(controller, program: Path, total: int, offset: int = 0) -> str:
         task.wait_to_finish(stall_timeout=1200.0)
     except AerotechError as error:
         outcome = f"FAILED: {error}"
+    except BaseException:
+        # Ctrl+C: stop the probe and remove it, otherwise it keeps task 1 busy and stays added (T181)
+        try:
+            task.abort()
+            print(f"\n{program.name} stopped on task 1 and removed.")
+        except Exception as error:  # noqa: BLE001 - the interrupt is the one to report
+            print(f"\nCould not stop {program.name} on task 1 ({error}): run  python controller_health.py --r0")
+        raise
     elapsed = time.time() - started
     line = task.current_line
     state = controller_health(controller.api, tasks=(1,), check_processes=True)  # before anything is acknowledged
@@ -218,6 +249,9 @@ def main(argv=None):
     parser.add_argument("--from-line", type=int, default=0,
                         help="part: keep header and footer, start the body at the first RAPID behind this line "
                              "(shift test: same content or same count?)")
+    parser.add_argument("--from-fraction", type=float, default=0.0,
+                        help="part: like --from-line, at this fraction of the program (e.g. 0.5: the second half; "
+                             "works for parts of any size)")
     parser.add_argument("--seconds", type=float, default=120.0, help="synthetic: duration of the program")
     parser.add_argument("--repeat", type=int, default=1, help="run the same program this many times")
     parser.add_argument("--out", default=None, help="folder for the probe programs and the log "
@@ -234,8 +268,16 @@ def main(argv=None):
             raise SystemExit("part needs --file")
         source = Path(options.file)
         lines = source.read_text().splitlines()
+        if options.from_fraction:
+            try:
+                options.from_line = fraction_line(lines, options.from_fraction)
+            except ValueError as error:
+                parser.error(str(error))
         if options.from_line:
-            lines, offset = from_line(lines, options.from_line)
+            try:
+                lines, offset = from_line(lines, options.from_line)
+            except ValueError as error:
+                raise SystemExit(f"{source.name}: {error}. Not started.")
             print(f"Shortened copy: the body continues at the first RAPID behind original line {options.from_line}; "
                   f"original line = probe line + {offset} (body lines)")
         lines, info = dry_program(lines, options.feed_scale,
@@ -268,6 +310,9 @@ def main(argv=None):
     try:
         report = controller_health(controller.api, tasks=(1,))
         print(report.text())
+        if report.tasks.get(1) in ("program_running", "program_paused"):
+            raise SystemExit("Task 1 is still running a program (an earlier probe stopped with Ctrl+C, or a print?). "
+                             "If it is a probe: python controller_health.py --r0, then try again. Not started.")
         if not report.ok:
             raise SystemExit("The controller is not ready (see above): enable and home every axis, then try again.")
         if input(f"Run {program.name} {options.repeat} time(s) on task 1 now? Type yes: ").strip().lower() != "yes":
