@@ -3443,3 +3443,25 @@ Format and rules: see "Work log (mandatory)" in CLAUDE.md.
 - **Tests:** `python -m pytest test/devices/test_run_report.py`: 8 passed
 - **Commits:** `3a4ca8b` feat(lab_checks): replace header lines in the early-end probe [T176], plus the docs(todo) commit of this entry
 - **Follow-ups:** lab: wait-mode test after the test sequence (step 3b).
+
+### 2026-11-30 09:56 CET — [T180] Enable and home every axis from controller_health
+- **Status:** done
+- **Changes:**
+  - `nanofactorysystem/devices/aerotech/health.py`: `enable_and_home()` (ENABLE X Y Z A B; HOME Y Z A B; Y to +80 mm; HOME X; Y to 0; waits for Y)
+  - `mains/controller_health.py`: `--home` after the recovery level, confirmation in a message box, response timeout 300 s while homing
+  - `test/devices/test_health.py`: command order on the fake controller, script option with and without confirmation
+  - `CLAUDE.md`, `test/README.md`: describe the option and the tests
+  - `TODO.md`: T180 in Done
+- **Tests:** `python -m pytest test/devices/test_health.py test/devices/test_run_report.py`: 23 passed
+- **Commits:** `e59cf72` feat(aerotech): enable and home every axis from controller_health [T180], `a23b527` docs: describe homing in controller_health and the new probe options [T180], plus the docs(todo) commit of this entry
+- **Follow-ups:** first lab use: check the home speed of the Y moves (10 mm/s) and that Z homes safely with a sample in place.
+
+### 2026-11-30 09:56 CET — [T176] Test sequence result; path figures up to the stop
+- **Status:** partial
+- **Changes:**
+  - `mains/lab_checks/stop_content.py`: second table with path figures (A/B path, exposed length, short moves, reversals, rows, distinct numbers, A/B range)
+  - `test/devices/test_run_report.py`: test of the path figures
+  - `TODO.md`: T176 results of the test sequence (no special line; shift test case B; lookahead/velocity no effect; no common statement or byte count)
+- **Tests:** see the T180 entry (same run)
+- **Commits:** `fc236ce` feat(lab_checks): path figures up to the early stop [T176], plus the docs(todo) commit of this entry
+- **Follow-ups:** lab: path figures, wait-mode probe, step 3 after `--r2 --home`; Aerotech support case.
