@@ -3397,3 +3397,13 @@ Format and rules: see "Work log (mandatory)" in CLAUDE.md.
 - **Tests:** `python -m pytest test/devices/test_run_report.py test/test_experiment.py::test_early_end_report_lists_the_runs_of_an_experiment`: 5 passed
 - **Commits:** `58c413d` fix(lab_checks): list each program run once in the early-end report [T176], `91d075a` feat(lab_checks): count what a program holds up to its early stop [T176], plus the docs(todo) commit of this entry
 - **Follow-ups:** T176 stays open: probe runs (dry part x1/x0.5), `stop_content.py` on the stops of layers 68 and 69, axis state before R0 of the 78:6 error.
+
+### 2026-11-30 08:38 CET — [T176] Probe without critical section / XY header move
+- **Status:** partial
+- **Changes:**
+  - `mains/lab_checks/early_end_probe.py`: options `--no-critical` (comment out `CRITICAL START`/`END`) and `--no-xy-line` (comment out the legacy `LINEAR X0 Y19` before the setup)
+  - `test/devices/test_run_report.py`: test of both options
+  - `TODO.md`: T176 probe result (same stop line at feed x1 and x0.5: line limit, not time), critical-section suspicion
+- **Tests:** `python -m pytest test/devices/test_run_report.py`: 5 passed
+- **Commits:** `d30a1cd` feat(lab_checks): probe parts without the critical section or XY header move [T176], plus the docs(todo) commit of this entry
+- **Follow-ups:** lab: probe `--no-critical` and `--no-xy-line` on `program_surface_16bit.068.part15of16`; if the critical section is the cause, decide how the layer header should change (golden files).
