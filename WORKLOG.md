@@ -3434,3 +3434,12 @@ Format and rules: see "Work log (mandatory)" in CLAUDE.md.
 - **Tests:** `python -m pytest test/devices/test_run_report.py`: 7 passed
 - **Commits:** `c26138c` feat(lab_checks): comment out header settings in the early-end probe [T176], plus the docs(todo) commit of this entry
 - **Follow-ups:** lab test sequence (file inspection, shift test, lookahead, size limit) given to the maintainer in the session of 2026-11-30.
+
+### 2026-11-30 09:38 CET — [T176] Probe option to replace header lines (wait mode)
+- **Status:** partial
+- **Changes:**
+  - `mains/lab_checks/early_end_probe.py`: `--replace OLD=NEW` (repeatable), e.g. `WAIT MODE AUTO=WAIT MODE MOVEDONE`
+  - `test/devices/test_run_report.py`: test of the option
+- **Tests:** `python -m pytest test/devices/test_run_report.py`: 8 passed
+- **Commits:** `3a4ca8b` feat(lab_checks): replace header lines in the early-end probe [T176], plus the docs(todo) commit of this entry
+- **Follow-ups:** lab: wait-mode test after the test sequence (step 3b).

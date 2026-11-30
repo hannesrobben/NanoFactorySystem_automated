@@ -13,7 +13,8 @@ Two kinds of runs, both with the laser off; everything happens on task 1 like a 
                critical section), ``--no-xy-line`` the legacy ``LINEAR X0 Y19`` before the setup:
                if the part then runs past the line where it stopped, that block is the cause.
                ``--comment-out WORD`` comments out every line starting with WORD (``LOOKAHEAD``,
-               ``VELOCITY``, ...), to test header settings one by one.
+               ``VELOCITY``, ...), to test header settings one by one; ``--replace OLD=NEW``
+               replaces whole lines (``"WAIT MODE AUTO=WAIT MODE MOVEDONE"``).
                ``--from-line N`` keeps header and footer and starts the body behind line N (shift
                test): stops at the same original line -> a line there ends the program; runs about
                as many lines as before -> something is counted from the program start.
@@ -52,7 +53,8 @@ _XY_MOVE = re.compile(r"^\s*(RAPID|LINEAR|G0|G1)\b.*\b[XY]-?\d", re.IGNORECASE)
 
 
 def dry_program(lines: list[str], feed_scale: float = 1.0, *, no_critical: bool = False,
-                no_xy_line: bool = False, comment_out: tuple = ()) -> tuple[list[str], dict]:
+                no_xy_line: bool = False, comment_out: tuple = (),
+                replace: tuple = ()) -> tuple[list[str], dict]:
     """ A copy of a program with the laser off: gate lines OFF, ``$AO[0].A`` 0, feed rates scaled.
 
     Parameters
@@ -69,6 +71,9 @@ def dry_program(lines: list[str], feed_scale: float = 1.0, *, no_critical: bool 
     comment_out : tuple of str
         Comment out every line that starts with one of these words (case-insensitive), e.g.
         ``"LOOKAHEAD"`` or ``"VELOCITY"``; never a gate line.
+    replace : tuple of (str, str)
+        Replace every line that equals the first text (case- and space-insensitive) by the second,
+        e.g. ``("WAIT MODE AUTO", "WAIT MODE MOVEDONE")``.
 
     Returns
     -------
@@ -77,14 +82,22 @@ def dry_program(lines: list[str], feed_scale: float = 1.0, *, no_critical: bool 
     """
 
     out, info = [], {"gate_lines": 0, "power_lines": 0, "feed_words": 0, "critical_lines": 0, "xy_lines": 0,
-                       "commented_lines": 0}
+                       "commented_lines": 0, "replaced_lines": 0}
     prefixes = tuple(word.strip().upper() for word in comment_out if word.strip())
+
+    def norm(text: str) -> str:
+        return " ".join(text.split()).upper()
+
+    replacements = {norm(old): new.strip() for old, new in replace}
     in_header = True
     for line in lines:
         if _SETUP.match(line):
             in_header = False
         gate = _GATE.match(line)
-        if prefixes and not gate and line.strip().upper().startswith(prefixes):
+        if replacements and norm(line) in replacements:
+            line = replacements[norm(line)]
+            info["replaced_lines"] += 1
+        elif prefixes and not gate and line.strip().upper().startswith(prefixes):
             line = "' (probe) " + line.strip()
             info["commented_lines"] += 1
         elif no_critical and _CRITICAL.match(line):
@@ -199,6 +212,9 @@ def main(argv=None):
     parser.add_argument("--comment-out", action="append", default=[], metavar="WORD",
                         help="part: comment out every line starting with WORD, e.g. LOOKAHEAD or VELOCITY "
                              "(repeatable)")
+    parser.add_argument("--replace", action="append", default=[], metavar="OLD=NEW",
+                        help='part: replace every line equal to OLD by NEW, e.g. '
+                             '"WAIT MODE AUTO=WAIT MODE MOVEDONE" (repeatable)')
     parser.add_argument("--from-line", type=int, default=0,
                         help="part: keep header and footer, start the body at the first RAPID behind this line "
                              "(shift test: same content or same count?)")
@@ -207,6 +223,8 @@ def main(argv=None):
     parser.add_argument("--out", default=None, help="folder for the probe programs and the log "
                                                     "(default: ~/nfs_probe/<time>)")
     options = parser.parse_args(argv)
+    if any("=" not in item for item in options.replace):
+        parser.error("--replace needs OLD=NEW, e.g. \"WAIT MODE AUTO=WAIT MODE MOVEDONE\"")
 
     folder = Path(options.out) if options.out else Path.home() / "nfs_probe" / f"{datetime.datetime.now():%Y%m%d-%H%M%S}"
     folder.mkdir(parents=True, exist_ok=True)
@@ -222,16 +240,18 @@ def main(argv=None):
                   f"original line = probe line + {offset} (body lines)")
         lines, info = dry_program(lines, options.feed_scale,
                                   no_critical=options.no_critical, no_xy_line=options.no_xy_line,
-                                  comment_out=tuple(options.comment_out))
+                                  comment_out=tuple(options.comment_out),
+                                  replace=tuple(tuple(item.split("=", 1)) for item in options.replace))
         tags = "".join(tag for tag, on in (("_nocritical", options.no_critical), ("_noxy", options.no_xy_line),
                                            (f"_from{options.from_line}", bool(options.from_line)),
                                            ("_no" + "_".join(w.lower() for w in options.comment_out),
-                                            bool(options.comment_out))) if on)
+                                            bool(options.comment_out)),
+                                           ("_replaced", bool(options.replace))) if on)
         program = folder / f"probe_dry_x{options.feed_scale:g}{tags}_{source.stem}.pgm"
         print(f"Dry copy of {source.name}: {info['gate_lines']} gate line(s) OFF, {info['power_lines']} power line(s) "
               f"0, {info['feed_words']} feed rate(s) x{options.feed_scale:g}, {info['critical_lines']} CRITICAL "
               f"line(s), {info['xy_lines']} X/Y header move(s) and {info['commented_lines']} line(s) of "
-              f"{options.comment_out or '-'} commented out")
+              f"{options.comment_out or '-'} commented out, {info['replaced_lines']} line(s) replaced")
         print("The stage moves to the structure and the objective to the print height of this layer (laser off).")
     else:
         lines = synthetic_program(options.seconds)
