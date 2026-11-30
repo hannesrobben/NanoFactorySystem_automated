@@ -3407,3 +3407,11 @@ Format and rules: see "Work log (mandatory)" in CLAUDE.md.
 - **Tests:** `python -m pytest test/devices/test_run_report.py`: 5 passed
 - **Commits:** `d30a1cd` feat(lab_checks): probe parts without the critical section or XY header move [T176], plus the docs(todo) commit of this entry
 - **Follow-ups:** lab: probe `--no-critical` and `--no-xy-line` on `program_surface_16bit.068.part15of16`; if the critical section is the cause, decide how the layer header should change (golden files).
+
+### 2026-11-30 08:47 CET — [F41] Future todo: no stage move before the setup block
+- **Status:** done
+- **Changes:**
+  - `future_todo.md`: F41 (leave out the legacy `LINEAR X0 Y19` before the setup block when the program moves after the setup; then the helper `ifov_off.pgm` is no longer needed)
+- **Tests:** none (documentation only)
+- **Commits:** the docs(todo) commit of this entry
+- **Follow-ups:** schedule after the T176 result
