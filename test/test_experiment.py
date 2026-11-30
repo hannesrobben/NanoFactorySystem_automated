@@ -17,11 +17,13 @@ from nanofactorysystem.storage import ExperimentStore
 
 def make_experiment(path, backend, *, dhm_usage=False, skip_corner=True, substrate=None, setup="IFOV_off",
                     grid=(1, 1), drop_direction=DropDirection.UP, center=Point2D(1310, 19500), camera_capture=True,
-                    **kwargs):
+                    program_loader="ascii", **kwargs):
     """ Small 20x experiment with one grid cell, as in the experiment template.
 
     path=None uses the default location of a substrate (pass substrate_label and data_root). Camera
     images are on by default here, as in the tests written before T45; Experiment's default is off.
+    The tests written for the ASCII loader hook into its program runs, so it stays their loader
+    here; the library loader (Experiment's default since 2026-11-30) is chosen explicitly.
     """
 
     matplotlib.use("Agg")
@@ -40,7 +42,8 @@ def make_experiment(path, backend, *, dhm_usage=False, skip_corner=True, substra
         grid=grid, n_mid_points=0, drop_direction=drop_direction,
         corner_z=-2, corner_width=50, corner_length=300, corner_height=7, corner_hatch=0.5, corner_slice=0.75,
         fov_dim=(500, 500), skip_corner=skip_corner, setup=setup, backend=backend, camera_capture=camera_capture,
-        substrate_information=substrate, substrate=kwargs.pop("substrate_label", None), **kwargs)
+        program_loader=program_loader, substrate_information=substrate,
+        substrate=kwargs.pop("substrate_label", None), **kwargs)
 
 
 @pytest.fixture
@@ -779,14 +782,16 @@ def test_restart_after_two_aborts(test_config, dummy_backend, no_sleep, tmp_path
 
     # Second run: aborted again after one more layer
     with pytest.raises(RuntimeError, match="abort"):
-        with Experiment(**Experiment.parameters_from_dictionary(path), backend=dummy_backend) as experiment:
+        with Experiment(**Experiment.parameters_from_dictionary(path), backend=dummy_backend,
+                        program_loader="ascii") as experiment:
             abort_after(experiment, 1)
             experiment.restart_experiment()
     assert printed_layers(path) == ids[:3]
 
     # Third run: resumes at the fourth layer and finishes; every layer was printed exactly once
     dummy_backend.calllog.clear()
-    with Experiment(**Experiment.parameters_from_dictionary(path), backend=dummy_backend) as experiment:
+    with Experiment(**Experiment.parameters_from_dictionary(path), backend=dummy_backend,
+                    program_loader="ascii") as experiment:
         experiment.restart_experiment()
     assert len(dummy_backend.calllog.filter(device="program")) == len(ids) - 3
     assert printed_layers(path) == ids
@@ -1347,7 +1352,7 @@ def test_restart_continues_behind_the_stop_of_an_unhealthy_controller(test_confi
     monkeypatch.undo()
     assert ExperimentStore.open(tmp_path).read().status == "failed"
 
-    with Experiment(**Experiment.parameters_from_dictionary(tmp_path), backend=dummy_backend,
+    with Experiment(**Experiment.parameters_from_dictionary(tmp_path), backend=dummy_backend, program_loader="ascii",
                     max_program_lines=100) as experiment:  # another part size than the run that stopped
         more = _record_runs(experiment)
         experiment.restart_experiment()
@@ -1376,11 +1381,85 @@ def test_restart_finds_the_stop_in_the_controller_logs(test_config, dummy_backen
     monkeypatch.undo()
     assert all("stop_line" not in e for e in ExperimentStore.open(tmp_path).read().progress["ifov"])
 
-    with Experiment(**Experiment.parameters_from_dictionary(tmp_path), backend=dummy_backend) as experiment:
+    with Experiment(**Experiment.parameters_from_dictionary(tmp_path), backend=dummy_backend,
+                    program_loader="ascii") as experiment:
         more = _record_runs(experiment)
         experiment.restart_experiment()
 
     assert ExperimentStore.open(tmp_path).read().status == "finished"
+    _check_no_double_exposure(layers, runs + more, {0: 120})
+
+
+def _record_library_runs(experiment, runs):
+    """ Add (part name, text) of every part the library loader starts on task 1 to ``runs``. """
+
+    import re
+
+    if experiment._loader is None:
+        experiment._loader = experiment.system.backend.program_loader(None)
+    associate = experiment._loader.associate
+
+    def recording(task_id, name):
+        text = (experiment.path / "exec" / name).read_text()
+        runs.append((re.sub(r"^nfs_[0-9a-f]+_\d+_", "", name), text))
+        return associate(task_id, name)
+
+    experiment._loader.associate = recording
+    return runs
+
+
+@pytest.fixture
+def low_memory_use(monkeypatch):
+    from nanofactorysystem.devices.aerotech import loader as loader_module
+    monkeypatch.setattr(loader_module, "used_memory_gb", lambda: 4.0)
+
+
+def test_library_loader_continues_a_layer_that_ends_early_in_the_same_run(test_config, dummy_backend, no_sleep,
+                                                                          tmp_path, low_memory_use):
+    # T178 with the library loader (default since 2026-11-30): nothing is exposed twice
+    with _ifov_experiment(tmp_path, dummy_backend, max_program_lines=150, program_loader="library") as experiment:
+        experiment.build_programs()
+        layers = [Path(f) for f in experiment.structure_configs[0]["layer_files"]]
+        runs = _record_library_runs(experiment, _record_runs(experiment))
+        dummy_backend.transport.program_incomplete_next(120)  # the first part of the first layer
+        experiment.print_experiment()
+
+    names = [name for name, _ in runs]
+    assert len(layers) >= 2 and names[0].startswith(layers[0].stem + ".part1of")
+    continued = next(i for i, name in enumerate(names) if ".resume_from_" in name)
+    assert names[continued - 1] == "ifov_off.pgm"  # IFOV off before the rest (an early end leaves it on)
+    _check_no_double_exposure(layers, runs, {0: 120})
+    events = ExperimentStore.open(tmp_path).read().progress["ifov"]
+    first = int(layers[0].stem.rsplit(".", 1)[-1])
+    assert [(e["layer_id"], e["status"]) for e in events][:2] == [(first, "failed"), (first, "ok")]
+    assert events[0]["stop_line"] > 0 and "ended early" in events[0]["error"]
+    assert sorted(e["layer_id"] for e in events if e["status"] == "ok") == sorted(
+        int(f.stem.rsplit(".", 1)[-1]) for f in layers)
+    assert progress(experiment, "ifov")["status"] == "printed"
+    assert set(dummy_backend.transport.loaded_programs) <= {"__zline__.pgm"}
+
+
+def test_library_loader_restart_continues_behind_the_stop(test_config, dummy_backend, no_sleep, tmp_path,
+                                                          monkeypatch, low_memory_use):
+    with pytest.raises(PrintStoppedError, match=r"behind layer line"):
+        with _ifov_experiment(tmp_path, dummy_backend, max_program_lines=150, program_loader="library") as experiment:
+            experiment.build_programs()
+            layers = [Path(f) for f in experiment.structure_configs[0]["layer_files"]]
+            runs = _record_library_runs(experiment, _record_runs(experiment))
+            dummy_backend.transport.program_incomplete_next(120)
+            monkeypatch.setattr(Experiment, "_ready_to_continue", lambda *args: False)  # e.g. an axis disabled
+            experiment.print_experiment()
+    monkeypatch.undo()
+    from nanofactorysystem.devices.aerotech import loader as loader_module
+    monkeypatch.setattr(loader_module, "used_memory_gb", lambda: 4.0)
+
+    with Experiment(**Experiment.parameters_from_dictionary(tmp_path), backend=dummy_backend,
+                    max_program_lines=100) as experiment:  # another part size than the run that stopped
+        more = _record_library_runs(experiment, _record_runs(experiment))
+        experiment.restart_experiment()
+
+    assert ExperimentStore.open(tmp_path).read().status == "finished"
+    assert more[0][0] == "ifov_off.pgm" and ".resume_from_" in more[1][0]
     _check_no_double_exposure(layers, runs + more, {0: 120})
 
 
@@ -1397,12 +1476,16 @@ def test_restart_script_takes_the_folder_and_the_part_size_from_the_command_line
     module.main(["--experiment", "C:/data/exp", "--part-lines", "20000", "--max-continuations", "2"])
     module.main(["--experiment", "C:/data/exp", "--part-lines", "0", "--from-start", "--continue-on-failure"])
 
-    assert calls[0] == ("C:/data/exp", {"max_program_lines": 20000, "max_layer_continuations": 2,
-                                        "continue_failed_layers": True, "stop_on_failure": True})
-    assert calls[1][1] == {"max_program_lines": "auto", "max_layer_continuations": 5,
+    assert calls[0] == ("C:/data/exp", {"program_loader": "library", "max_program_lines": 20000,
+                                        "max_layer_continuations": 2, "continue_failed_layers": True,
+                                        "stop_on_failure": True})
+    assert calls[1][1] == {"program_loader": "library", "max_program_lines": "auto", "max_layer_continuations": 5,
                            "continue_failed_layers": False, "stop_on_failure": False}
     module.main(["--experiment", "x"])
-    assert calls[2][1]["max_program_lines"] == module.DEFAULT_PART_LINES == 30000
+    assert calls[2][1]["max_program_lines"] == "auto"  # library loader: parts from the memory budget
+    module.main(["--experiment", "x", "--loader", "ascii"])
+    assert calls[3][1]["program_loader"] == "ascii"
+    assert calls[3][1]["max_program_lines"] == module.DEFAULT_PART_LINES == 30000
 
 
 def test_early_end_report_lists_the_runs_of_an_experiment(test_config, dummy_backend, no_sleep, tmp_path, capsys):

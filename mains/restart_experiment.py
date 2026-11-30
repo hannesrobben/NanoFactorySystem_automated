@@ -21,9 +21,13 @@ does printing stop; fix the cause and run this script again.
 Command-line options (``python restart_experiment.py --help`` prints the same)::
 
     --experiment PATH         experiment folder (with experiment.h5); required
-    --part-lines N            maximum lines per program part (default 30000; 0: the experiment's
-                              default, 80 000 for the ASCII loader). It may differ from the earlier
-                              runs: where a layer stopped is read from the part files themselves.
+    --loader NAME             "library" (default since 2026-11-30: compiled through the A3200 C
+                              library, parts from the memory budget) or "ascii" (PROGRAM LOAD over
+                              the ASCII interface, the path before T129)
+    --part-lines N            maximum lines per program part (default: from the memory budget for
+                              the library loader, 30000 for the ASCII loader; 0: the experiment's
+                              default). It may differ from the earlier runs: where a layer stopped
+                              is read from the part files themselves.
     --max-continuations N     how often a layer that stops is continued in the same run
                               (default 5; 0: never, printing stops at the first stop instead)
     --from-start              print failed layers again from their start (the behaviour before
@@ -42,7 +46,7 @@ import argparse
 
 from nanofactorysystem.experiment import Experiment
 
-DEFAULT_PART_LINES = 30000  # 80 000-line parts ended early on 2026-11-29, 30 000-line parts ran (T176)
+DEFAULT_PART_LINES = 30000  # ASCII loader: 80 000-line parts ended early on 2026-11-29, 30 000-line parts ran (T176)
 
 
 def restart(path, backend=None, **options):
@@ -67,9 +71,12 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description="Restart a stopped experiment; continues stopped layers behind "
                                                  "their stop without exposing anything twice")
     parser.add_argument("--experiment", required=True, help="experiment folder (with experiment.h5)")
-    parser.add_argument("--part-lines", type=int, default=DEFAULT_PART_LINES,
-                        help=f"maximum lines per program part (default {DEFAULT_PART_LINES}; 0: the experiment's "
-                             f"default, 80 000 for the ASCII loader)")
+    parser.add_argument("--loader", choices=["library", "ascii"], default="library",
+                        help="how layer programs are loaded (default library; ascii: PROGRAM LOAD over the ASCII "
+                             "interface)")
+    parser.add_argument("--part-lines", type=int, default=None,
+                        help=f"maximum lines per program part (default: from the memory budget for the library "
+                             f"loader, {DEFAULT_PART_LINES} for the ASCII loader; 0: the experiment's default)")
     parser.add_argument("--max-continuations", type=int, default=5,
                         help="how often a layer that stops is continued in the same run (0: never, stop instead)")
     parser.add_argument("--from-start", action="store_true",
@@ -78,8 +85,12 @@ def main(argv=None):
                         help="go on with the next layer when a layer cannot be continued (leaves gaps for "
                              "reprint_layers); default: stop")
     options = parser.parse_args(argv)
+    part_lines = options.part_lines
+    if part_lines is None:
+        part_lines = DEFAULT_PART_LINES if options.loader == "ascii" else 0
     restart(options.experiment,
-            max_program_lines=options.part_lines or "auto",
+            program_loader=options.loader,
+            max_program_lines=part_lines or "auto",
             max_layer_continuations=options.max_continuations,
             continue_failed_layers=not options.from_start,
             stop_on_failure=not options.continue_on_failure)
