@@ -156,3 +156,19 @@ def test_dry_program_replaces_whole_lines():
     assert dry[0] == "WAIT MODE MOVEDONE" and dry[3] == lines[3] and info["replaced_lines"] == 1
     with pytest.raises(SystemExit):
         probe.main(["part", "--file", "x.txt", "--replace", "WAIT MODE AUTO"])
+
+
+def test_stop_content_path_figures(tmp_path):
+    spec = importlib.util.spec_from_file_location("stop_content", MAINS / "lab_checks" / "stop_content.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    program = tmp_path / "p.txt"
+    program.write_text("IFOV ON\nRAPID A0.0 B0.5\nLINEAR A0.0005 B0.5\nRAPID A0.0100 B0.5\nLINEAR A0.0050 B0.5\n"
+                       "RAPID A0.0 B0.6\n", newline="\n")
+
+    figures = module.geometry(program, 5)
+
+    assert figures["path_mm"] == pytest.approx(0.0005 + 0.0095 + 0.005, abs=1e-6)
+    assert figures["exposed_mm"] == pytest.approx(0.0055, abs=1e-6)
+    assert figures["short_linear"] == 1 and figures["reversals"] == 1 and figures["rows"] == 1
+    assert figures["a_range_mm"] == 0.01 and figures["distinct_numbers"] == 5
