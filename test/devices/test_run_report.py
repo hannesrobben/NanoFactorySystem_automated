@@ -67,7 +67,7 @@ def test_dry_program_switches_the_laser_off_and_scales_the_feed_rates():
     assert dry[:6] == ["GALVO LASEROVERRIDE A OFF", "$AO[0].A=0", "F2.5", "AF2.5", "BF2.5", "ZF0.5"]
     assert dry[7:10] == ["RAPID A-1.0 B-1.0", "LINEAR A-1.0 B-0.99 F2", "' F9 in a comment"]
     assert info == {"gate_lines": 1, "power_lines": 1, "feed_words": 5, "critical_lines": 0, "xy_lines": 0,
-                    "commented_lines": 0}
+                    "commented_lines": 0, "replaced_lines": 0}
     assert probe.dry_program(lines)[0][2:6] == ["F5", "AF5", "BF5", "ZF1"]
     with pytest.raises(ValueError, match="cannot be made dry"):
         probe.dry_program(["LINEAR A1 B1"])
@@ -145,3 +145,14 @@ def test_dry_program_comments_out_lines_by_their_first_word():
     assert dry[0] == "' (probe) LOOKAHEAD FAST" and dry[4] == "' (probe) lookahead fast"
     assert dry[2] == "GALVO LASEROVERRIDE A OFF"  # the gate is always switched off, never commented out
     assert dry[1] == "VELOCITY ON" and info["commented_lines"] == 2
+
+
+def test_dry_program_replaces_whole_lines():
+    probe = _probe()
+    lines = ["WAIT  mode auto", "GALVO LASEROVERRIDE A AUTO", "LINEAR A1 B1", "WAIT MODE AUTO ' comment"]
+
+    dry, info = probe.dry_program(lines, replace=(("WAIT MODE AUTO", "WAIT MODE MOVEDONE"),))
+
+    assert dry[0] == "WAIT MODE MOVEDONE" and dry[3] == lines[3] and info["replaced_lines"] == 1
+    with pytest.raises(SystemExit):
+        probe.main(["part", "--file", "x.txt", "--replace", "WAIT MODE AUTO"])
