@@ -3415,3 +3415,13 @@ Format and rules: see "Work log (mandatory)" in CLAUDE.md.
 - **Tests:** none (documentation only)
 - **Commits:** the docs(todo) commit of this entry
 - **Follow-ups:** schedule after the T176 result
+
+### 2026-11-30 09:07 CET — [T176] Shift test for the early-end probe
+- **Status:** partial
+- **Changes:**
+  - `mains/lab_checks/early_end_probe.py`: `--from-line N` (header and footer kept, body from the first RAPID behind line N), original line in the report
+  - `test/devices/test_run_report.py`: test of the shortened program
+  - `TODO.md`: T176 probes after R2 (same stop with and without critical section / XY move)
+- **Tests:** `python -m pytest test/devices/test_run_report.py`: 6 passed
+- **Commits:** `09397fd` feat(lab_checks): shift test for the early-end probe [T176], plus the docs(todo) commit of this entry
+- **Follow-ups:** lab: lines around 8633 of `program_surface_16bit.068.part15of16.txt`, shift test with `--from-line 4000` and `--from-line 8640`.
