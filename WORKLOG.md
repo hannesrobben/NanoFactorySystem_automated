@@ -3473,3 +3473,11 @@ Format and rules: see "Work log (mandatory)" in CLAUDE.md.
 - **Tests:** lab only (probe runs before and after the restart)
 - **Commits:** the docs(todo) commit of this entry
 - **Follow-ups:** repeated probes to see the stop line fall with the A3200CallbackService memory; R3 (services only) as a cure; library loader (T129); memory-based recovery before each structure.
+
+### 2026-11-30 11:00 CET — [T176] Lab session plan of 2026-11-30
+- **Status:** done
+- **Changes:**
+  - `docs/guides/LAB_SESSION_2026-11-30.md` (new): blocks A (early ends and R3), B (session 3b of the library loader), C (continue the DOE print), D (camera unit)
+- **Tests:** none (documentation only)
+- **Commits:** `d86ed05` docs(guides): plan the lab session of 2026-11-30 [T176], plus the docs(todo) commit of this entry
+- **Follow-ups:** evaluate the session results into T176, PROGRAM_LOADING.md §6 and the session-3b todos.
