@@ -203,7 +203,12 @@ first), **Watch out for** (pitfalls and constraints), **Open questions** (for th
   apply it twice. The z-line is centred on z (z - dz/2 to z + dz/2).
 - **Open questions:** Should the offset also be applied for dots (dz = 0)?
 
-## F15: GUI for the whole system
+## F15: GUI for the whole system → T191–T199 (version 0)
+- **Scheduled (2026-12-02):** version 0 is phase 12 of `TODO.md` (T191–T199), prepared by T183–T189 and T200,
+  after the review of the colleague's GUI software and the GUI decisions GUI-E1–E11 (`Code/Output_Software/`).
+  The open questions below are answered there: version 0 starts with offline planning (map + table), then run view,
+  camera and device panels; one application that embeds the OffAxisHolo and MIRA views with a remote source, and
+  nothing is computed on the Work-PC (GUI-E2).
 - **Goal:** One application to define substrates, experiments and structures, see the layout, run
   and supervise prints, with live camera and DHM views.
 - **Context:** Details follow separately from the maintainer. The core is prepared by T77, T80,
@@ -320,6 +325,10 @@ the decision session. **Every one of them must be discussed with the maintainer 
 - **Context:** PTD-01 reaches the same inside its cell primitives without a slicer change (T138).
 - **Watch out for:** the default must stay unchanged (golden files); tangential cuts at z_min.
 - **Open questions:** Grid origin: the substrate (z = 0) or the job?
+- **Note (2026-12-02, review of the colleague's IQprep, `Code/Output_Software/60_Physik_Vergleich.md` P9):** the
+  colleague keeps z positions exact with `Decimal` (integer nm would do the same) and slices grey-scale height maps
+  into embedded layers directly. Take both into account when this item is scheduled: grid positions as integer nm
+  or `Decimal`, never accumulated floats.
 
 ## F26: Process-dependent material properties (formerly N9)
 - **Status:** to be discussed with the maintainer before scheduling.
@@ -516,3 +525,29 @@ the decision session. **Every one of them must be discussed with the maintainer 
   helper `ifov_off.pgm` is dropped, a program that starts with a motion still needs it.
 - **Open questions:** "similar line": same X/Y within which tolerance? Drop the line always, or only when
   the setup block moves the stage itself?
+
+## F42: Measure the CPU load of the video recording and switch the format if needed (GUI-E6)
+- **Status:** decision GUI-E6 of the maintainer, 2026-12-02: keep C2 (`mp4v` default, lossless `h5` opt-in) for T94;
+  the measurement and a possible switch come later.
+- **Goal:** Know the CPU load of the T94 recording on the Work-PC while a print runs and, if it disturbs printing,
+  switch the default to `h5` (no encoding) or to a hardware encoder.
+- **Context:** the Work-PC shows only 5 CPUs to Windows because of INtime. The colleague records with Qt
+  `QMediaRecorder`, which can use a hardware encoder.
+- **Prerequisites:** T94.
+- **Watch out for:** the recording must not slow program loading or the controller link; measure dropped frames and
+  disk rate (`h5` is large); `avc1` / QuickSync is checked in T94 already.
+- **Open questions:** Which CPU load is acceptable during a print? Is a hardware encoder available on the Work-PC?
+
+## F43: Exact lens profiles and one optics / material object for all height functions (follow-up of T190)
+- **Status:** found in the review of the colleague's design software, 2026-12-02 (`Code/Output_Software/60_Physik_Vergleich.md` P7).
+- **Goal:** Height functions (lens, Fresnel lens, grating, freeform) take one optics object (design wavelength,
+  `n_structure` and `n_surround` from the material registry with their state) and offer exact profiles: the sag of a
+  spherical surface instead of the paraxial phase, zone heights from λ / Δn, an optional quantisation to the slice
+  grid.
+- **Context:** the colleague's Deggsign computes these consistently (thin-element relation h = λ·φ / (2π·Δn), exact
+  lens radius from the focal length and the index contrast). T190 fixes only the Fresnel zone height. The phase ↔
+  height formulas belong to OffAxisHolo `fieldops` (K20); use them instead of a third copy.
+- **Prerequisites:** T190, OffAxisHolo K20.
+- **Watch out for:** golden files; the thin-element relation holds only for small slopes; the structure is printed in
+  resin and used in another medium, so the optics object needs the medium of use, not of printing.
+- **Open questions:** Which structures need exact profiles first? Medium of use per structure or per experiment?
