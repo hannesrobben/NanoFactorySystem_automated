@@ -3782,3 +3782,24 @@ Format and rules: see "Work log (mandatory)" in CLAUDE.md.
 - **Follow-ups:**
   - MI-96 in MIRA.
   - Pre-existing unused imports in `storage/unpack.py` (`Union`, `np`, `plain`) were left as they were, since this was a pure move.
+
+### 2026-12-02 20:03 CET — [T186] Typed settings with UI metadata (GUI-E4)
+- **Status:** done
+- **Changes:**
+  - `nanofactorysystem/ui_meta.py` (new): UI metadata keys and units in one place, `ui`, `ui_field`, `field_ui`.
+  - `nanofactorysystem/settings_fronts.py` (new): typed fronts `SystemSettings` (sections camera, sample, focus, layer, attenuator; others kept in `extra`) and `SlicerOptions`.
+  - `nanofactorysystem/experiment_spec.py`: metadata on `CornerSpec`, `StructureSpec`, `ExperimentSpec`; unused `field` import removed.
+  - `nanofactorysystem/substrate_plan.py`: metadata on `SubstrateSpec`; unused `field` import removed.
+  - `nanofactorysystem/aerobasic/slicer/parameters.py`: metadata on `LaserParameters`, `SlicingParameters`.
+  - `nanofactorysystem/measurement/recipe.py`: metadata on `DhmRecipe`.
+  - `test/test_ui_meta.py` (new, 39 tests).
+  - `CLAUDE.md`, `test/README.md`: description and test row.
+  - `TODO.md`: T186 moved to Done. `WORKLOG.md`: this entry.
+- **Tests:**
+  - `python -m pytest`: 904 passed, 18 skipped, 3 failed. All three are known failures: `test_main_png` (environment) and the golden programs `binary_grating_ifov_63x` / `rectangle2d_ifov_20x` (T207); no golden file was changed.
+  - `test/test_ui_meta.py`: 39 passed.
+- **Commits:** `9705fbf` feat(spec): add UI metadata and typed settings fronts for GUI forms [T186]; `057bf9d` docs(spec): describe UI metadata and the typed settings fronts [T186]; plus this docs(todo) commit.
+- **Follow-ups:**
+  - Ranges are conservative: mostly min 0, max only where the validation or physics gives one. Real limits (power, speeds, z limit) are to be set by the maintainer when the GUI forms are built (L-/T19x).
+  - Two fields with a unit keep their names without a suffix and are listed as exceptions in the test: `ExperimentSpec.center`, `SubstrateSpec.resin_edges`.
+  - No operation change, so there is no `OPERATION_CHANGES` entry and no lab check.
