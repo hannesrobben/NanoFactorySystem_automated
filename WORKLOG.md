@@ -3566,3 +3566,15 @@ Format and rules: see "Work log (mandatory)" in CLAUDE.md.
 - **Tests:** none (todo file only).
 - **Commits:** this docs(todo) commit on branch `docs/stitching-high-priority`, merged into `main_HR`.
 - **Follow-ups:** `_system/TODO_SUMMARY` §13 moves stitching into lane A.
+
+### 2026-12-02 15:16 CET — [T205] The interface search always ends on a hit
+- **Status:** done
+- **Changes:**
+  - `nanofactorysystem/tools/bisect.py`: after the bisection reaches the resolution, `Locator` requests one confirmation exposure of exactly the reported range (no jitter) and finishes only on a hit; a miss or an ambiguous result widens the range by 1/beta² around the same centre and the bisection continues; after `max_retries` failed confirmations the iteration stops with `failure` set; result keys `confirmed`, `confirmExposure`, `confirmRetries`, `maxRetries`
+  - `nanofactorysystem/tools/layer.py`: new layer parameter `confirmRetries` (default 3) passed to both fine locators; `LayerDetectionError` names the locator's failure reason
+  - `test/tools/test_bisect_confirmation.py` (new): scripted hit / miss sequences — search ends on a confirming hit (low and high), resolving step a miss → confirmation exposure, confirmation not jittered, confirmation miss → reopen with a bisection step before the next confirmation, ambiguous confirmation counts as failed, retries exhausted (0 and 3) → no result, `Layer.scan` raises `LayerDetectionError`
+  - `TODO.md`: T205 in Done; T207 added (found during T205)
+  - `_system/OPERATION_CHANGES.md` / `.de.md` (new, outside the repository): operator-facing summary of the change; `_system/LAB_PC_CHECKS.md` / `.de.md`: new section A9 with lab check A9.1 / A9.1b
+- **Tests:** `python -m pytest` (conda env `NanoFactorySystem`, pytest 9.2, shapely / trimesh installed into it from `pyproject.toml`): 799 passed, 15 skipped, 3 failed; the 3 failures exist without this change as well: `test_main_png.py::test_script_imports_main_from_any_working_directory` (package not installed in that env for a subprocess, environment) and the golden programs `binary_grating_ifov_63x`, `rectangle2d_ifov_20x` (last digit of `$AO[0].A`, → T207). Golden command logs: none contains a layer detection (the dummy camera never focuses), so none was re-recorded — the "re-record golden logs" criterion of T205 does not apply.
+- **Commits:** `f38982a` fix(layer): report a resin interface only after a confirming hit [T205]
+- **Follow-ups:** lab check A9.1 (one real detection: confirmation hit, heights unchanged within 0.5 µm, frequency of reopened searches, extra time); T207

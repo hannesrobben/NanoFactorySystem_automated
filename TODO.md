@@ -44,7 +44,7 @@ with an evaluation after every layer capture; a camera live feed; a core that a 
 | 10 | Core ready for a GUI | T96, T97, T183–T188, T200 | T185 waits for the result of T183; axis rule below |
 | 11 | Standard test prints (PTD-01), **priority** (decision D7 of `TEST_PRINT_PTD01.md`) | T136–T161, T163 (done; T148/T149 open), T162 (in progress, T164), T164 | T148 before T149 |
 | 12 | System GUI version 0 (F15) | T191–T199 | T191 approved by the maintainer; needs T97, T184, T186 and OffAxisHolo L10 (`nfqt`) |
-| B | Backlog (from T19 `todo_notes.md`, lab checks, follow-ups) | T67, T69, T109, T111, T112, T114, T165, T166, T167, T190; maintainer requests of 2026-12-02: T205 (high), T201–T204 (high), T206 | T201 approved before T203 |
+| B | Backlog (from T19 `todo_notes.md`, lab checks, follow-ups) | T67, T69, T109, T111, T112, T114, T165, T166, T167, T190; maintainer requests of 2026-12-02: T201–T204 (high), T206; T207 | T201 approved before T203 |
 
 Phases 6, 9 and 10 are independent of each other. Phase 7 can start with T82, T83 and T85 before
 `dhmconnect` exists. Phase 8 needs T83 and T85. Phase 11 is independent of phases 7–10 (it builds only on
@@ -781,23 +781,15 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
     - golden files unchanged.
   - Note: the exact (non-paraxial) lens profile and one optics / material object for all height functions are F43.
 
-- [ ] T205: The interface search always ends on a hit (maintainer request 2026-12-02, safety) [phase: B]
-  - Priority: high
+- [ ] T207: Golden IFOV programs differ in the last digit of the `$AO[0].A` power value between Python environments (found during T205) [phase: B]
+  - Priority: low
   - Size: S
   - Depends on: –
-  - Background: `tools/bisect.Locator` stops as soon as `dz <= resolution` (`finished`), whatever the last
-    focus result was; the interface is often reported after a **miss**. The maintainer requires, as a safety
-    measure, that every reported interface position is confirmed by a hit at that position.
-  - Done when:
-    - after the stop criterion is met, `Locator` (used by `tools/layer.Layer.scan` for the fine low / high scan)
-      requests one more exposure at the reported range (a fresh spiral position) and reports the interface only if
-      it is a **hit**; a miss or an ambiguous result reopens the search (range widened by `beta`) and is retried up
-      to a configurable number of times (default 3), after which a clear error stops the layer detection;
-    - the result dictionary states the confirmation (`confirmed`, index of the confirming exposure, number of
-      retries); the coarse `detector.Scanner` is checked for the same rule and gets it where it reports a position;
-    - unit tests with a scripted hit / miss sequence (stop after a miss → confirmation exposure; confirmation miss →
-      retry; retries exhausted → error); dummy dry run; golden command logs re-recorded with the reason (one extra
-      exposure per interface), approved by the maintainer.
+  - Background: in the conda environment `NanoFactorySystem` (numpy 1.26.4, scipy 1.13.0) `binary_grating_ifov_63x` and
+    `rectangle2d_ifov_20x` fail only because the attenuator voltage is written with full `repr` precision
+    (`1.9577056263619101` vs. `1.957705626361908`); the attenuator fit result depends on the library build.
+  - Done when: the power command writes a fixed number of decimals (e.g. 6, like the other commands), the golden
+    files are re-recorded once with the maintainer's approval, and the golden test passes in both environments.
 
 - [ ] T201: Design stitched IFOV_off structures larger than the field of view (maintainer request 2026-12-02) [phase: B]
   - Priority: high (maintainer, 2026-12-02)
@@ -927,6 +919,7 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
 
 ## Done
 <!-- Claude Code adds: - [x] T<n>: title — YYYY-MM-DD — 1–2 sentences on what changed — commits: `<sha>`, … -->
+- [x] T205: The interface search always ends on a hit (maintainer request 2026-12-02, safety) — 2026-12-02 — `Locator` exposes the resolved range once more and reports it only after a hit; a miss / ambiguous result reopens the search (range / beta²), after `confirmRetries` (default 3) `LayerDetectionError`; result keys `confirmed`, `confirmExposure`, `confirmRetries`. The coarse `Scanner` reports no position, so the rule lives in the locator; no golden log contains a layer detection. Lab check: `_system/LAB_PC_CHECKS.md` A9.1. — commits: `f38982a`
 - [x] T182: A restart after a crash or Ctrl+C printed the running layer from its start (found during T129) — 2026-11-30 — print journal `print_journal.jsonl` (start/end of every part, fsync'ed) for both loaders; Ctrl+C stops the running part; the restart treats a part without a known end as printed up to its end and continues behind it (gap possible, never double). Open lab question: does `ProgramLineNumber` survive `PROGRAM STOP`? — commits: `d4d71ba`, `a6809ad`
 - [x] T181: `early_end_probe.py` left its program added and failed while task 1 still ran (found during T153) — 2026-11-30 — Ctrl+C stops and removes the probe, a probe does not start while task 1 runs, `--from-line` behind the end of a part is a clear error, `--from-fraction`, `controller_health.py --remove-program NAME`. — commits: `f83f13e`, `dcb3167`
 - [x] T129: Load layer programs through the A3200 C library instead of `PROGRAM LOAD` over ASCII (found during T125) — 2026-11-30 — lab session 3b passed (runner 4 × 100k, P5 3 × 200k lines of layer 68 on task 1 to the last line, gaps 0.31–0.36 s); the library loader is the default (`program_loader="ascii"` and `restart_experiment.py --loader ascii` stay), with the T178 continuation behind a stop. — commits: `7a53769`, `97c6f16`, `b758059`
