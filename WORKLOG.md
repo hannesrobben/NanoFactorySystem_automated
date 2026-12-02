@@ -3548,3 +3548,12 @@ Format and rules: see "Work log (mandatory)" in CLAUDE.md.
 - **Tests:** none (todo files only).
 - **Commits:** this docs(todo) commit on branch `docs/gui-review-todos`.
 - **Follow-ups:** T206 needs the mail server and account (maintainer); T201 waits for the axis convention of T183.
+
+### 2026-12-02 14:16 CET — [T183, T184, T189, T193, T197, T201] Axis rule: document and check only
+- **Status:** done
+- **Changes:**
+  - `TODO.md`: maintainer rule of 2026-12-02 added to the phase plan: the design and the GUI do not take display axes into account for now and nothing fundamental is changed (stage coordinates, `P2D`, galvo rotation, layout / field / tile conventions, program generation). T183 is now documentation and lab check only (the sketch is an observation); T184 builds on the existing functions in today's coordinates; T189 keeps `P2D` and its use unchanged; T193 and T197 show raw stage coordinates; T201 keeps the tile-manager convention and no longer depends on T183; GUI-E11 rows in open decisions and decided amended.
+  - `WORKLOG.md`: this entry.
+- **Tests:** none (todo files only).
+- **Commits:** this docs(todo) commit on branch `docs/gui-review-todos`.
+- **Follow-ups:** none.

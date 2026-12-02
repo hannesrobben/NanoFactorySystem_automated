@@ -40,10 +40,10 @@ with an evaluation after every layer capture; a camera live feed; a core that a 
 | 6 | Information model | T75, T76, T77, T79 (done), T78, T80, T81, T101, T108 (T103 → F39) | – |
 | 7 | DHM service integration | T83 (done), T82, T84, T85, T86, T87, T105, T106 | T84 needs DHMConnect DL-C1, DL-C2; T87 needs DL-H2 and K14 |
 | 8 | Operating modes and calibration | T88, T89, T90, T91, T92, T104, T107 | T90 needs MIRA MI-53 for the real evaluator; T104 needs MIRA MI-41 for the fit; T107 needs OffAxisHolo K10 for the sweep |
-| 9 | Camera live feed | T102, T93, T94, T95, T189 | T102 before T93 (hard prerequisite, `CAMERA_LIVE.md`); T189 needs T183 |
-| 10 | Core ready for a GUI | T96, T97, T183–T188, T200 | T183 approved by the maintainer before T184, T185 |
+| 9 | Camera live feed | T102, T93, T94, T95, T189 | T102 before T93 (hard prerequisite, `CAMERA_LIVE.md`) |
+| 10 | Core ready for a GUI | T96, T97, T183–T188, T200 | T185 waits for the result of T183; axis rule below |
 | 11 | Standard test prints (PTD-01), **priority** (decision D7 of `TEST_PRINT_PTD01.md`) | T136–T161, T163 (done; T148/T149 open), T162 (in progress, T164), T164 | T148 before T149 |
-| 12 | System GUI version 0 (F15) | T191–T199 | T191 approved by the maintainer; needs T97, T183, T184, T186 and OffAxisHolo L10 (`nfqt`) |
+| 12 | System GUI version 0 (F15) | T191–T199 | T191 approved by the maintainer; needs T97, T184, T186 and OffAxisHolo L10 (`nfqt`) |
 | B | Backlog (from T19 `todo_notes.md`, lab checks, follow-ups) | T67, T69, T109, T111, T112, T114, T165, T166, T167, T190; maintainer requests of 2026-12-02: T205 (high), T201–T204, T206 | T201 approved before T203 |
 
 Phases 6, 9 and 10 are independent of each other. Phase 7 can start with T82, T83 and T85 before
@@ -53,6 +53,7 @@ change existing code (maintainer decision 2026-11-25). Target of all phases: Rel
 decision session of 2026-11-17/18 (`docs/system/SOFTWARE_PLAN_OVERVIEW.md` v0.4).
 Phase 12 and the new todos of phases 9 and 10 (T183–T200) come from the review of the colleague's GUI software and
 the GUI decisions GUI-E1–E11 of 2026-12-02 (`Code/Output_Software/`, files 40 and 80); phase 11 keeps its priority.
+Axis rule (maintainer, 2026-12-02): the design and the GUI do **not** take display axes into account for now, and nothing fundamental is changed — stage coordinates, their signs, `Transform.P2D`, the galvo rotation, the layout / field / tile conventions and the program generation stay exactly as they are, because a change can damage the system. The camera orientation does not match the axes and still has to be checked (T183, F44). Any change to a convention is a separate todo after an explicit decision of the maintainer.
 
 ### Working rules for Claude Code (in addition to CLAUDE.md)
 1. Phase 11 (PTD-01) goes first (decision D7 of 2026-11-25); lab blockers such as T134 stay with the
@@ -90,7 +91,7 @@ session 2026-11-17/18, master plan v0.4). Still deferred and relevant here:
 | – | Final defaults for positions / frames / offset of the plan generator | after the speckle / position study (M4) | final values in T85 (start values exist) |
 | – | Final default z per objective | focus study OffAxisHolo K10 | fallback value of T107 |
 | PTD-01 D9 | Does `SET_POWER` inside a running program wait for the attenuator? (`docs/design/TEST_PRINT_PTD01.md` §12.1) | lab check T148 (lines only, several dwell levels) before the parameter tests | `dwell_after_power_s` value; T149 |
-| GUI-E11 | Which axis the `sample` frame mirrors for each drop direction; final confirmation of the provisional axis convention of 2026-12-02 | lab check of T183 | T184, T185, T193 |
+| GUI-E11 | Whether and how a system-wide axis convention is introduced (sketch of 2026-12-02 is an observation only); which axis the `sample` frame mirrors per drop direction; camera and DHM-camera orientation | after the checks of T183 and F44 | T185; any change of a convention |
 | – | GUI sketch of the maintainer (announced 2026-12-02) | when available | T191 |
 
 ## Decided
@@ -119,7 +120,7 @@ session 2026-11-17/18, master plan v0.4). Still deferred and relevant here:
 | Todo review | 2026-11-26 | Review with the maintainer of every todo of this repository outside the DHM / MIRA / real-time scope (phases 7–9 except T102 and T79 not reviewed): decisions recorded in T69, T81, T96, T97, T101, T102, T109, T111, T112, T114, T122, T124, T129, T130, T133, T135, T148, T149, T153, T154, T164; new T165–T167; T126 → F38, T103 → F39; T134 done. |
 | X-A, X-B, X-C | 2026-11-18 | `Information_Mehrere_Experimente.txt` and `todo_claude/` moved to the local attic; `docs/ATTIC_INDEX.md`. |
 | GUI-E1–E10 | 2026-12-02 | Review of the colleague's GUI software (`Code/Output_Software/40_Offene_Entscheidungen.md`): own small repository `nfqt` for domain-free Qt building blocks (E1); the system GUI may embed OffAxisHolo / MIRA views, but **nothing is computed on the Work-PC** (E2); `mira.gui` views plus a small program (E3); UI metadata via `dataclasses.field(metadata=…)` (E4); pyqtgraph map on one layout model (E5); video stays C2, CPU measurement → F42 (E6); uv by default, EXE only for hardware-free viewers (E8); English UI with `tr()` (E9); the colleague allowed reuse of his code: template for version 0, never a 1:1 copy (E10). Todos T183–T200, F42, F43. |
-| GUI-E11 (provisional) | 2026-12-02 | Axis convention of the maintainer's sketch "Production Room Top View": +x points to the back of the production room, −x to the front; +y points to the right, −y to the left (seen from above by an operator standing at the front; y runs along the substrate length, x across its width); z is 0 at the top and positive downwards. The frame is right-handed (x × y = +z, downwards). Default map view "top view from the front": screen up = +x, screen right = +y. Follow it until the maintainer changes it; details and checks in T183. |
+| GUI-E11 (provisional) | 2026-12-02 | Axis convention of the maintainer's sketch "Production Room Top View": +x points to the back of the production room, −x to the front; +y points to the right, −y to the left (seen from above by an operator standing at the front; y runs along the substrate length, x across its width); z is 0 at the top and positive downwards. The frame is right-handed (x × y = +z, downwards). Default map view "top view from the front": screen up = +x, screen right = +y. **Amended the same day:** the sketch is recorded as an observation only; the design and the GUI do not take display axes into account for now and nothing fundamental is changed (axis rule in the phase plan); checks in T183 and F44. |
 
 ## Open
 
@@ -406,7 +407,9 @@ distance comes from the experiment focus (T107) or the parameter set and is stor
 - [ ] T189: Camera calibration with orientation, mirror and camera identity (GUI-E11, review of 2026-12-02) [phase: 9]
   - Priority: medium
   - Size: M
-  - Depends on: T93, T183
+  - Depends on: T93
+  - Axis rule (2026-12-02): `P2D` and the way it is applied stay unchanged; this todo only records, checks and
+    reports the calibration.
   - Background: the camera image is not oriented like the stage axes (GUI-E11). The orientation is a calibration,
     not a convention: `Transform.P2D` is already a full 2×2 matrix (µm per pixel) and can hold rotation and mirror,
     but it carries no camera identity and no fit quality. The colleague's software stores the camera identity with
@@ -416,7 +419,8 @@ distance comes from the experiment focus (T107) or the parameter set and is stor
       it with camera serial, model, pixel format, binning, ROI, the RMS residual and the decomposition into scale per
       axis, rotation and mirror flag (as documented values);
     - a residual above a configurable limit or a different camera identity raises an error that names the next
-      action; overview stitching (`overview.stitch`) and the layout overlay (T196) use the stored calibration;
+      action; overview stitching (`overview.stitch`) keeps using `P2D` exactly as today, the layout overlay (T196)
+      uses the same `P2D`;
     - dummy tests with a synthetic rotated and mirrored camera.
 
 ### Phase 10 — Core ready for a GUI
@@ -434,7 +438,7 @@ distance comes from the experiment focus (T107) or the parameter set and is stor
       is never reprinted automatically, the structure counts as `stopped`, `resume_stopped=True` resumes
       with a warning (P2); a pause longer than `max_pause_s` warns (P3).
 
-- [ ] T183: Design the coordinate frames and the axis convention for all repositories (GUI-E11) [phase: 10]
+- [ ] T183: Document the existing coordinate conventions and check the axes, camera and DHM orientation (GUI-E11, documentation and lab check only) [phase: 10]
   - Priority: high
   - Size: M
   - Depends on: –
@@ -443,41 +447,43 @@ distance comes from the experiment focus (T107) or the parameter set and is stor
     (`layout.ExperimentLayout`: "top" = smaller y; `testprint.field.ParameterField`: y up); there is no substrate
     frame; relative coordinates cannot be exported consistently, and a print with the drop facing down is mirrored
     against SEM / confocal, where the sample lies the right way up.
-  - Provisional axis convention (maintainer sketch "Production Room Top View", 2026-12-02; follow it until the
-    maintainer changes it): +x points to the back of the production room, −x to the front; +y points to the right, −y
+  - Axis rule (maintainer, 2026-12-02): the design and the GUI do **not** take display axes into account for now, and nothing fundamental is changed — stage coordinates, their signs, `Transform.P2D`, the galvo rotation, the layout / field / tile conventions and the program generation stay exactly as they are, because a change can damage the system. The camera orientation does not match the axes and still has to be checked (T183, F44). Any change to a convention is a separate todo after an explicit decision of the maintainer.
+  - Observation of the maintainer (sketch "Production Room Top View", 2026-12-02, to be checked, not to be
+    implemented): +x points to the back of the production room, −x to the front; +y points to the right, −y
     to the left (seen from above by an operator standing at the front; y runs along the substrate length, x across
     its width); z is 0 at the top and positive downwards. The frame is right-handed (x × y = +z, downwards). Default
-    map view "top view from the front": screen up = +x, screen right = +y.
+    map view "top view from the front": screen up = +x, screen right = +y (a wish for later, not part of GUI
+    version 0).
   - Done when:
-    - `docs/design/COORDINATE_FRAMES.md` defines the frames `stage` → `substrate` → `experiment` → `field` (each with
-      origin, axes and the transform to its parent) and the `sample` frame (sample in evaluation position, mirror
-      flag from `DropDirection`, extensible for dip-in F8); rule "model ≠ display": computation and storage only in
-      named frames, views only apply a display transform ("machine top view", "camera", "sample as in SEM / confocal");
-    - it states the provisional convention above as the single source and how a later change is made (one module /
-      contract constant, a test that pins it), and how it relates to the contract rule X-G (image axis 0 / 1,
-      positions `(y, x)` in µm): image rows and columns map to stage axes only through the camera / DHM calibration
-      (T189, DHM calibration of DL-B8);
-    - it lists every place in the code that assumes a direction (layout, parameter field, overview stitching,
-      `plot_substrate` / `layout_figure`, corner markers, QR code, double corner, `CaptureContext.occupied_um`) with
-      the change each one needs;
+    - `docs/design/COORDINATE_FRAMES.md` describes the **existing** state without changing it: which coordinates
+      the controller, the layout, the parameter field, the tile manager, overview stitching, `plot_substrate` /
+      `layout_figure`, corner markers, QR code, double corner and `CaptureContext.occupied_um` use, with their signs
+      and directions, and how they relate to the contract rule X-G (image axis 0 / 1, positions `(y, x)` in µm);
+    - it proposes (for a later decision, not for implementation) named frames `stage` → `substrate` → `experiment` →
+      `field` and a `sample` frame with a mirror flag per drop direction, and the rule "model ≠ display";
+    - no code, constant, transform or golden file is changed by this todo;
     - lab check with the maintainer: jog +x and +y and record the direction in the camera image and in the DHM image;
       print an asymmetric marker (e.g. the L mark of the PTD header) with drop DOWN and UP and record how it looks in
       the SEM / confocal → which axis the `sample` mirror flips;
-    - the maintainer has approved it (`Status: approved <date>`); T184, T185 and the map of T193 start only afterwards.
+    - the maintainer has approved the document (`Status: approved <date>`); a change of any convention is only
+      planned afterwards, as its own todo, on an explicit decision of the maintainer.
   - Note: the same document is the reference for OffAxisHolo and MIRA (MIRA MI-12); after approval it goes into the
     master plan (T200).
 
 - [ ] T184: One layout model for substrate, experiment and structures (GUI-E5, D10 of the review of 2026-12-02) [phase: 10]
   - Priority: medium
   - Size: L
-  - Depends on: T183, T80
+  - Depends on: T80
+  - Axis rule (2026-12-02): the tree is built **on top of** the existing functions in today's stage µm
+    coordinates; nothing is moved, mirrored or rotated, and the existing functions stay the reference until the
+    maintainer decides otherwise.
   - Done when:
-    - `nanofactorysystem/layout.py` (T80) becomes a pure data tree `SubstrateLayout` → `ExperimentLayout` →
-      `CellLayout` / `FieldLayout` → `Marker` with **one** rectangle type and the named frames of T183;
+    - `nanofactorysystem/layout.py` (T80) offers a pure data tree `SubstrateLayout` → `ExperimentLayout` →
+      `CellLayout` / `FieldLayout` → `Marker` with **one** rectangle type, in today's stage coordinates;
     - one translation function per source: plan (`ExperimentSpec` / `SubstrateSpec`), stored (`substrate.json` /
       `experiment.h5`), running (`Experiment`); `substrate_plan.Area`, `experiment_area(spec)` and
       `storage.substrate_store.layout_area_um` are derived from it instead of computing the same area twice;
-    - `testprint.field.ParameterField` uses the same frame convention or converts in exactly one place;
+    - `testprint.field.ParameterField` is read into the tree through one adapter; its own convention is not changed;
     - golden files and stored layouts (`substrate_layout.json`) unchanged, or changed with the maintainer's approval
       and the reason in WORKLOG.md; tests compare the old and the new areas on all example specs.
 
@@ -595,7 +601,8 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
   - Template: IQprep `project_editor` (map + object table, multi-edit, inline label), `bulk_edit` / `bulk_dialog`,
     `layout.py`.
   - Done when:
-    - the map draws the layout tree of T184 in the orientation of T183 (default "top view from the front") with one
+    - the map draws the layout tree of T184 in today's stage coordinates, as `layout_figure` draws them (no special
+      display axes in version 0, axis rule of 2026-12-02), with one
       pyqtgraph collection item for all structures, selection handles only for the selection, rectangle zoom, frame
       selection, hover tooltip, scale in µm and an optional camera mosaic underneath in the same frame;
     - map and table stay in sync both ways; several structures can be edited at once; undo / redo through
@@ -637,7 +644,7 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
   - Depends on: T192, T97
   - Template: Albameasure `stage.py` (command queue of length 1, stale lock, µm), `laser_panel`, `devices.py`
     (simulation).
-  - Done when: positions are shown in µm in the frames of T183; jog and absolute moves go through one command worker
+  - Done when: positions are shown in stage µm exactly as the controller reports them; jog and absolute moves go through one command worker
     with a queue of length 1 and are refused while a print runs; laser writes need an explicit confirmation; the
     dummy backend drives all panels in tests; hardware only after a lab check with the maintainer.
 
@@ -795,14 +802,15 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
 - [ ] T201: Design stitched IFOV_off structures larger than the field of view (maintainer request 2026-12-02) [phase: B]
   - Priority: medium
   - Size: M
-  - Depends on: T183 (axis convention)
+  - Depends on: –
   - Background: the old stitching option (`aerobasic/programs/drawings/old_to-delete/stitching.py`, frozen legacy:
     port, do not edit; strategies `LAYER_FIRST`, `TILE_FIRST`, `SNAKE_PATTERN`, tile overlap) is to be reactivated
     for `setup="IFOV_off"`: within one tile only the galvo writes; after a layer within the field of view the stage
     moves to the next tile and writing continues. Galvo frame and stage frame are rotated (and possibly scaled)
     against each other; today the setup only sets a fixed `GALVO ROTATION A -0.6` (`aerobasic/programs/setups.py`).
     Without matching both frames the tiles do not fit together (stitching errors). `drawings/tile_manager.py` (current
-    tiling) counts y "bottom to top" and has to follow T183.
+    tiling) counts y "bottom to top"; this convention is documented and kept (axis rule of 2026-12-02); only the
+    galvo ↔ stage transform needed for stitching is calibrated (T202).
   - Done when: `docs/design/STITCHING_IFOV_OFF.md` defines the tiling (overlap, order per layer with the stage move
     between tiles, z handling), the galvo ↔ stage transform (rotation, scale per axis, offset, per objective; how it is
     measured, stored and applied — galvo rotation command vs. transforming the coordinates in the program), which
