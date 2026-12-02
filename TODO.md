@@ -44,7 +44,7 @@ with an evaluation after every layer capture; a camera live feed; a core that a 
 | 10 | Core ready for a GUI | T96, T97, T183–T188, T200 | T183 approved by the maintainer before T184, T185 |
 | 11 | Standard test prints (PTD-01), **priority** (decision D7 of `TEST_PRINT_PTD01.md`) | T136–T161, T163 (done; T148/T149 open), T162 (in progress, T164), T164 | T148 before T149 |
 | 12 | System GUI version 0 (F15) | T191–T199 | T191 approved by the maintainer; needs T97, T183, T184, T186 and OffAxisHolo L10 (`nfqt`) |
-| B | Backlog (from T19 `todo_notes.md`, lab checks, follow-ups) | T67, T69, T109, T111, T112, T114, T165, T166, T167 | – |
+| B | Backlog (from T19 `todo_notes.md`, lab checks, follow-ups) | T67, T69, T109, T111, T112, T114, T165, T166, T167, T190; maintainer requests of 2026-12-02: T205 (high), T201–T204, T206 | T201 approved before T203 |
 
 Phases 6, 9 and 10 are independent of each other. Phase 7 can start with T82, T83 and T85 before
 `dhmconnect` exists. Phase 8 needs T83 and T85. Phase 11 is independent of phases 7–10 (it builds only on
@@ -773,6 +773,90 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
     - a test checks that the phase step at every zone boundary is 2π within 1e-6 rad for the new variant;
     - golden files unchanged.
   - Note: the exact (non-paraxial) lens profile and one optics / material object for all height functions are F43.
+
+- [ ] T205: The interface search always ends on a hit (maintainer request 2026-12-02, safety) [phase: B]
+  - Priority: high
+  - Size: S
+  - Depends on: –
+  - Background: `tools/bisect.Locator` stops as soon as `dz <= resolution` (`finished`), whatever the last
+    focus result was; the interface is often reported after a **miss**. The maintainer requires, as a safety
+    measure, that every reported interface position is confirmed by a hit at that position.
+  - Done when:
+    - after the stop criterion is met, `Locator` (used by `tools/layer.Layer.scan` for the fine low / high scan)
+      requests one more exposure at the reported range (a fresh spiral position) and reports the interface only if
+      it is a **hit**; a miss or an ambiguous result reopens the search (range widened by `beta`) and is retried up
+      to a configurable number of times (default 3), after which a clear error stops the layer detection;
+    - the result dictionary states the confirmation (`confirmed`, index of the confirming exposure, number of
+      retries); the coarse `detector.Scanner` is checked for the same rule and gets it where it reports a position;
+    - unit tests with a scripted hit / miss sequence (stop after a miss → confirmation exposure; confirmation miss →
+      retry; retries exhausted → error); dummy dry run; golden command logs re-recorded with the reason (one extra
+      exposure per interface), approved by the maintainer.
+
+- [ ] T201: Design stitched IFOV_off structures larger than the field of view (maintainer request 2026-12-02) [phase: B]
+  - Priority: medium
+  - Size: M
+  - Depends on: T183 (axis convention)
+  - Background: the old stitching option (`aerobasic/programs/drawings/old_to-delete/stitching.py`, frozen legacy:
+    port, do not edit; strategies `LAYER_FIRST`, `TILE_FIRST`, `SNAKE_PATTERN`, tile overlap) is to be reactivated
+    for `setup="IFOV_off"`: within one tile only the galvo writes; after a layer within the field of view the stage
+    moves to the next tile and writing continues. Galvo frame and stage frame are rotated (and possibly scaled)
+    against each other; today the setup only sets a fixed `GALVO ROTATION A -0.6` (`aerobasic/programs/setups.py`).
+    Without matching both frames the tiles do not fit together (stitching errors). `drawings/tile_manager.py` (current
+    tiling) counts y "bottom to top" and has to follow T183.
+  - Done when: `docs/design/STITCHING_IFOV_OFF.md` defines the tiling (overlap, order per layer with the stage move
+    between tiles, z handling), the galvo ↔ stage transform (rotation, scale per axis, offset, per objective; how it is
+    measured, stored and applied — galvo rotation command vs. transforming the coordinates in the program), which
+    structure families and program sources support it, the interplay with program splitting, restart / continuation
+    (T178, T182) and the time estimate; the maintainer has approved it (`Status: approved <date>`).
+
+- [ ] T202: Calibrate the galvo ↔ stage transform per objective (follow-up of T201) [phase: B]
+  - Priority: medium
+  - Size: M
+  - Depends on: T201
+  - Done when: a calibration print (e.g. crossing lines or verniers at the tile borders of a 2 × 2 tiling) and its
+    evaluation from camera images fit rotation, scale per axis and offset of the galvo frame against the stage frame;
+    the result is stored per objective with date, RMS residual and source images (calibration file in the pattern of
+    the other calibrations), and a residual above a limit is an error; dummy test with synthetic images of known
+    rotation.
+
+- [ ] T203: Stitched IFOV_off printing (follow-up of T201) [phase: B]
+  - Priority: medium
+  - Size: L
+  - Depends on: T201 (approved), T202
+  - Done when: structures larger than the galvo field of view are printed with `setup="IFOV_off"` as tiles in the
+    order of T201, using the calibrated transform of T202 (no fixed angle in the setup any more, or the setup takes it
+    from the calibration); it is a per-structure option (`StructureSpec`), off by default; IFOV_on structures and all
+    existing golden files are unchanged; dummy tests check tile positions, overlap and the stage moves between tiles;
+    new golden program for one stitched structure.
+
+- [ ] T204: Lab check of stitched IFOV_off structures (maintainer) [phase: B]
+  - Priority: medium
+  - Size: S
+  - Depends on: T203
+  - Done when: a stitched test structure (e.g. a grating across a 2 × 2 tiling) is printed with the maintainer and the
+    stitching error at the tile borders is measured (microscope / confocal) and recorded in WORKLOG.md, before and
+    after the calibration of T202; every problem found is a new todo `(found during T204)`.
+
+- [ ] T206: E-mail notification to the operator on error and on completion (maintainer request 2026-12-02) [phase: B]
+  - Priority: medium
+  - Size: M
+  - Depends on: –
+  - Background: the user section of `nanofactory.json` already carries `email` (`parameter.USER_KEYS`). The
+    maintainer wants a mail to the operator of the run when an error happens and when an experiment or a whole
+    experiment chain (substrate main, chain scripts, `restart_experiment`) has finished.
+  - Done when:
+    - one notifier sends to the `email` of the stored operator; mail server settings (host, port, TLS, sender) come
+      from the configuration, credentials from an environment variable or the Windows credential store, never from
+      the repository; notifications can be switched off per user and globally;
+    - an error mail states experiment label and UUID, substrate, structure, layer and part / line, the error code
+      (A3200 task error, axis fault, exception type) and message, the last lines of the log and the path to the
+      experiment folder, so the cause can be traced; a completion mail states experiment(s), status per structure,
+      actual vs. estimated time and the output path;
+    - sending never blocks or breaks a print: it runs in the background with a timeout, and a failed send is only
+      logged; mails are also sent when the run ends by an exception (try / finally around experiment and chain);
+    - tests against a local fake SMTP server (no real mail), including a dummy dry run that fails on purpose;
+    - lab check with the maintainer: the mail server is reachable from the lab PC (Decision: which server and
+      account; ask the maintainer).
 
 ## In Progress
 <!-- Claude Code moves a todo here when starting work. -->

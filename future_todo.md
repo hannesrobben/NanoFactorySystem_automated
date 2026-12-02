@@ -551,3 +551,30 @@ the decision session. **Every one of them must be discussed with the maintainer 
 - **Watch out for:** golden files; the thin-element relation holds only for small slopes; the structure is printed in
   resin and used in another medium, so the optics object needs the medium of use, not of printing.
 - **Open questions:** Which structures need exact profiles first? Medium of use per structure or per experiment?
+
+## F44: Orientation test of the process camera and the DHM camera
+- **Status:** request of the maintainer, 2026-12-02 (with GUI-E11).
+- **Goal:** Know exactly how the image of the process camera (MatrixVision, Work-PC) and of the DHM camera (Basler,
+  DHM-PC) are oriented against the stage frame of T183 and against each other: rotation angle, mirror, scale per
+  axis, sign of each image axis.
+- **Context:** the axis convention of 2026-12-02 is provisional; T183 contains only a short jog check and T189 the
+  routine calibration of the process camera. This is a dedicated, documented test that both calibrations can be
+  checked against later.
+- **Prerequisites:** T183 (approved), T189; DHMConnect calibration (DL-B8) for the DHM side.
+- **Watch out for:** one asymmetric target (e.g. a printed L mark with labelled arms) seen by both cameras; stage
+  moves of known sign; camera ROI, binning and flip settings in the drivers (Koala, mvIMPACT) must be recorded, because
+  they change the result; repeat after any camera or objective change.
+- **Open questions:** Which target and objectives? Is the result stored as a calibration file or only documented?
+
+## F45: Compensate tilt and rotation of the substrate surface (off by default)
+- **Status:** request of the maintainer, 2026-12-02.
+- **Goal:** The tilt of the substrate surface (from the layer test / plane fit) and its in-plane rotation (e.g. from
+  the double corner, F1) can be compensated: the structure input (STL, height map or other source) is tilted and
+  rotated by the same amount, so the structure stands perpendicular to the real surface. Off by default.
+- **Context:** the plane fit (T44, `plane_fitting.py`) already measures the surface; today z follows the plane, but the
+  structure itself is not tilted.
+- **Prerequisites:** T44, T183 (frames), T184 (layout model); F1 for the rotation.
+- **Watch out for:** tilting changes the slicing (layers no longer parallel to the structure base) — decide whether the
+  model is rotated before slicing or the slice planes follow the surface; small angles only, with a hard limit; the
+  applied transform is stored with the experiment; golden files unchanged while off.
+- **Open questions:** Which tilt is large enough to compensate? Tilt only, or rotation as well in the first step?

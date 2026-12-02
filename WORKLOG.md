@@ -3538,3 +3538,13 @@ Format and rules: see "Work log (mandatory)" in CLAUDE.md.
 - **Tests:** none (todo files only, no code changed).
 - **Commits:** this docs(todo) commit on branch `docs/gui-review-todos` (not merged, not pushed).
 - **Follow-ups:** the maintainer announced further todos collected over the last week; they follow on this branch. T183 needs the lab check of the `sample` mirror. The cross-repository todos are OffAxisHolo L10–L15, K23–K27, P19, P20; MIRA MI-12, MI-23, MI-54, MI-85, MI-86, MI-90–MI-95; DHMConnect DL-A12, DL-B14, DL-B15, DL-C4.
+
+### 2026-12-02 13:56 CET — [T201–T206, F44, F45] Maintainer requests of 2026-12-02
+- **Status:** done
+- **Changes:**
+  - `TODO.md`: new phase-B todos from the maintainer: T205 (interface search in `tools/bisect.Locator` must end on a confirming hit, safety, high), T201–T204 (reactivate the old stitching as an option for IFOV_off structures larger than the field of view: design, galvo ↔ stage calibration per objective, implementation, lab check), T206 (e-mail to the operator's stored address on error and on completion of an experiment or chain); phase-plan row B.
+  - `future_todo.md`: F44 (orientation test of the process camera and the DHM camera), F45 (compensate tilt and rotation of the substrate surface, off by default).
+  - `WORKLOG.md`: this entry.
+- **Tests:** none (todo files only).
+- **Commits:** this docs(todo) commit on branch `docs/gui-review-todos`.
+- **Follow-ups:** T206 needs the mail server and account (maintainer); T201 waits for the axis convention of T183.
