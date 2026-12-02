@@ -108,6 +108,9 @@ class Layer(Parameter):
         "beta": 0.7,
         "resolution": 0.5,
         "lateralPitch": 4.0,
+        # T205 (safety): number of failed confirmation exposures of a resolved interface before the
+        # fine search gives up with LayerDetectionError (the interface is only reported after a hit)
+        "confirmRetries": 3,
         # Drop direction ("UP" or "DOWN", see DropDirection); decides which focus range is the
         # resin layer. Experiment sets it; the default keeps the behaviour before T43.
         "dropDirection": "DOWN",
@@ -230,7 +233,8 @@ class Layer(Parameter):
                 dz = self["dzFineDefault"]
             else:
                 dz = dz_low
-            locator = Locator(z_low, dz, self.zmin, self.zmax, Interface.LOW, self["beta"], self["jitter"], self["resolution"], self.log)
+            locator = Locator(z_low, dz, self.zmin, self.zmax, Interface.LOW, self["beta"], self["jitter"], self["resolution"], self.log,
+                              max_retries=self["confirmRetries"])
             self.result["low"] = self.scan(spiral, locator, "fine low", path)
             z_low, dz_low = locator.z, locator.dz
         else:
@@ -242,7 +246,8 @@ class Layer(Parameter):
                 dz = self["dzFineDefault"]
             else:
                 dz = dz_high
-            locator = Locator(z_high, dz, self.zmin, self.zmax, Interface.HIGH, self["beta"], self["jitter"], self["resolution"], self.log)
+            locator = Locator(z_high, dz, self.zmin, self.zmax, Interface.HIGH, self["beta"], self["jitter"], self["resolution"], self.log,
+                              max_retries=self["confirmRetries"])
             self.result["high"] = self.scan(spiral, locator, "fine high", path)
             z_high, dz_high = locator.z, locator.dz
         else:
@@ -319,7 +324,10 @@ class Layer(Parameter):
             self.log.debug(f"{step:<20} {z:>16} -> {hit:<9} | {status}")
 
         if not scanner.finished:
-            raise LayerDetectionError(f"Layer detection '{mode}' failed!")
+            # T205: a fine locator whose interface was never confirmed by a hit names the reason
+            reason = getattr(scanner, "failure", None)
+            detail = f": {reason}" if reason else "!"
+            raise LayerDetectionError(f"Layer detection '{mode}' failed{detail}")
         return scanner.result()
 
     def pitch(self):
