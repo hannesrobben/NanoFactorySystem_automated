@@ -168,6 +168,29 @@ def test_early_end_is_a_failure(tmp_path, transport, api, low_memory_use):
     assert error.value.part == items[0][1][0] and error.value.line == 2
 
 
+def test_early_end_reports_task_status_and_axis_faults(tmp_path, transport, api, low_memory_use):
+    """T174: an early end names the task status and the axis faults like a task error."""
+    items = layer_parts(tmp_path, n_layers=1, n_parts=1)
+    transport.program_incomplete_next(2)
+    original = transport._axis_item
+
+    def axis_item(name, item):
+        if name == "X" and item == "AxisFault":
+            return "2"  # OverCurrent, as in the DOE print of 2026-11-28 (T171)
+        return original(name, item)
+
+    transport._axis_item = axis_item
+    with pytest.raises(ProgramRunError, match=r"ended early: .*status0 .*axis faults: X .*\(2\)"):
+        runner(transport, api, tmp_path).run(items)
+
+
+def test_early_end_without_axis_fault_says_so(tmp_path, transport, api, low_memory_use):
+    items = layer_parts(tmp_path, n_layers=1, n_parts=1)
+    transport.program_incomplete_next(2)
+    with pytest.raises(ProgramRunError, match=r"ended early: .*status0 .*no axis fault"):
+        runner(transport, api, tmp_path).run(items)
+
+
 def test_a_part_that_never_started_reports_line_0(tmp_path, transport, api, low_memory_use):
     items = layer_parts(tmp_path, n_layers=1, n_parts=2)
     run = runner(transport, api, tmp_path)

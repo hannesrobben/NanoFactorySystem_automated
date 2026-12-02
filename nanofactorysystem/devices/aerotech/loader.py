@@ -521,8 +521,10 @@ class ProgramRunner:
                     raise fail(f"{part.name} on task {task_id} ended in state {state.name} at line {record.last_line}"
                                f"{detail}", key, part, record.last_line)
                 if record.last_line is not None and record.last_line < expected:
+                    # T174: report the task status and axis faults like a task error, before any recovery
                     raise fail(f"Program ended early: {part.name} on task {task_id} reported complete at line "
-                               f"{record.last_line} of {expected}", key, part, record.last_line)
+                               f"{record.last_line} of {expected} ({Task(self.api, task_id).early_end_info()})",
+                               key, part, record.last_line)
                 running.clear()
                 self._report("ok", key, part, record.last_line)
                 self.loader.stop(task_id)

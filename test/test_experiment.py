@@ -155,7 +155,7 @@ def test_early_end_counts_as_failure(experiment, dummy_backend):
     experiment.build_programs()
     dummy_backend.transport.program_incomplete_next(3)
 
-    with pytest.raises(PrintStoppedError, match=r"ended early: task 1 reported complete at line 3 of"):
+    with pytest.raises(PrintStoppedError, match=r"ended early: task 1 reported complete at line 3 of .*status0 .*no axis fault"):
         experiment.print_experiment()
 
     assert [layer["status"] for layer in progress(experiment, "rect")["layers"]] == ["failed"]

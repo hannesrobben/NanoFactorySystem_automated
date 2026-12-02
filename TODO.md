@@ -93,6 +93,7 @@ session 2026-11-17/18, master plan v0.4). Still deferred and relevant here:
 | PTD-01 D9 | Does `SET_POWER` inside a running program wait for the attenuator? (`docs/design/TEST_PRINT_PTD01.md` §12.1) | lab check T148 (lines only, several dwell levels) before the parameter tests | `dwell_after_power_s` value; T149 |
 | GUI-E11 | Whether and how a system-wide axis convention is introduced (sketch of 2026-12-02 is an observation only); which axis the `sample` frame mirrors per drop direction; camera and DHM-camera orientation | after the checks of T183 and F44 | T185; any change of a convention |
 | – | GUI sketch of the maintainer (announced 2026-12-02) | when available | T191 |
+| T174-a | Move the legacy `LINEAR X0 Y19` of the layer header behind `IFOV OFF` or remove it (changes every golden program; program generation is under the axis rule of 2026-12-02) | maintainer, with approval to re-record the golden programs | last item of T174 |
 
 ## Decided
 
@@ -667,16 +668,6 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
 
 ### Phase B — Backlog (from T19 `todo_notes.md`, lab checks, follow-ups)
 
-- [ ] T174: After an early end, leave the controller in a clean state and say why (found during T173) [phase: B]
-  - Priority: high
-  - Size: S
-  - Depends on: T173
-  - On 2026-11-29 a part reported "complete" at line 68780 of 79991 (no task error); its footer never ran and IFOV stayed on, so the next program failed at its line 4 (`LINEAR X0 Y19` before `IFOV OFF`, legacy line of the program generator).
-  - Done when:
-    - the early-end path reads and reports the axis faults and task status like a task error;
-    - `Experiment` switches IFOV off on task 1 after an early end or before the next layer (done in T178: before every continuation and before the first layer of a restarted IFOV structure);
-    - the legacy `LINEAR X0 Y19` in the layer header is moved behind `IFOV OFF` or removed (golden programs re-recorded with the maintainer's approval);
-    - the cause of the early end itself is recorded (log of 2026-11-29 12:53, `resume/A3200_20261129-125319.log`).
 - [ ] T179: Continue a stopped layer behind its stop also with the library loader (found during T178) [phase: B]
   - Priority: medium
   - Size: S
@@ -860,6 +851,17 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
 
 ## In Progress
 <!-- Claude Code moves a todo here when starting work. -->
+- [ ] T174: After an early end, leave the controller in a clean state and say why (found during T173) [phase: B]
+  - Priority: high
+  - Size: S
+  - Depends on: T173
+  - On 2026-11-29 a part reported "complete" at line 68780 of 79991 (no task error); its footer never ran and IFOV stayed on, so the next program failed at its line 4 (`LINEAR X0 Y19` before `IFOV OFF`, legacy line of the program generator).
+  - Done when:
+    - the early-end path reads and reports the axis faults and task status like a task error;
+    - `Experiment` switches IFOV off on task 1 after an early end or before the next layer (done in T178: before every continuation and before the first layer of a restarted IFOV structure);
+    - the legacy `LINEAR X0 Y19` in the layer header is moved behind `IFOV OFF` or removed (golden programs re-recorded with the maintainer's approval);
+    - the cause of the early end itself is recorded (log of 2026-11-29 12:53, `resume/A3200_20261129-125319.log`).
+  - Status 2026-12-02: item 1 done (`a1d19fe`: `Task.early_end_info()` — task mode, status words and axis faults in the early-end error of both loaders); item 2 done in T178; item 4: the cause is recorded in T176 (state of the ASCII load path that builds up over days; a full restart cures it; the library loader is the default since 2026-11-30). Open: item 3 waits for decision T174-a (golden programs). Lab check: `_system/LAB_PC_CHECKS.md` A9.2.
 
 - [ ] T96: Remove blocking user interaction from the run path [phase: 10]
   - Priority: high
