@@ -40,16 +40,20 @@ with an evaluation after every layer capture; a camera live feed; a core that a 
 | 6 | Information model | T75, T76, T77, T79 (done), T78, T80, T81, T101, T108 (T103 → F39) | – |
 | 7 | DHM service integration | T83 (done), T82, T84, T85, T86, T87, T105, T106 | T84 needs DHMConnect DL-C1, DL-C2; T87 needs DL-H2 and K14 |
 | 8 | Operating modes and calibration | T88, T89, T90, T91, T92, T104, T107 | T90 needs MIRA MI-53 for the real evaluator; T104 needs MIRA MI-41 for the fit; T107 needs OffAxisHolo K10 for the sweep |
-| 9 | Camera live feed | T102, T93, T94, T95 | T102 before T93 (hard prerequisite, `CAMERA_LIVE.md`) |
-| 10 | Core ready for a GUI | T96, T97 | – |
+| 9 | Camera live feed | T102, T93, T94, T95, T189 | T102 before T93 (hard prerequisite, `CAMERA_LIVE.md`) |
+| 10 | Core ready for a GUI | T96, T97, T183–T188, T200 | T185 waits for the result of T183; axis rule below |
 | 11 | Standard test prints (PTD-01), **priority** (decision D7 of `TEST_PRINT_PTD01.md`) | T136–T161, T163 (done; T148/T149 open), T162 (in progress, T164), T164 | T148 before T149 |
-| B | Backlog (from T19 `todo_notes.md`, lab checks, follow-ups) | T67, T69, T109, T111, T112, T114, T165, T166, T167 | – |
+| 12 | System GUI version 0 (F15) | T191–T199 | T191 approved by the maintainer; needs T97, T184, T186 and OffAxisHolo L10 (`nfqt`) |
+| B | Backlog (from T19 `todo_notes.md`, lab checks, follow-ups) | T67, T69, T109, T111, T112, T114, T165, T166, T167, T190; maintainer requests of 2026-12-02: T205 (high), T201–T204, T206 | T201 approved before T203 |
 
 Phases 6, 9 and 10 are independent of each other. Phase 7 can start with T82, T83 and T85 before
 `dhmconnect` exists. Phase 8 needs T83 and T85. Phase 11 is independent of phases 7–10 (it builds only on
 the done phases 4 and 6), has priority over the other open phases (decision D7, 2026-11-25) and must not
 change existing code (maintainer decision 2026-11-25). Target of all phases: Release V1.0 as defined by the
 decision session of 2026-11-17/18 (`docs/system/SOFTWARE_PLAN_OVERVIEW.md` v0.4).
+Phase 12 and the new todos of phases 9 and 10 (T183–T200) come from the review of the colleague's GUI software and
+the GUI decisions GUI-E1–E11 of 2026-12-02 (`Code/Output_Software/`, files 40 and 80); phase 11 keeps its priority.
+Axis rule (maintainer, 2026-12-02): the design and the GUI do **not** take display axes into account for now, and nothing fundamental is changed — stage coordinates, their signs, `Transform.P2D`, the galvo rotation, the layout / field / tile conventions and the program generation stay exactly as they are, because a change can damage the system. The camera orientation does not match the axes and still has to be checked (T183, F44). Any change to a convention is a separate todo after an explicit decision of the maintainer.
 
 ### Working rules for Claude Code (in addition to CLAUDE.md)
 1. Phase 11 (PTD-01) goes first (decision D7 of 2026-11-25); lab blockers such as T134 stay with the
@@ -87,6 +91,8 @@ session 2026-11-17/18, master plan v0.4). Still deferred and relevant here:
 | – | Final defaults for positions / frames / offset of the plan generator | after the speckle / position study (M4) | final values in T85 (start values exist) |
 | – | Final default z per objective | focus study OffAxisHolo K10 | fallback value of T107 |
 | PTD-01 D9 | Does `SET_POWER` inside a running program wait for the attenuator? (`docs/design/TEST_PRINT_PTD01.md` §12.1) | lab check T148 (lines only, several dwell levels) before the parameter tests | `dwell_after_power_s` value; T149 |
+| GUI-E11 | Whether and how a system-wide axis convention is introduced (sketch of 2026-12-02 is an observation only); which axis the `sample` frame mirrors per drop direction; camera and DHM-camera orientation | after the checks of T183 and F44 | T185; any change of a convention |
+| – | GUI sketch of the maintainer (announced 2026-12-02) | when available | T191 |
 
 ## Decided
 
@@ -113,6 +119,8 @@ session 2026-11-17/18, master plan v0.4). Still deferred and relevant here:
 | PTD-01 D1–D8, D10–D16 | 2026-11-25 | `docs/design/TEST_PRINT_PTD01.md` §12.2: DOWN order kept; reduced corners with QR; `p_ref_factor` 1.5; 1 replicate (later 3); gaps 2 / 4.5 µm; golden program F3; phase 11 with priority; stage-A start values in one JSON per material; F7 bases 6 × 6 µm with pillars 2–10 µm; F2 pedestals 2 × 3 × 3 µm with 2 µm gap; line middle only; polarisation measured before stage B; recalibration rule documented only; anchoring 1.5 µm for volume cells; in-layer order `row_by_row`. |
 | Todo review | 2026-11-26 | Review with the maintainer of every todo of this repository outside the DHM / MIRA / real-time scope (phases 7–9 except T102 and T79 not reviewed): decisions recorded in T69, T81, T96, T97, T101, T102, T109, T111, T112, T114, T122, T124, T129, T130, T133, T135, T148, T149, T153, T154, T164; new T165–T167; T126 → F38, T103 → F39; T134 done. |
 | X-A, X-B, X-C | 2026-11-18 | `Information_Mehrere_Experimente.txt` and `todo_claude/` moved to the local attic; `docs/ATTIC_INDEX.md`. |
+| GUI-E1–E10 | 2026-12-02 | Review of the colleague's GUI software (`Code/Output_Software/40_Offene_Entscheidungen.md`): own small repository `nfqt` for domain-free Qt building blocks (E1); the system GUI may embed OffAxisHolo / MIRA views, but **nothing is computed on the Work-PC** (E2); `mira.gui` views plus a small program (E3); UI metadata via `dataclasses.field(metadata=…)` (E4); pyqtgraph map on one layout model (E5); video stays C2, CPU measurement → F42 (E6); uv by default, EXE only for hardware-free viewers (E8); English UI with `tr()` (E9); the colleague allowed reuse of his code: template for version 0, never a 1:1 copy (E10). Todos T183–T200, F42, F43. |
+| GUI-E11 (provisional) | 2026-12-02 | Axis convention of the maintainer's sketch "Production Room Top View": +x points to the back of the production room, −x to the front; +y points to the right, −y to the left (seen from above by an operator standing at the front; y runs along the substrate length, x across its width); z is 0 at the top and positive downwards. The frame is right-handed (x × y = +z, downwards). Default map view "top view from the front": screen up = +x, screen right = +y. **Amended the same day:** the sketch is recorded as an observation only; the design and the GUI do not take display axes into account for now and nothing fundamental is changed (axis rule in the phase plan); checks in T183 and F44. |
 
 ## Open
 
@@ -396,6 +404,25 @@ distance comes from the experiment focus (T107) or the parameter set and is stor
     - a consumer can subscribe to frames with timestamps while an experiment prints; a headless
       test on the dummy backend receives frames during a dry run.
 
+- [ ] T189: Camera calibration with orientation, mirror and camera identity (GUI-E11, review of 2026-12-02) [phase: 9]
+  - Priority: medium
+  - Size: M
+  - Depends on: T93
+  - Axis rule (2026-12-02): `P2D` and the way it is applied stay unchanged; this todo only records, checks and
+    reports the calibration.
+  - Background: the camera image is not oriented like the stage axes (GUI-E11). The orientation is a calibration,
+    not a convention: `Transform.P2D` is already a full 2×2 matrix (µm per pixel) and can hold rotation and mirror,
+    but it carries no camera identity and no fit quality. The colleague's software stores the camera identity with
+    each calibration and refuses a calibration of another camera (`Code/Output_Software/60_Physik_Vergleich.md` P10).
+  - Done when:
+    - a calibration routine fits `P2D` and an offset from at least three stage positions of one feature and stores
+      it with camera serial, model, pixel format, binning, ROI, the RMS residual and the decomposition into scale per
+      axis, rotation and mirror flag (as documented values);
+    - a residual above a configurable limit or a different camera identity raises an error that names the next
+      action; overview stitching (`overview.stitch`) keeps using `P2D` exactly as today, the layout overlay (T196)
+      uses the same `P2D`;
+    - dummy tests with a synthetic rotated and mirrored camera.
+
 ### Phase 10 — Core ready for a GUI
 
 - [ ] T97: Run control and progress events [phase: 10]
@@ -410,6 +437,106 @@ distance comes from the experiment focus (T107) or the parameter set and is stor
     - `stop_now()` stops the running task (documented as no safety function); a layer stopped mid-program
       is never reprinted automatically, the structure counts as `stopped`, `resume_stopped=True` resumes
       with a warning (P2); a pause longer than `max_pause_s` warns (P3).
+
+- [ ] T183: Document the existing coordinate conventions and check the axes, camera and DHM orientation (GUI-E11, documentation and lab check only) [phase: 10]
+  - Priority: high
+  - Size: M
+  - Depends on: –
+  - Background (review of the colleague's software, `Code/Output_Software/40_Offene_Entscheidungen.md` E5 / E11):
+    substrate and experiment geometry is computed in several places with different y conventions
+    (`layout.ExperimentLayout`: "top" = smaller y; `testprint.field.ParameterField`: y up); there is no substrate
+    frame; relative coordinates cannot be exported consistently, and a print with the drop facing down is mirrored
+    against SEM / confocal, where the sample lies the right way up.
+  - Axis rule (maintainer, 2026-12-02): the design and the GUI do **not** take display axes into account for now, and nothing fundamental is changed — stage coordinates, their signs, `Transform.P2D`, the galvo rotation, the layout / field / tile conventions and the program generation stay exactly as they are, because a change can damage the system. The camera orientation does not match the axes and still has to be checked (T183, F44). Any change to a convention is a separate todo after an explicit decision of the maintainer.
+  - Observation of the maintainer (sketch "Production Room Top View", 2026-12-02, to be checked, not to be
+    implemented): +x points to the back of the production room, −x to the front; +y points to the right, −y
+    to the left (seen from above by an operator standing at the front; y runs along the substrate length, x across
+    its width); z is 0 at the top and positive downwards. The frame is right-handed (x × y = +z, downwards). Default
+    map view "top view from the front": screen up = +x, screen right = +y (a wish for later, not part of GUI
+    version 0).
+  - Done when:
+    - `docs/design/COORDINATE_FRAMES.md` describes the **existing** state without changing it: which coordinates
+      the controller, the layout, the parameter field, the tile manager, overview stitching, `plot_substrate` /
+      `layout_figure`, corner markers, QR code, double corner and `CaptureContext.occupied_um` use, with their signs
+      and directions, and how they relate to the contract rule X-G (image axis 0 / 1, positions `(y, x)` in µm);
+    - it proposes (for a later decision, not for implementation) named frames `stage` → `substrate` → `experiment` →
+      `field` and a `sample` frame with a mirror flag per drop direction, and the rule "model ≠ display";
+    - no code, constant, transform or golden file is changed by this todo;
+    - lab check with the maintainer: jog +x and +y and record the direction in the camera image and in the DHM image;
+      print an asymmetric marker (e.g. the L mark of the PTD header) with drop DOWN and UP and record how it looks in
+      the SEM / confocal → which axis the `sample` mirror flips;
+    - the maintainer has approved the document (`Status: approved <date>`); a change of any convention is only
+      planned afterwards, as its own todo, on an explicit decision of the maintainer.
+  - Note: the same document is the reference for OffAxisHolo and MIRA (MIRA MI-12); after approval it goes into the
+    master plan (T200).
+
+- [ ] T184: One layout model for substrate, experiment and structures (GUI-E5, D10 of the review of 2026-12-02) [phase: 10]
+  - Priority: medium
+  - Size: L
+  - Depends on: T80
+  - Axis rule (2026-12-02): the tree is built **on top of** the existing functions in today's stage µm
+    coordinates; nothing is moved, mirrored or rotated, and the existing functions stay the reference until the
+    maintainer decides otherwise.
+  - Done when:
+    - `nanofactorysystem/layout.py` (T80) offers a pure data tree `SubstrateLayout` → `ExperimentLayout` →
+      `CellLayout` / `FieldLayout` → `Marker` with **one** rectangle type, in today's stage coordinates;
+    - one translation function per source: plan (`ExperimentSpec` / `SubstrateSpec`), stored (`substrate.json` /
+      `experiment.h5`), running (`Experiment`); `substrate_plan.Area`, `experiment_area(spec)` and
+      `storage.substrate_store.layout_area_um` are derived from it instead of computing the same area twice;
+    - `testprint.field.ParameterField` is read into the tree through one adapter; its own convention is not changed;
+    - golden files and stored layouts (`substrate_layout.json`) unchanged, or changed with the maintainer's approval
+      and the reason in WORKLOG.md; tests compare the old and the new areas on all example specs.
+
+- [ ] T185: Export relative coordinates in the `sample` frame (GUI-E11) [phase: 10]
+  - Priority: medium
+  - Size: S
+  - Depends on: T184
+  - Done when: an export (CSV + JSON) lists the positions of the structures and markers of an experiment relative
+    to its reference (double corner) in the `sample` frame, with the drop direction, the transform used and the
+    version of the frame definition; a test shows the mirror for `DOWN` and none for `UP` (or as T183 decides).
+
+- [ ] T186: Typed settings with UI metadata (GUI-E4) [phase: 10]
+  - Priority: medium
+  - Size: L
+  - Depends on: –
+  - Background: GUI forms are generated from the configuration classes (GUI-E4: `dataclasses.field(metadata=…)`).
+  - Done when:
+    - the public configuration dataclasses (`ExperimentSpec`, `StructureSpec` and its setup, `SubstrateSpec`,
+      slicer options, DHM recipe, camera settings) carry metadata with the keys `label`, `unit`, `min`, `max`,
+      `step`, `decimals`, `help`, `section`, `advanced`, `choices` (all optional, defined in one place);
+    - a test checks that every numeric field with a unit has the unit suffix in its name (`_um`, `_s`, `_mW`, …) or
+      a listed exception, and that the metadata ranges agree with the validation;
+    - free dicts on the GUI path (e.g. `sys_args`) sit behind typed fronts; stored spec files stay readable
+      (round trip of all example specs);
+    - no behaviour change, golden files unchanged.
+
+- [ ] T187: Progress and cancel callbacks in long core calls (review of 2026-12-02) [phase: 10]
+  - Priority: medium
+  - Size: M
+  - Depends on: –
+  - Done when: slicing, program build, the optimiser, overview stitching and the experiment unpacker accept an
+    optional `progress(fraction, message)` callback and a cancel token; a cancel raises one documented exception and
+    leaves no partial output files; dummy tests; default behaviour unchanged.
+
+- [ ] T188: `ExperimentFile` in the installed package (review of 2026-12-02) [phase: 10]
+  - Priority: medium
+  - Size: S
+  - Depends on: –
+  - Background: `ExperimentFile` lives in `analysis/experiment_analysis/access.py`, outside the installed
+    `nanofactorysystem*` packages; the GUIs and MIRA need it without `sys.path` changes.
+  - Done when: `nanofactorysystem.storage` (or a new subpackage) exports `ExperimentFile` and `unpack_experiment`;
+    `analysis/` imports from there and keeps working; MIRA is told the import path in its `TODO.md`.
+
+- [ ] T200: Record the GUI decisions GUI-E1–E11 in the master plan [phase: 10]
+  - Priority: medium
+  - Size: S
+  - Depends on: T183 (for the coordinate part)
+  - Done when: `docs/system/SOFTWARE_PLAN_OVERVIEW.md` (v0.5) and its identical copies in OffAxisHolo, MIRA and
+    DHMConnect contain the shared Qt package `nfqt` (GUI-E1) with the new optional dependency edges
+    `nanofactorysystem.gui → offaxisholo.gui, mira.gui` and `offaxisholo.gui`, `mira.gui`, `nanofactorysystem.gui` → `nfqt`; the rule "nothing is computed on the
+    Work-PC, display operations that need computation run in the DHM service" (GUI-E2, extends O8); `mira.gui`
+    (GUI-E3); UI metadata (GUI-E4); delivery (GUI-E8); English UI with `tr()` (GUI-E9); the coordinate frames of
+    T183; `_system/TASK_DISTRIBUTION.md` §5 is updated.
 
 ### Phase 11 — Standard test prints
 
@@ -433,6 +560,110 @@ found on the way are future todos (F18–F30, F36), not part of these todos.
     - polarisation direction relative to x/y documented (D13);
     - actual vs. estimated time per experiment recorded in WORKLOG.md;
     - every problem found on the lab PC is a new todo `(found during T149)`.
+
+### Phase 12 — System GUI version 0 (F15; package `nanofactorysystem.gui`, extra `[gui]`)
+
+Basis: review of the colleague's software (`Code/Output_Software/`, files 20, 40, 50, 70, 80; decisions GUI-E1–E11 of
+2026-12-02). The colleague allowed his code to be reused: his GUIs (Alba Studio, IQprep project editor, Albameasure
+stage / laser / camera panels) are the **template** for version 0, adapted to this architecture, never a 1:1 copy
+(rules in `70_Programmierung_Design.md` §3: computation in the core, typed settings, English names with units,
+threads only through the `nfqt` building blocks, pyqtgraph views, provenance comment "Adapted from <project>/<module>
+(colleague, used with permission)"). Rules for all phase-12 todos: the GUI computes nothing that belongs to
+OffAxisHolo or MIRA on the Work-PC (GUI-E2); it drives prints only through `RunControl` (T97); a GUI crash never
+stops a running print uncontrolled; hardware stays the default backend, every panel runs on the dummy backend first.
+
+- [ ] T191: Design the system GUI version 0 (F15) [phase: 12]
+  - Priority: medium
+  - Size: M
+  - Depends on: T74 (approved); the maintainer's GUI sketch (announced 2026-12-02)
+  - Done when:
+    - `docs/design/SYSTEM_GUI.md` covers users and use cases, the screens (substrate → experiment → run → results)
+      after the maintainer's sketch, the V0 scope (offline planning first, then run view, then devices), which
+      template of the colleague each screen uses and what is changed (`80_Optimum_und_V0_Plan.md` §2.4), the use of
+      `nfqt` (OffAxisHolo L10), the embedding of OffAxisHolo and MIRA views with a remote source (GUI-E2), safety UI
+      (explicit write confirmation for stage and laser), threading (runner in a worker thread, P1), the single writer
+      of `experiment.h5`, translation (`tr()`, GUI-E9) and delivery (uv environment, GUI-E8);
+    - the maintainer has approved it (`Status: approved <date>`); T192–T199 start only afterwards.
+
+- [ ] T192: GUI skeleton `nanofactorysystem.gui` [phase: 12]
+  - Priority: medium
+  - Size: M
+  - Depends on: T191, OffAxisHolo L10 (`nfqt`)
+  - Done when: an entry point `nanofactory-gui` starts a main window with dock layout, a persisted session (`nfqt`
+    session: atomic, never replays hardware), log dock and operator name; extra `[gui]`; an import-hygiene test shows
+    that `import nanofactorysystem` never imports Qt and that `nanofactorysystem.gui` imports `offaxisholo.gui` /
+    `mira.gui` only optionally; smoke test with `pytest-qt` offscreen, skipped without the extra.
+
+- [ ] T193: Layout map and structure table (offline planning) [phase: 12]
+  - Priority: medium
+  - Size: L
+  - Depends on: T192, T184, T186
+  - Template: IQprep `project_editor` (map + object table, multi-edit, inline label), `bulk_edit` / `bulk_dialog`,
+    `layout.py`.
+  - Done when:
+    - the map draws the layout tree of T184 in today's stage coordinates, as `layout_figure` draws them (no special
+      display axes in version 0, axis rule of 2026-12-02), with one
+      pyqtgraph collection item for all structures, selection handles only for the selection, rectangle zoom, frame
+      selection, hover tooltip, scale in µm and an optional camera mosaic underneath in the same frame;
+    - map and table stay in sync both ways; several structures can be edited at once; undo / redo through
+      `QUndoStack` commands; the result is saved as `ExperimentSpec` / substrate plan through the core;
+    - overlaps and structures outside the drop are shown with the core's validation messages; model tests without Qt
+      and a pytest-qt smoke test.
+
+- [ ] T194: Structure editor with metadata form and height-map preview [phase: 12]
+  - Priority: medium
+  - Size: M
+  - Depends on: T192, T186
+  - Template: Deggsign `height_map_print_gui`, `design_fields`, `freeform_editor`.
+  - Done when: the form is generated from the metadata of T186 (`nfqt` `ParamForm`), grouped by section and
+    validated by the core; a preview shows the height map / layer outline of the selected structure with µm axes;
+    an invalid value shows the core's message with the next action.
+
+- [ ] T195: Run view [phase: 12]
+  - Priority: medium
+  - Size: L
+  - Depends on: T97, T193
+  - Template: Albameasure `runner.py`, `map_run.py`, `video_stops.py`.
+  - Done when: start, pause, resume, abort and `stop_now()` go only through `RunControl`; the events of T97 update
+    the status per cell in the map (planned / running / done / failed / stopped), progress, time estimate and log; a
+    restart offers `restart_experiment()`; a test drives a dummy dry run from the GUI; closing or crashing the GUI
+    leaves the print running or ends it as P2 defines.
+
+- [ ] T196: Camera panel with layout overlay [phase: 12]
+  - Priority: medium
+  - Size: M
+  - Depends on: T95, T189, T192
+  - Template: Albameasure `camera.py`, `camera_window`, `overlay.py` / `overlay_panel`.
+  - Done when: the live image comes through the T95 subscription and the `nfqt` frame pump (latest frame only, stale
+    indicator after max(2 s, exposure + 1 s)); the target layout is drawn over it through the T189 calibration;
+    exposure / gain changes go through the camera service; works with the dummy camera.
+
+- [ ] T197: Stage and laser panels with explicit write confirmation [phase: 12]
+  - Priority: medium
+  - Size: M
+  - Depends on: T192, T97
+  - Template: Albameasure `stage.py` (command queue of length 1, stale lock, µm), `laser_panel`, `devices.py`
+    (simulation).
+  - Done when: positions are shown in stage µm exactly as the controller reports them; jog and absolute moves go through one command worker
+    with a queue of length 1 and are refused while a print runs; laser writes need an explicit confirmation; the
+    dummy backend drives all panels in tests; hardware only after a lab check with the maintainer.
+
+- [ ] T198: DHM operation panel (former OffAxisHolo L6, O9) [phase: 12]
+  - Priority: medium
+  - Size: M
+  - Depends on: T192, DHMConnect DL-C1, DL-C2
+  - Done when: objective and parameter set, exposure, OPL scan, background, DHM laser on / off, fringe contrast and
+    snapshot are operated through `dhmconnect.client` in the controller role; every command is refused while a
+    measurement job runs; tested against `dhmconnect.testing`.
+
+- [ ] T199: Embed the OffAxisHolo and MIRA views with a remote source (GUI-E2) [phase: 12]
+  - Priority: medium
+  - Size: M
+  - Depends on: T192, OffAxisHolo L14, MIRA MI-92, MI-93, DHMConnect DL-C4
+  - Done when: the DHM live, reconstruction and evaluation views of `offaxisholo.gui` / `mira.gui` are docked in the
+    system GUI with a remote image source; every display operation that needs computation is requested from the DHM
+    service; a test checks that no reconstruction or registration function runs in the GUI process in the Work-PC
+    configuration; the system GUI runs without the optional extras (those panels hidden).
 
 ### Phase B — Backlog (from T19 `todo_notes.md`, lab checks, follow-ups)
 
@@ -534,6 +765,106 @@ found on the way are future todos (F18–F30, F36), not part of these todos.
       the maintainer;
     - the maintainer ran it; every checklist point is recorded in WORKLOG.md as working or as a new todo
       `(found during T167)`; T69 is closed with it.
+
+- [ ] T190: `fresnel_lens` derives the zone height from wavelength and index contrast (D11 of the review of 2026-12-02) [phase: B]
+  - Priority: medium
+  - Size: S
+  - Depends on: – (material registry T75 is done)
+  - Background: `HeightFunctions.fresnel_lens(focal_length, wavelength, height)`
+    (`aerobasic/programs/drawings/height_function_structures/height_functions.py`) takes the height of one 2π zone
+    as a free parameter; only `height = λ / (n_structure − n_surround)` gives a 2π phase step, any other value a
+    wrong step. The phase is paraxial (`π r² / (λ f)`). The colleague's design core derives the zone height from λ / Δn.
+  - Done when:
+    - a variant takes `n_structure` and `n_surround` (or a material snapshot and state) and computes the zone height;
+      the old signature keeps working and warns when `height` differs from λ / Δn by more than 1 %, naming both values;
+    - a test checks that the phase step at every zone boundary is 2π within 1e-6 rad for the new variant;
+    - golden files unchanged.
+  - Note: the exact (non-paraxial) lens profile and one optics / material object for all height functions are F43.
+
+- [ ] T205: The interface search always ends on a hit (maintainer request 2026-12-02, safety) [phase: B]
+  - Priority: high
+  - Size: S
+  - Depends on: –
+  - Background: `tools/bisect.Locator` stops as soon as `dz <= resolution` (`finished`), whatever the last
+    focus result was; the interface is often reported after a **miss**. The maintainer requires, as a safety
+    measure, that every reported interface position is confirmed by a hit at that position.
+  - Done when:
+    - after the stop criterion is met, `Locator` (used by `tools/layer.Layer.scan` for the fine low / high scan)
+      requests one more exposure at the reported range (a fresh spiral position) and reports the interface only if
+      it is a **hit**; a miss or an ambiguous result reopens the search (range widened by `beta`) and is retried up
+      to a configurable number of times (default 3), after which a clear error stops the layer detection;
+    - the result dictionary states the confirmation (`confirmed`, index of the confirming exposure, number of
+      retries); the coarse `detector.Scanner` is checked for the same rule and gets it where it reports a position;
+    - unit tests with a scripted hit / miss sequence (stop after a miss → confirmation exposure; confirmation miss →
+      retry; retries exhausted → error); dummy dry run; golden command logs re-recorded with the reason (one extra
+      exposure per interface), approved by the maintainer.
+
+- [ ] T201: Design stitched IFOV_off structures larger than the field of view (maintainer request 2026-12-02) [phase: B]
+  - Priority: medium
+  - Size: M
+  - Depends on: –
+  - Background: the old stitching option (`aerobasic/programs/drawings/old_to-delete/stitching.py`, frozen legacy:
+    port, do not edit; strategies `LAYER_FIRST`, `TILE_FIRST`, `SNAKE_PATTERN`, tile overlap) is to be reactivated
+    for `setup="IFOV_off"`: within one tile only the galvo writes; after a layer within the field of view the stage
+    moves to the next tile and writing continues. Galvo frame and stage frame are rotated (and possibly scaled)
+    against each other; today the setup only sets a fixed `GALVO ROTATION A -0.6` (`aerobasic/programs/setups.py`).
+    Without matching both frames the tiles do not fit together (stitching errors). `drawings/tile_manager.py` (current
+    tiling) counts y "bottom to top"; this convention is documented and kept (axis rule of 2026-12-02); only the
+    galvo ↔ stage transform needed for stitching is calibrated (T202).
+  - Done when: `docs/design/STITCHING_IFOV_OFF.md` defines the tiling (overlap, order per layer with the stage move
+    between tiles, z handling), the galvo ↔ stage transform (rotation, scale per axis, offset, per objective; how it is
+    measured, stored and applied — galvo rotation command vs. transforming the coordinates in the program), which
+    structure families and program sources support it, the interplay with program splitting, restart / continuation
+    (T178, T182) and the time estimate; the maintainer has approved it (`Status: approved <date>`).
+
+- [ ] T202: Calibrate the galvo ↔ stage transform per objective (follow-up of T201) [phase: B]
+  - Priority: medium
+  - Size: M
+  - Depends on: T201
+  - Done when: a calibration print (e.g. crossing lines or verniers at the tile borders of a 2 × 2 tiling) and its
+    evaluation from camera images fit rotation, scale per axis and offset of the galvo frame against the stage frame;
+    the result is stored per objective with date, RMS residual and source images (calibration file in the pattern of
+    the other calibrations), and a residual above a limit is an error; dummy test with synthetic images of known
+    rotation.
+
+- [ ] T203: Stitched IFOV_off printing (follow-up of T201) [phase: B]
+  - Priority: medium
+  - Size: L
+  - Depends on: T201 (approved), T202
+  - Done when: structures larger than the galvo field of view are printed with `setup="IFOV_off"` as tiles in the
+    order of T201, using the calibrated transform of T202 (no fixed angle in the setup any more, or the setup takes it
+    from the calibration); it is a per-structure option (`StructureSpec`), off by default; IFOV_on structures and all
+    existing golden files are unchanged; dummy tests check tile positions, overlap and the stage moves between tiles;
+    new golden program for one stitched structure.
+
+- [ ] T204: Lab check of stitched IFOV_off structures (maintainer) [phase: B]
+  - Priority: medium
+  - Size: S
+  - Depends on: T203
+  - Done when: a stitched test structure (e.g. a grating across a 2 × 2 tiling) is printed with the maintainer and the
+    stitching error at the tile borders is measured (microscope / confocal) and recorded in WORKLOG.md, before and
+    after the calibration of T202; every problem found is a new todo `(found during T204)`.
+
+- [ ] T206: E-mail notification to the operator on error and on completion (maintainer request 2026-12-02) [phase: B]
+  - Priority: medium
+  - Size: M
+  - Depends on: –
+  - Background: the user section of `nanofactory.json` already carries `email` (`parameter.USER_KEYS`). The
+    maintainer wants a mail to the operator of the run when an error happens and when an experiment or a whole
+    experiment chain (substrate main, chain scripts, `restart_experiment`) has finished.
+  - Done when:
+    - one notifier sends to the `email` of the stored operator; mail server settings (host, port, TLS, sender) come
+      from the configuration, credentials from an environment variable or the Windows credential store, never from
+      the repository; notifications can be switched off per user and globally;
+    - an error mail states experiment label and UUID, substrate, structure, layer and part / line, the error code
+      (A3200 task error, axis fault, exception type) and message, the last lines of the log and the path to the
+      experiment folder, so the cause can be traced; a completion mail states experiment(s), status per structure,
+      actual vs. estimated time and the output path;
+    - sending never blocks or breaks a print: it runs in the background with a timeout, and a failed send is only
+      logged; mails are also sent when the run ends by an exception (try / finally around experiment and chain);
+    - tests against a local fake SMTP server (no real mail), including a dummy dry run that fails on purpose;
+    - lab check with the maintainer: the mail server is reachable from the lab PC (Decision: which server and
+      account; ask the maintainer).
 
 ## In Progress
 <!-- Claude Code moves a todo here when starting work. -->

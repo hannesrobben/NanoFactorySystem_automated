@@ -3528,3 +3528,32 @@ Format and rules: see "Work log (mandatory)" in CLAUDE.md.
 - **Tests:** `python -m pytest test/test_print_journal.py test/devices/test_program_loader.py test/test_experiment.py test/devices/test_health.py test/devices/test_run_report.py`: all passed; the full suite was still running when the maintainer asked to push (result in the next entry or the chat)
 - **Commits:** `d4d71ba` feat(experiment): journal every started part so a restart never prints twice [T182], `a6809ad` docs: describe the print journal and its tests [T182], plus the docs(todo) commit of this entry
 - **Follow-ups:** lab: does `ProgramLineNumber` keep its value after `PROGRAM STOP` (then Ctrl+C can continue at the exact line)?
+
+### 2026-12-02 13:09 CET — [GUI-E1–E11] Todos from the review of the colleague's GUI software
+- **Status:** done
+- **Changes:**
+  - `TODO.md`: Source: review of the colleague's GUI software (`Datentransfer/Software`) with the maintainer, results and decisions GUI-E1–E11 in `Code/Output_Software/` (files 40, 60, 70, 80). New T183 (coordinate frames and the provisional axis convention of the maintainer's sketch: +x back, +y right, z positive downwards), T184 (one layout model), T185 (export in the `sample` frame), T186 (typed settings with UI metadata), T187 (progress / cancel callbacks), T188 (`ExperimentFile` in the package), T200 (GUI decisions into the master plan) in phase 10; T189 (camera calibration with orientation and identity) in phase 9; new phase 12 "System GUI version 0" with T191–T199; T190 (`fresnel_lens` zone height from λ / Δn) in phase B; phase-plan rows, open decisions (GUI-E11 mirror axis, GUI sketch) and decided rows GUI-E1–E10, GUI-E11 (provisional).
+  - `future_todo.md`: F15 scheduled as T191–T199 (version 0); note on exact z grids in F25; new F42 (CPU load of the video recording, GUI-E6) and F43 (exact lens profiles and one optics / material object).
+  - `WORKLOG.md`: this entry.
+- **Tests:** none (todo files only, no code changed).
+- **Commits:** this docs(todo) commit on branch `docs/gui-review-todos` (not merged, not pushed).
+- **Follow-ups:** the maintainer announced further todos collected over the last week; they follow on this branch. T183 needs the lab check of the `sample` mirror. The cross-repository todos are OffAxisHolo L10–L15, K23–K27, P19, P20; MIRA MI-12, MI-23, MI-54, MI-85, MI-86, MI-90–MI-95; DHMConnect DL-A12, DL-B14, DL-B15, DL-C4.
+
+### 2026-12-02 13:56 CET — [T201–T206, F44, F45] Maintainer requests of 2026-12-02
+- **Status:** done
+- **Changes:**
+  - `TODO.md`: new phase-B todos from the maintainer: T205 (interface search in `tools/bisect.Locator` must end on a confirming hit, safety, high), T201–T204 (reactivate the old stitching as an option for IFOV_off structures larger than the field of view: design, galvo ↔ stage calibration per objective, implementation, lab check), T206 (e-mail to the operator's stored address on error and on completion of an experiment or chain); phase-plan row B.
+  - `future_todo.md`: F44 (orientation test of the process camera and the DHM camera), F45 (compensate tilt and rotation of the substrate surface, off by default).
+  - `WORKLOG.md`: this entry.
+- **Tests:** none (todo files only).
+- **Commits:** this docs(todo) commit on branch `docs/gui-review-todos`.
+- **Follow-ups:** T206 needs the mail server and account (maintainer); T201 waits for the axis convention of T183.
+
+### 2026-12-02 14:16 CET — [T183, T184, T189, T193, T197, T201] Axis rule: document and check only
+- **Status:** done
+- **Changes:**
+  - `TODO.md`: maintainer rule of 2026-12-02 added to the phase plan: the design and the GUI do not take display axes into account for now and nothing fundamental is changed (stage coordinates, `P2D`, galvo rotation, layout / field / tile conventions, program generation). T183 is now documentation and lab check only (the sketch is an observation); T184 builds on the existing functions in today's coordinates; T189 keeps `P2D` and its use unchanged; T193 and T197 show raw stage coordinates; T201 keeps the tile-manager convention and no longer depends on T183; GUI-E11 rows in open decisions and decided amended.
+  - `WORKLOG.md`: this entry.
+- **Tests:** none (todo files only).
+- **Commits:** this docs(todo) commit on branch `docs/gui-review-todos`.
+- **Follow-ups:** none.
