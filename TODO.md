@@ -227,16 +227,6 @@ distance comes from the experiment focus (T107) or the parameter set and is stor
       network drive); SHA-256 checked; progress and result stored in `experiment.h5`;
     - a dummy test transfers from the fake service.
 
-- [ ] T106: Orphan recovery on restart (SI4) [phase: 7]
-  - Priority: high
-  - Size: M
-  - Depends on: T83, T86, DL-B6
-  - Done when:
-    - on `restart_experiment` or the next connection the orphans of this experiment are listed by the
-      service; `LayerProduct`s are fetched, stored in full, marked `recovered` (reason, original session)
-      and acknowledged; tiles and raw data are stored as references under `/dhm_orphans`;
-    - nothing is deleted on the DHM-PC; a dummy test covers a crash after `result` and before `ack`.
-
 ### Phase 8 — Operating modes and calibration
 
 - [ ] T88: Operating mode in specification and storage [phase: 8]
@@ -761,6 +751,19 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
 
 ## In Progress
 <!-- Claude Code moves a todo here when starting work. -->
+- [ ] T106: Orphan recovery on restart (SI4) [phase: 7]
+  - Priority: high
+  - Size: M
+  - Depends on: T83, T86, DL-B6
+  - Done when:
+    - on `restart_experiment` or the next connection the orphans of this experiment are listed by the
+      service; `LayerProduct`s are fetched, stored in full, marked `recovered` (reason, original session)
+      and acknowledged; tiles and raw data are stored as references under `/dhm_orphans`;
+    - nothing is deleted on the DHM-PC; a dummy test covers a crash after `result` and before `ack`.
+  - Status 2026-12-02 (partial): capture results are recovered (`dhm_recovery.recover_dhm_orphans`, commits
+    `08d86e7`, `1529c02`): stored with `recovered`, acknowledged, failed jobs recorded, unknown captures and
+    group jobs kept as references in `/dhm_orphans` (not acknowledged, nothing deleted). Remaining: recover
+    group `LayerProduct`s in full once T86 runs groups (done together with T86).
 - [ ] T206: E-mail notification to the operator on error and on completion (maintainer request 2026-12-02) [phase: B]
   - Priority: medium
   - Size: M

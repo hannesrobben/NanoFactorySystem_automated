@@ -3682,3 +3682,18 @@ Format and rules: see "Work log (mandatory)" in CLAUDE.md.
 - **Tests:** `python -m pytest` (conda env `NanoFactorySystem`): 842 passed, 17 skipped, 4 failed on the T85 + T106 working tree — the 3 known failures (T207, `test_main_png` environment) and `test_default_experiment_shows_every_spec_field` (new spec field missing in the default experiment; fixed in `0fc150c`, `test_main_entry.py` 8 passed); the plan is valid against the DHMConnect `GroupSpec` schema (run in the Python 3.14 venv with dhmconnect, 8 passed).
 - **Commits:** `2121e71` feat(measurement): add DHM recipes and the capture-position planner [T85], `0fc150c` docs(mains): show dhm_recipes in the default experiment [T85], plus this docs(todo) commit.
 - **Follow-ups:** T86 executes the plans (open_group → measure per position → close_group) and stores the `GroupSpec` with `add_layer_product(group_spec=)`; the start values (min_positions 9, coverage 4, step 10 % FOV, border band 6.5 µm, jitter ±1 / ±3 µm) are replaced after the M4 study; recipes are not yet tied to T78 (settings per structure).
+
+### 2026-12-02 19:07 CET — [T106] Orphan recovery on restart (SI4), capture results
+- **Status:** partial
+- **Changes:**
+  - `nanofactorysystem/dhm_recovery.py` (new): `recover_dhm_orphans()` and `RecoveryReport`. It merges the service's orphan list and `sync()`. Running jobs stay pending; failed jobs mark the capture failed; an already stored result is only acknowledged; a known capture's result is stored with `recovered` (reason, original session) and acknowledged; an unknown capture or a non-measure job is kept as a reference in `/dhm_orphans` without acknowledging it.
+  - `nanofactorysystem/devices/dhm_measurement.py`: `ServiceDhmAdapter.orphans()` and `fetch_result()`; `result()` uses `fetch_result()`.
+  - `nanofactorysystem/backends/dummy/dhm_service.py`: fake `orphans()`, jobs carry context and capture id, `sync()` lists failed jobs too.
+  - `nanofactorysystem/experiment.py`: `recover_dhm_results(reason)` runs once per session, from `restart_experiment()` and on the first service connection.
+  - `test/storage/test_dhm_recovery.py` (new): crash after result / before ack, crash before the job id was written, unknown capture, failed job, nothing to recover.
+  - `CLAUDE.md`, `test/README.md`: documentation.
+  - `TODO.md`: T106 moved to In Progress with a status note. `WORKLOG.md`: this entry.
+  - Outside the repository: `_system/OPERATION_CHANGES.md` / `.de.md` (T106 entry).
+- **Tests:** `python -m pytest` (conda env `NanoFactorySystem`) on the T85 + T106 working tree: 842 passed, 17 skipped, 4 failed. Three are the known failures (T207, `test_main_png` environment). The fourth, the default-experiment spec field, is fixed in `0fc150c`. `test_dhm_recovery.py`: 3 passed.
+- **Commits:** `08d86e7` feat(dhm): recover unacknowledged DHM results after a crash [T106], `1529c02` docs(dhm): describe the DHM orphan recovery [T106], plus this docs(todo) commit.
+- **Follow-ups:** recovering group `LayerProduct`s in full is done together with T86 (groups do not run yet). The lab check runs with the real service in T87.
