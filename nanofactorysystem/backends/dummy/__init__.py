@@ -92,6 +92,15 @@ class DummyBackend:
 
         return DummyDhmClient(self.world, config_id=int(objective.get("dhmId", 178)))
 
+    def dhm_service_client(self, config: dict[str, Any]):
+        """ Return a :class:`FakeDhmServiceClient` (T84) for the section ``dhm_service``.
+
+        ``config["fakeShape"]`` sets the product shape (default 32 x 32).
+        """
+
+        from nanofactorysystem.backends.dummy.dhm_service import FakeDhmServiceClient
+        return FakeDhmServiceClient(shape=tuple(config.get("fakeShape", (32, 32))), seed=self.world.seed)
+
     def attenuator_args(self) -> dict[str, Any]:
         """ Write the synthetic calibration file and return its path as attenuator argument. """
 

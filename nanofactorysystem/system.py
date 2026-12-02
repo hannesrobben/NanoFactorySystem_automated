@@ -16,7 +16,7 @@ from scidatacontainer import Container
 from .backends import BackendLike, resolve_backend
 from .config import sysConfig, popargs, ConfigDefaults
 from .devices import Camera, Dhm, A3200
-from .devices.dhm_measurement import LegacyDhmAdapter
+from .devices.dhm_measurement import DHM_SERVICE_DEFAULTS, LegacyDhmAdapter, ServiceDhmAdapter
 from .parameter import Parameter
 from .tools import Transform
 
@@ -49,7 +49,10 @@ class System(Parameter):
             simulated devices; see :mod:`nanofactorysystem.backends`.
         **kwargs
             Runtime configuration sections (``system``, ``sample``,
-            ``camera``, ``dhm``, ``attenuator``, ``controller``).
+            ``camera``, ``dhm``, ``dhm_service``, ``attenuator``, ``controller``).
+            ``dhm_service.usage = True`` measures through the DHM service
+            (protocol v1, T84) instead of the legacy DHM; the legacy
+            ``Dhm`` is then not opened (only one path may hold the DHM).
         """
         # Not open now
         self.opened = False
@@ -88,11 +91,22 @@ class System(Parameter):
 
         # Initialize the LyncéeTec DHM
         args = popargs(kwargs, "dhm")
+        service_args = {**DHM_SERVICE_DEFAULTS, **kwargs.pop("dhm_service", {})}
         if "usage" in args["dhm"].keys():
             dhm_usage = args["dhm"]["usage"]
         else:
             dhm_usage = True
-        if dhm_usage:
+        if service_args["usage"]:
+            # DHM service on the DHM-PC (T84); the legacy DhmServ is not touched
+            client_factory = getattr(self.backend, "dhm_service_client", lambda config: None)
+            client = client_factory(service_args)
+            self.dhm = None
+            self.dhm_measurement = ServiceDhmAdapter.connect(
+                service_args, self.log, client_factory=None if client is None else (lambda config: client),
+                adapter_name="service" if client is None else "fake")
+            self.log.info(f"DHM service: {self.dhm_measurement.adapter_name} at "
+                          f"{service_args['host']}:{service_args['port']}")
+        elif dhm_usage:
             driver = self.backend.dhm_driver(self.objective)
             self.dhm = Dhm(user, self.objective, logger=self.log, driver=driver, **args)
             if not self.dhm.opened:
@@ -149,6 +163,8 @@ class System(Parameter):
 
         if self.dhm is not None:
             self.dhm.close()
+        elif self.dhm_measurement is not None:
+            self.dhm_measurement.close()
         self.camera["AcquisitionMode"] = "Continuous"
         program_dir = self.backend.program_dir()
         log_dir = self.log_dir if self.log_dir is not None else program_dir
@@ -352,7 +368,8 @@ class System(Parameter):
             "data/objective.json": self.objective,
             "data/controller.json": self.controller.parameters(),
             "data/camera.json": self.camera.parameters(),
-            "data/dhm.json": self.dhm.parameters() if self.dhm is not None else "DHM was not in use",
+            "data/dhm.json": (self.dhm_measurement.parameters() if self.dhm_measurement is not None
+                              else "DHM was not in use"),
             "data/system.json": self.parameters(),
         }
         if self.sample:

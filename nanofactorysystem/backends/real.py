@@ -30,6 +30,11 @@ class RealBackend:
 
         return None
 
+    def dhm_service_client(self, config: dict[str, Any]) -> Optional[Any]:
+        """ Return None: ``ServiceDhmAdapter`` connects to the DHM service with ``dhmconnect`` (T84). """
+
+        return None
+
     def attenuator_args(self) -> dict[str, Any]:
         """ Return no overrides: the configured calibration file is used. """
 
