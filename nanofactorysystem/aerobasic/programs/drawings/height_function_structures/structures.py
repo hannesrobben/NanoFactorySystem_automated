@@ -24,7 +24,8 @@ from nanofactorysystem.aerobasic.programs.drawings.base import DrawableObject, D
 from nanofactorysystem.devices.coordinate_system import CoordinateSystem, Point2D, Point3D
 
 # Import from standalone modules
-from nanofactorysystem.aerobasic.programs.drawings.height_function_structures.height_functions import HeightFunctions
+from nanofactorysystem.aerobasic.programs.drawings.height_function_structures.height_functions import (
+    HeightFunctions, fresnel_zone_height)
 from ..laser_segments import LaserSegments, LaserSegmentsConfig, SortingStrategy
 from ..tile_manager import TileManager
 
@@ -458,20 +459,32 @@ class CrossedGrating(HeightFunctionStructure):
 
 
 class FresnelLens(HeightFunctionStructure):
-    """Fresnel lens structure."""
+    """Fresnel lens structure.
 
-    def __init__(self, center, width, length, focal_length, wavelength, height,
-                 base_height=0.0, **kwargs):
+    Give ``n_structure`` and ``n_surround`` (refractive indices at ``wavelength``) to derive the zone height
+    ``λ / Δn`` (T190); ``height`` may then be None. With ``height`` and both indices, a height that differs from
+    ``λ / Δn`` by more than 1 % warns. ``height`` alone keeps the old behaviour.
+    """
+
+    def __init__(self, center, width, length, focal_length, wavelength, height=None,
+                 base_height=0.0, n_structure=None, n_surround=None, **kwargs):
         super().__init__(center, width, length, **kwargs)
         self.focal_length = focal_length
         self.wavelength = wavelength
+        self.n_structure = n_structure
+        self.n_surround = n_surround
+        if height is None:
+            if n_structure is None or n_surround is None:
+                raise ValueError("FresnelLens needs height or both n_structure and n_surround")
+            height = fresnel_zone_height(wavelength, n_structure, n_surround)
         self.height = height
         self.base_height = base_height
 
     def _create_height_function(self):
         return HeightFunctions.fresnel_lens(
             focal_length=self.focal_length, wavelength=self.wavelength,
-            height=self.height, cx=0, cy=0
+            height=self.height, cx=0, cy=0,
+            n_structure=self.n_structure, n_surround=self.n_surround
         )
 
     def _get_z_range(self):

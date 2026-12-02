@@ -21,8 +21,29 @@ Author: Hannes Robben
 Date: 2025
 """
 
+import warnings
 from typing import Callable, Tuple, Optional
 import numpy as np
+
+
+def fresnel_zone_height(wavelength: float, n_structure: float, n_surround: float) -> float:
+    """ Height of one 2π zone of a phase element: ``λ / (n_structure − n_surround)`` (T190).
+
+    Args:
+        wavelength: Design wavelength (the result has the same unit)
+        n_structure: Refractive index of the structure at ``wavelength``
+        n_surround: Refractive index of the surround at ``wavelength``
+
+    Returns:
+        Zone height
+
+    Raises:
+        ValueError: if the index contrast is not positive
+    """
+    contrast = float(n_structure) - float(n_surround)
+    if contrast <= 0:
+        raise ValueError(f"n_structure ({n_structure}) must be larger than n_surround ({n_surround})")
+    return float(wavelength) / contrast
 
 
 class HeightFunctions:
@@ -43,6 +64,7 @@ class HeightFunctions:
     - triangular_grating: Triangle wave
     - crossed_gratings: 2D crossed pattern
     - fresnel_lens: Radial Fresnel phase
+    - fresnel_lens_from_index: Fresnel lens with the 2π zone height from λ / Δn (T190)
     - vortex: Spiral phase plate
     - constant: Flat surface
     - from_array: Interpolated from 2D array (for STL, etc.)
@@ -244,30 +266,76 @@ class HeightFunctions:
         wavelength: float,
         height: float,
         cx: float = 0.0,
-        cy: float = 0.0
+        cy: float = 0.0,
+        n_structure: Optional[float] = None,
+        n_surround: Optional[float] = None,
     ) -> Callable[[np.ndarray, np.ndarray], np.ndarray]:
         """
         Fresnel lens (radial phase profile).
-        
-        phase(r) = π * r² / (λ * f)
+
+        phase(r) = π * r² / (λ * f)   (paraxial)
         z = height * (phase mod 2π) / 2π
-        
+
+        Only ``height = λ / (n_structure − n_surround)`` gives a 2π phase step at
+        every zone boundary (T190). If both indices are given and ``height``
+        differs from that value by more than 1 %, a warning names both values.
+        Prefer :meth:`fresnel_lens_from_index`, which computes the height.
+
         Args:
             focal_length: Focal length
-            wavelength: Design wavelength
+            wavelength: Design wavelength (same length unit as height)
             height: Maximum height (one phase wrap)
             cx, cy: Center position
-            
+            n_structure, n_surround: Optional refractive indices of the
+                structure and of its surround at ``wavelength`` for the check
+
         Returns:
             Height function f(X, Y) -> Z
         """
+        if n_structure is not None and n_surround is not None:
+            expected = fresnel_zone_height(wavelength, n_structure, n_surround)
+            if abs(height - expected) > 0.01 * abs(expected):
+                warnings.warn(
+                    f"fresnel_lens: zone height {height:g} differs from lambda / (n_structure - n_surround) = "
+                    f"{expected:g} by more than 1 %; the phase step per zone is {2 * height / expected:.4g} pi "
+                    f"instead of 2 pi (T190)", UserWarning, stacklevel=2)
+
         def f(X, Y):
             r2 = (X - cx) ** 2 + (Y - cy) ** 2
             phase = np.pi * r2 / (wavelength * focal_length)
             return height * np.mod(phase, 2 * np.pi) / (2 * np.pi)
-        
+
         return f
-    
+
+    @staticmethod
+    def fresnel_lens_from_index(
+        focal_length: float,
+        wavelength: float,
+        n_structure: float,
+        n_surround: float,
+        cx: float = 0.0,
+        cy: float = 0.0,
+    ) -> Callable[[np.ndarray, np.ndarray], np.ndarray]:
+        """
+        Fresnel lens whose zone height gives exactly a 2π phase step (T190).
+
+        The zone height is ``λ / (n_structure − n_surround)`` (e.g. SZ2080 cured
+        in air, or in the developed state against the immersion medium); the
+        phase profile is the paraxial one of :meth:`fresnel_lens`.
+
+        Args:
+            focal_length: Focal length
+            wavelength: Design wavelength (the height has the same unit)
+            n_structure: Refractive index of the printed material at ``wavelength``
+            n_surround: Refractive index of the surround at ``wavelength``
+            cx, cy: Center position
+
+        Returns:
+            Height function f(X, Y) -> Z
+        """
+        height = fresnel_zone_height(wavelength, n_structure, n_surround)
+        return HeightFunctions.fresnel_lens(focal_length, wavelength, height, cx, cy)
+
     @staticmethod
     def vortex(
         charge: int,
