@@ -941,7 +941,9 @@ class ExperimentStore:
                                "group_id": group_id, "config_hash": config_hash,
                                "parameter_set_id": parameter_set_id})
             group.attrs["recipe_json"] = _json(recipe)
-            group.attrs["context_json"] = _json(context)
+            # the context is stored as sent: with the capture id this call gives
+            group.attrs["context_json"] = _json({**context, "capture_id": capture.capture_id}
+                                                if "capture_id" in context else context)
             group.attrs["raw_ref_json"] = _json({})
         return capture.capture_id
 
@@ -1106,6 +1108,7 @@ class ExperimentStore:
                 products = sorted(group["products"]) if "products" in group else []
                 jobs[capture_id] = {"job_id": _attr(group, "job_id", ""),
                                     "job_state": _attr(group, "job_state", "stored" if dhm else ""),
+                                    "group_id": _attr(group, "group_id", ""),
                                     "products": products}
         return jobs
 
@@ -1169,6 +1172,70 @@ class ExperimentStore:
                 group.attrs["recovered_json"] = _json({"time": utc_timestamp(), **recovered})
             group.create_dataset("members", data=np.asarray(members, dtype=object), dtype=TEXT)
             _write_product(group.create_group("product"), header, buffers)
+
+    def reserve_dhm_group(self, group_id: str, *, kind: str, structure: str, phase: str, layer_id: int,
+                          members: list[str], group_spec: Optional[dict] = None,
+                          recipe: Optional[dict] = None) -> None:
+        """ Record a group before ``close_group`` is sent (``job_state = "reserved"``, T86).
+
+        The group gets its product later with :meth:`add_layer_product`; until
+        then it has no ``product`` subgroup, so a crash leaves enough here to
+        store a recovered ``LayerProduct`` (SI4, T106).
+
+        Parameters
+        ----------
+        group_id : str
+        kind : {"layer", "speckle", "background"}
+        structure, phase : str
+        layer_id : int
+        members : list of str
+            Capture ids of the member captures in position order.
+        group_spec, recipe : dict, optional
+        """
+
+        if kind not in schema.DHM_GROUP_KINDS:
+            raise ValueError(f"Unknown group kind {kind!r}; expected one of {schema.DHM_GROUP_KINDS}")
+        with self._write() as f:
+            parent = _group(f, "dhm_groups")
+            if group_id in parent:
+                raise ValueError(f"DHM group {group_id!r} exists already")
+            group = parent.create_group(group_id)
+            _set_attrs(group, {"kind": kind, "structure": structure, "phase": phase, "layer_id": int(layer_id),
+                               "job_id": "", "job_state": "reserved", "error": "", "recovered": False})
+            group.attrs["group_spec_json"] = _json(group_spec or {})
+            group.attrs["recipe_json"] = _json(recipe or {})
+            group.create_dataset("members", data=np.asarray(members, dtype=object), dtype=TEXT)
+
+    def update_dhm_group(self, group_id: str, *, job_state: str, job_id: Optional[str] = None,
+                         error: Optional[str] = None) -> None:
+        """ Record a state change of the job of a reserved group (states of :data:`schema.DHM_JOB_STATES`). """
+
+        if job_state not in schema.DHM_JOB_STATES:
+            raise ValueError(f"Unknown job state {job_state!r}; expected one of {schema.DHM_JOB_STATES}")
+        with self._write() as f:
+            group = f[f"dhm_groups/{group_id}"]
+            _set_attrs(group, {k: v for k, v in (("job_state", job_state), ("job_id", job_id), ("error", error))
+                               if v is not None})
+
+    def read_dhm_group(self, group_id: str) -> dict:
+        """ Return the attributes of a group without its product (``members``, ``group_spec``, ``recipe``). """
+
+        with self._read() as f:
+            group = f[f"dhm_groups/{group_id}"]
+            info = _get_json_attrs(group)
+            info["members"] = [_text(m) for m in group["members"][()]]
+            info["has_product"] = "product" in group
+            return info
+
+    def dhm_group_jobs(self) -> dict[str, dict]:
+        """ Return ``job_id``, ``job_state`` and ``has_product`` of every DHM group (one file open). """
+
+        with self._read() as f:
+            if "dhm_groups" not in f:
+                return {}
+            return {group_id: {"job_id": _attr(g, "job_id", ""), "job_state": _attr(g, "job_state", "stored"),
+                               "has_product": "product" in g}
+                    for group_id, g in sorted(f["dhm_groups"].items())}
 
     def read_layer_product(self, group_id: str) -> tuple[dict, dict[str, np.ndarray], dict]:
         """ Return header, buffers and group attributes (incl. ``members``) of a stored group. """

@@ -3697,3 +3697,57 @@ Format and rules: see "Work log (mandatory)" in CLAUDE.md.
 - **Tests:** `python -m pytest` (conda env `NanoFactorySystem`) on the T85 + T106 working tree: 842 passed, 17 skipped, 4 failed. Three are the known failures (T207, `test_main_png` environment). The fourth, the default-experiment spec field, is fixed in `0fc150c`. `test_dhm_recovery.py`: 3 passed.
 - **Commits:** `08d86e7` feat(dhm): recover unacknowledged DHM results after a crash [T106], `1529c02` docs(dhm): describe the DHM orphan recovery [T106], plus this docs(todo) commit.
 - **Follow-ups:** recovering group `LayerProduct`s in full is done together with T86 (groups do not run yet). The lab check runs with the real service in T87.
+
+### 2026-12-02 19:38 CET — [T86] Experiment flow with the DHM service (completes T106)
+- **Status:** done
+- **Changes:**
+  - `nanofactorysystem/dhm_flow.py` (new): `DhmServiceFlow` and `capture_physics`.
+    - Captures send the full `CaptureContext`: resin snapshot and refractive indices from `/metadata/materials` at `dhm_service.wavelengthNm`, with no defaults. They also carry the pose tolerance and the z hint. The commanded z is the actual z, because z is not moved and the contract needs a number. `occupied_um` is null.
+    - The stage moves on after `frames_acquired`. `collect()` stores the results, then acknowledges them.
+    - Groups: `plan_group` → `open_group` → positions → `reserve_dhm_group` → `close_group`. Background groups too.
+    - Calibration and background are stored.
+    - SI1: lost service, reconnect with backoff, `abort` / `continue` per structure.
+  - `nanofactorysystem/experiment.py`: `_service_flow()`, `_collect_dhm_results()`, `_group_helpers()`, `_dhm_background()`, `_dhm_used()`, `_check_dhm_before_print()`.
+    - `measure()` delegates to the flow. Results are collected at the end of each structure and on exit.
+    - `opl_scan()` runs through the flow in service mode.
+    - `print_experiment()` and `restart_experiment()` check the service before printing. The restart recovers with reason "restart".
+    - `_measure_with_service` was removed.
+  - `nanofactorysystem/devices/dhm_measurement.py`:
+    - `open_group`, `close_group`, `reconnect`, `release`, lazy hello (`connect(lazy=)`, `ensure_connected`).
+    - `maxPending` releases finished group members.
+    - `fetch_result` accepts `layer_product`.
+    - `DhmServiceLostError`, `is_connection_error`.
+    - Settings `reconnectAttempts`, `reconnectBackoff`, `wavelengthNm`, `poseToleranceUm`.
+  - `nanofactorysystem/system.py`: the service adapter connects lazily, so recipes that are all `off` never connect (decision 2026-11-18).
+  - `nanofactorysystem/backends/dummy/dhm_service.py`: groups with a `LayerProduct`, `unavailable`, `processing_polls`. `nanofactorysystem/backends/dummy/__init__.py`: `fakeProcessingPolls`; the client is kept as `dhm_service`.
+  - `nanofactorysystem/storage/experiment_store.py`: `reserve_dhm_group`, `update_dhm_group`, `read_dhm_group`, `dhm_group_jobs`. The context is stored with its capture id. `capture_jobs` returns `group_id`.
+  - `nanofactorysystem/dhm_recovery.py` (T106 remainder): group `LayerProduct`s recovered in full, members left on the DHM-PC.
+  - `nanofactorysystem/measurement/recipe.py`: docstring.
+  - `test/storage/test_dhm_service_flow.py` (new, 15 tests).
+  - `test/integration/test_dry_run_dhm_service.py`: 6 T86 dry runs (off, groups with overlap and background group, abort, continue, unreachable before the print, restart after a lost service). The T84 test now uses a registered resin.
+  - `test/measurement/test_recipe.py`: resin and wavelength for the dry run.
+  - `test/conftest.py`: fixtures `dhm_registry`, `dhm_service_args`.
+  - `CLAUDE.md`, `test/README.md`, `docs/design/DHM_SERVICE_INTEGRATION.md` (§5: `group` holds the plan settings; `wait_for_evaluation`).
+  - `TODO.md`: T86 and T106 moved to Done; new T209, T210. `WORKLOG.md`: this entry.
+  - Outside the repository:
+    - `_system/OPERATION_CHANGES.md` / `.de.md`: T86 entry.
+    - `_system/LAB_PC_CHECKS.md` / `.de.md`: A9.5 now also covers T86; new A9.6 (service flow, blocked until the DHM-PC service runs, with T87).
+- **Tests:**
+  - `python -m pytest` (conda env `NanoFactorySystem`): 863 passed, 18 skipped, 3 failed. All three are known failures: `test_main_png` (environment) and the golden programs `binary_grating_ifov_63x` / `rectangle2d_ifov_20x` (T207).
+  - After the last fix (commanded z), the DHM subset was run again: 106 passed, 3 skipped.
+  - Python 3.14 venv with dhmconnect: `test_dhm_service_flow.py`, `test_plan.py`, `test_dhm_service_adapter.py`, `test_dhm_recovery.py` gave 33 passed. The `CaptureContext` of single captures and group members, and the `GroupSpec`, are valid against the DHMConnect schemas. This check found the null commanded z, which was already in T84; it is fixed.
+- **Commits:**
+  - `fa50ff1` feat(storage): reserve DHM groups before close_group [T86]
+  - `71c1870` feat(dhm): add groups, reconnect and lazy hello to the service adapter [T86]
+  - `9d4bc73` feat(dhm): recover group LayerProducts after a crash [T106]
+  - `12bae67` feat(dhm): run the experiment flow on the DHM service [T86]
+  - `03b2915` docs(dhm): describe the DHM service flow [T86]
+  - plus this docs(todo) commit.
+- **Follow-ups:**
+  - Only dummy tests so far: the real service does not implement calibrate jobs (DL-B8) or group jobs (DL-B9) yet. The key of the group result is assumed to be `layer_product`.
+  - Lab check A9.6 runs with T87.
+  - T209: DHM coverage in the summary (SI1).
+  - T210: optical configuration and parameter set of the service (open decision).
+  - `occupied_um` stays null until T89 (layer targets).
+  - `poseToleranceUm` 1.5 is the value of the contract example and is configurable.
+  - Operating modes switching to `off` on failures come with T88 ff.

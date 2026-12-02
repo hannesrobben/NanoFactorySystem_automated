@@ -63,6 +63,7 @@ from nanofactorysystem.storage.substrate_store import (SubstrateRecord, Substrat
 from nanofactorysystem.storage import schema
 from nanofactorysystem.layout import draw_layout, experiment_layout
 from nanofactorysystem.storage.experiment_store import STRUCTURE_PROGRAM_MODES
+from nanofactorysystem.dhm_flow import DhmServiceFlow, capture_physics
 from nanofactorysystem.dhm_recovery import recover_dhm_orphans
 from nanofactorysystem.measurement import DhmRecipe, RecipeSet
 from nanofactorysystem.voxel.materials import MaterialRegistry, material_names, unregistered_snapshot
@@ -367,6 +368,9 @@ class Experiment(object):
             raise ValueError(f"structure_program must be one of {STRUCTURE_PROGRAM_MODES}, not {structure_program!r}")
         self._loader = None
         self._health_log: list[str] = []
+        self._dhm_flow: Optional[DhmServiceFlow] = None
+        self._dhm_recovered = False
+        self._dhm_recovery_reason = "reconnect"
 
         # Substrate record and experiment folder
         self.substrate: Optional[SubstrateRecord] = None
@@ -534,6 +538,7 @@ class Experiment(object):
 
     def __exit__(self, errtype, value, traceback):
         try:
+            self._collect_dhm_results(wait=True, closing=True)
             if self._loader is not None:
                 self._loader.close()
                 self._loader = None
@@ -1164,9 +1169,11 @@ class Experiment(object):
             self.a3200.api.LINEAR(**image_center, F=2)  # Slower, as we also move in z direction and it is scary
 
             # Dummy call to avoid low intensity images on motorscan.
-            dhm.calibrate("exposure", vmedian=127)
+            # Service mode (T86): both calibrations run on the DHM-PC and are stored under /calibration/dhm
+            calibrate = dhm.calibrate if dhm.mode == "legacy_raw" else self._service_flow(dhm).calibrate
+            calibrate("exposure", vmedian=127)
 
-            scan = dhm.calibrate("opl_scan", m0=m0)
+            scan = calibrate("opl_scan", m0=m0)
             m0 = scan["opl_motor_um"]
             self.log.info(
                 f"OPL motor pos at {image_center}: {scan['motor_pos_um']:.1f} µm (set: {m0:.1f} µm)")
@@ -2478,6 +2485,7 @@ class Experiment(object):
         # Images after structure writing
         self.measure(structure_center_absolute_mm, structure=name, phase="after",
                      dhm_image_count=dhm_image_count + 10)
+        self._collect_dhm_results(wait=True)
         self.store.set_structure_status(name, "failed" if failed else "printed")
         self._save_exp_dict()
         self._write_summary()
@@ -2485,6 +2493,7 @@ class Experiment(object):
     def print_experiment(self):
         if self.structure_configs is None:
             raise ValueError("No programs!")
+        self._check_dhm_before_print()
 
         if self.overview_capture:
             self.capture_overview("before")
@@ -2534,8 +2543,12 @@ class Experiment(object):
         structures = [s for s in record.structures if s.type != "DIRECT" and s.name in configs]
         if not structures:
             raise ValueError("No programs: the experiment has no built structures to restart.")
-        self.recover_dhm_results(reason="restart")
         self.structure_configs = [configs[s.name] for s in structures]
+        if self._dhm_used():
+            # the first connection of this session recovers what earlier runs left on the DHM-PC (T106)
+            self._dhm_recovery_reason = "restart"
+            self._check_dhm_before_print()
+            self.recover_dhm_results(reason="restart")
         if self.overview_capture and self.store.read_overview("before") is None:
             self.capture_overview("before")
 
@@ -2776,6 +2789,34 @@ class Experiment(object):
 
         offsets = [(0.0, 0.0)] if offsets_um is None else [(float(x), float(y)) for x, y in offsets_um]
         self._ensure_structure(structure, [], 1000 * coordinate["X"], 1000 * coordinate["Y"], 0.0, dhm_image_count)
+
+        # DHM of this capture: recipe "off" never touches the DHM; the service flow first stores finished
+        # results and reconnects after a lost service (layer boundary, SI1)
+        dhm = self.system.dhm_measurement
+        recipe = None if self.dhm_recipes is None else self.dhm_recipes.resolve(structure, phase)
+        if recipe is not None and recipe.mode == "off":
+            dhm = None
+        elif recipe is not None and recipe.n_frames is not None:
+            dhm_image_count = int(recipe.n_frames)
+        flow = None
+        if dhm is not None and dhm.mode != "legacy_raw":
+            recipe = recipe or DhmRecipe(mode=dhm.mode)
+            flow = self._service_flow(dhm)
+            flow.collect(wait=False)
+            if not flow.ready(recipe.unavailable, structure):
+                dhm = flow = None
+        if flow is not None:
+            move, group_record = self._group_helpers(structure, phase, layer_id, dhm_image_count)
+            center = (1000 * coordinate["X"], 1000 * coordinate["Y"])
+            if phase == "before" and (recipe.background or {}).get("policy") == "per_structure":
+                self._dhm_background(flow, structure, center, dhm_image_count, recipe, move)
+            if recipe.group:
+                z_um = self.system.current_pos().get("Z")
+                flow.group(structure=structure, phase=phase, layer_id=int(layer_id), center_um=center,
+                           z_um=float("nan") if z_um is None else float(z_um), n_frames=dhm_image_count,
+                           recipe=recipe, move=move, record=group_record)
+                dhm = flow = None  # the positions of the offsets below get camera captures only
+
         results = []
         for index, (dx, dy) in enumerate(offsets):
             target = dict(coordinate)
@@ -2796,15 +2837,11 @@ class Experiment(object):
                     commanded_um=commanded, actual_um=actual)
 
             # Take DHM image
-            dhm = self.system.dhm_measurement
-            recipe = None if self.dhm_recipes is None else self.dhm_recipes.resolve(structure, phase)
-            if recipe is not None and recipe.mode == "off":
-                dhm = None
-            elif recipe is not None and recipe.n_frames is not None:
-                dhm_image_count = int(recipe.n_frames)
-            if dhm is not None and dhm.mode != "legacy_raw":
+            if flow is not None:
                 capture = record("dhm", dhm_image_count)
-                dhm_container = self._measure_with_service(dhm, capture, dhm_image_count, recipe)
+                capture_id = flow.capture(capture, dhm_image_count, recipe)
+                dhm_container = None if capture_id is None else {"capture_id": capture_id,
+                                                                 "data/capture.json": capture.to_dict()}
             elif dhm is not None:
                 capture = record("dhm", dhm_image_count)
                 job = dhm.measure({"position": actual}, {"n_frames": dhm_image_count, "optimize_exposure": False})
@@ -2833,8 +2870,6 @@ class Experiment(object):
 
         return results
 
-    _SERVICE_PHASES = {"before": "before_print", "layer": "in_situ", "after": "after_print"}
-
     def recover_dhm_results(self, reason: str = "restart"):
         """ Store and acknowledge DHM results an earlier run did not acknowledge (T106, SI4).
 
@@ -2848,72 +2883,97 @@ class Experiment(object):
         """
 
         dhm = self.system.dhm_measurement
-        if dhm is None or dhm.mode == "legacy_raw" or getattr(self, "_dhm_recovered", False):
+        if dhm is None or dhm.mode == "legacy_raw" or self._dhm_recovered:
             return None
         self._dhm_recovered = True
         if dhm.context_id is None:
             dhm.open_experiment(self.qr_text, self.experiment_label)
         return recover_dhm_orphans(self.store, dhm, self.qr_text, reason=reason, logger=self.log)
 
-    def _measure_with_service(self, dhm, capture: CaptureRecord, n_frames: int,
-                              recipe: Optional[DhmRecipe] = None) -> dict:
-        """ One DHM capture through the DHM service, synchronously (T84).
+    def _service_flow(self, dhm) -> DhmServiceFlow:
+        """ The DHM service flow of this run (T86), created on first use. """
 
-        The capture is reserved in the experiment file before anything is
-        sent; then measure → wait for the result → store the ``ProductSet``
-        (``add_dhm_result``) → acknowledge. The stage waits for the result;
-        moving on after ``frames_acquired``, groups and the full
-        ``CaptureContext`` (material, refractive indices) follow in T86.
+        if self._dhm_flow is None or self._dhm_flow.dhm is not dhm:
+            self._dhm_flow = DhmServiceFlow(
+                self.store, dhm, experiment_uuid=self.qr_text, experiment_label=self.experiment_label,
+                physics=lambda: capture_physics(self.store.read_materials(), dhm.config.get("wavelengthNm")),
+                on_open=lambda: self.recover_dhm_results(reason=self._dhm_recovery_reason), logger=self.log)
+        return self._dhm_flow
 
-        Returns
-        -------
-        dict
-            ``{"product_set": header, "buffers": {name: array}, "data/capture.json": ...}``.
+    def _collect_dhm_results(self, wait: bool, closing: bool = False) -> None:
+        """ Store and acknowledge the finished DHM service results (T86).
 
-        Raises
-        ------
-        RuntimeError
-            The job failed (recorded as ``failed``) or no result came in time
-            (recorded as ``missing``).
+        ``wait`` waits for every open job (end of a structure, end of the
+        run). On ``closing`` an error is only logged: what is not stored
+        stays on the DHM-PC and is recovered by the next run (T106).
         """
 
-        if dhm.context_id is None:
-            dhm.open_experiment(self.qr_text, self.experiment_label)
-            self.recover_dhm_results(reason="reconnect")
-        actual = capture.actual_um or {}
-        commanded = capture.commanded_um
-        recipe = (recipe or DhmRecipe(mode=dhm.mode)).to_message(int(n_frames))
-        context = {
-            "message_type": "CaptureContext", "schema_version": "1.0",
-            "experiment_uuid": self.qr_text, "experiment_label": self.experiment_label,
-            "session_id": self.store.session, "structure_id": capture.structure,
-            "phase": self._SERVICE_PHASES.get(capture.phase, "other"),
-            "layer_index": None if capture.layer_id < 0 else int(capture.layer_id),
-            "capture_id": "", "image_index": int(capture.image_index), "group_id": None, "tile_index": None,
-            "position_commanded_um": {"x": commanded[0], "y": commanded[1], "z": commanded[2]},
-            "position_actual_um": {axis.lower(): actual.get(axis) for axis in "XYZ"},
-            "created_utc": utc_timestamp(),
-        }
-        capture_id = self.store.reserve_capture(capture, recipe=recipe, context=context, adapter=dhm.adapter_name)
-        context["capture_id"] = capture_id
-        handle = dhm.measure(context, recipe)
-        self.store.update_capture_job(capture_id, job_state="sent", job_id=handle.job_id)
+        if self._dhm_flow is None or not self._dhm_flow.pending:
+            return
         try:
-            product = dhm.result(handle)
-        except RuntimeError as error:
-            self.store.update_capture_job(capture_id, job_state="failed", error=str(error))
-            raise
-        if product is None:
-            self.store.update_capture_job(capture_id, job_state="missing",
-                                          error=f"no result after {dhm.config['resultTimeout']} s")
-            raise RuntimeError(f"DHM capture {capture_id}: no result of job {handle.job_id} in time")
-        header, buffers = product
-        self.store.add_dhm_result(capture_id, header, buffers)
-        dhm.acknowledge(handle.job_id)
-        self.store.update_capture_job(capture_id, job_state="acknowledged")
-        self.log.info(f"DHM product: capture {capture_id} of {capture.structure} "
-                      f"({capture.phase} {capture.layer_id}), job {handle.job_id}")
-        return {"product_set": header, "buffers": dict(buffers), "data/capture.json": capture.to_dict()}
+            self._dhm_flow.collect(wait=wait)
+        except Exception as error:  # noqa: BLE001
+            if not closing:
+                raise
+            self.log.error(f"DHM results not collected at the end of the run: {error}")
+
+    def _group_helpers(self, structure: str, phase: str, layer_id: int, n_frames: int):
+        """ ``move(x_um, y_um)`` and ``record(...)`` for the positions of a DHM group (T86).
+
+        Every position is moved to like a single capture (galvo at 0, Z not
+        moved, T58) and recorded with its commanded and actual position.
+        """
+
+        def move(x_um: float, y_um: float) -> dict:
+            self.a3200.api.LINEAR(A=0.0, B=0.0, F=20)
+            self.a3200.api.LINEAR(X=x_um / 1000, Y=y_um / 1000, F=20)
+            return self.system.current_pos()
+
+        def record(tile_index: int, offset_um, commanded_um, actual_um) -> CaptureRecord:
+            return CaptureRecord(
+                kind="dhm", structure=structure, phase=phase, layer_id=int(layer_id), image_index=int(tile_index),
+                image_count=int(n_frames), offset_um=tuple(offset_um), commanded_um=tuple(commanded_um),
+                actual_um=actual_um)
+
+        return move, record
+
+    def _dhm_background(self, flow: DhmServiceFlow, structure: str, center_um: tuple[float, float],
+                        n_frames: int, recipe: DhmRecipe, move) -> None:
+        """ Background per structure before it is printed (SI3, T86).
+
+        A structure whose layer captures are groups gets a background group at
+        the raster positions of the object tiles; otherwise one background at
+        the structure center.
+        """
+
+        layer_recipe = recipe if self.dhm_recipes is None else self.dhm_recipes.resolve(structure, "layer")
+        if layer_recipe.group and layer_recipe.mode != "off":
+            z_um = self.system.current_pos().get("Z")
+            _, record = self._group_helpers(structure, "before", -1, n_frames)
+            flow.background_group(structure=structure, center_um=center_um,
+                                  z_um=float("nan") if z_um is None else float(z_um), n_frames=n_frames,
+                                  layer_recipe=layer_recipe, move=move, record=record)
+        else:
+            flow.background(structure=structure, position_um=move(*center_um), n_frames=n_frames)
+
+    def _dhm_used(self) -> bool:
+        """ True if any capture of the planned structures uses the DHM (a recipe other than ``off``). """
+
+        if self.system.dhm_measurement is None:
+            return False
+        if self.dhm_recipes is None:
+            return True
+        names = [None] + [c["name"] for c in (self.structure_configs or [])]
+        return any(self.dhm_recipes.resolve(name, phase).mode != "off" for name in names
+                   for phase in ("before", "layer", "after"))
+
+    def _check_dhm_before_print(self) -> None:
+        """ Refuse to print if the DHM service is used but unreachable (SI1: always abort before the print). """
+
+        dhm = self.system.dhm_measurement
+        if dhm is None or dhm.mode == "legacy_raw" or not self._dhm_used():
+            return
+        self._service_flow(dhm).ready("abort")
 
     @staticmethod
     def _holograms(container) -> tuple[np.ndarray, list[float]]:
