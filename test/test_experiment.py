@@ -1478,14 +1478,16 @@ def test_restart_script_takes_the_folder_and_the_part_size_from_the_command_line
 
     assert calls[0] == ("C:/data/exp", {"program_loader": "library", "max_program_lines": 20000,
                                         "max_layer_continuations": 2, "continue_failed_layers": True,
-                                        "stop_on_failure": True})
+                                        "stop_on_failure": True, "notify": None})
     assert calls[1][1] == {"program_loader": "library", "max_program_lines": "auto", "max_layer_continuations": 5,
-                           "continue_failed_layers": False, "stop_on_failure": False}
+                           "continue_failed_layers": False, "stop_on_failure": False, "notify": None}
     module.main(["--experiment", "x"])
     assert calls[2][1]["max_program_lines"] == "auto"  # library loader: parts from the memory budget
     module.main(["--experiment", "x", "--loader", "ascii"])
     assert calls[3][1]["program_loader"] == "ascii"
     assert calls[3][1]["max_program_lines"] == module.DEFAULT_PART_LINES == 30000
+    module.main(["--experiment", "x", "--no-mail"])  # T206: no operator mail
+    assert calls[4][1]["notify"] is False
 
 
 def test_early_end_report_lists_the_runs_of_an_experiment(test_config, dummy_backend, no_sleep, tmp_path, capsys):

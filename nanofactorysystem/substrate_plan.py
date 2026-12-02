@@ -22,6 +22,7 @@ import numpy as np
 from .devices.coordinate_system import ZFunction
 from .experiment import QR_CODE_WIDTH_UM
 from .experiment_spec import ExperimentSpec, run_experiment
+from .notify import notify_run, resolve_notifier
 from .resin_drop import drop_outline, has_drop_boundary, rectangle_inside
 from .runtime import getLogger
 from .voxel.materials import as_material_dict
@@ -347,7 +348,7 @@ def open_substrate(substrate: SubstrateSpec, store: SubstrateStore) -> Substrate
 def run_substrate(substrate: SubstrateSpec, experiments: list[SubstrateExperiment], *, backend=None,
                   plane: Optional[ZFunction] = None, confirm: Optional[Callable[[str], bool]] = None,
                   confirm_between: Optional[Callable[[str], bool]] = None, show_plot: bool = False,
-                  logger: Optional[logging.Logger] = None, material_registry=None) -> list[Path]:
+                  logger: Optional[logging.Logger] = None, material_registry=None, notify=None) -> list[Path]:
     """ Check the layout, then run the experiments of a substrate one after another.
 
     Parameters
@@ -371,6 +372,11 @@ def run_substrate(substrate: SubstrateSpec, experiments: list[SubstrateExperimen
     material_registry : MaterialRegistry, Path or False, optional
         Registry for the material snapshots of the experiments (see
         :class:`~nanofactorysystem.experiment.Experiment`).
+    notify : None, bool or Notifier, optional
+        One mail to the operator for the whole substrate run, on error or
+        after the last experiment (T206, see
+        :func:`nanofactorysystem.notify.resolve_notifier`); the experiments
+        themselves do not mail.
 
     Returns
     -------
@@ -400,17 +406,19 @@ def run_substrate(substrate: SubstrateSpec, experiments: list[SubstrateExperimen
                                       area_um=(area.lower, area.upper), resin_drop=drop,
                                       center_um=experiment.spec.center.as_tuple())
                 for experiment, area in zip(experiments, areas)]
-    folders = []
-    for index, experiment in enumerate(experiments):
-        if index > 0 and confirm_between is not None \
-                and not confirm_between(f"Start experiment {experiment.spec.name} "
-                                        f"({index + 1}/{len(experiments)})?"):
-            logger.info(f"Stopped before experiment {experiment.spec.name}")
-            break
-        logger.info(f"Experiment {index + 1}/{len(experiments)}: {experiment.spec.name}")
-        folders.append(run_experiment(
-            experiment.spec, user=substrate.user, resin_edges=substrate.resin_edges, path=experiment.path,
-            substrate=record.label, data_root=store.root, backend=backend, plane=plane, confirm=confirm,
-            show_plot=show_plot, allow_synced_root=substrate.allow_synced_root,
-            material_registry=material_registry, plan_id=plan_ids[index]))
+    notifier = resolve_notifier(notify, substrate.user, logger, backend)
+    with notify_run(notifier, "substrate", str(record.label), substrate=record.label) as report:
+        folders = []
+        for index, experiment in enumerate(experiments):
+            if index > 0 and confirm_between is not None \
+                    and not confirm_between(f"Start experiment {experiment.spec.name} "
+                                            f"({index + 1}/{len(experiments)})?"):
+                logger.info(f"Stopped before experiment {experiment.spec.name}")
+                break
+            logger.info(f"Experiment {index + 1}/{len(experiments)}: {experiment.spec.name}")
+            folders.append(run_experiment(
+                experiment.spec, user=substrate.user, resin_edges=substrate.resin_edges, path=experiment.path,
+                substrate=record.label, data_root=store.root, backend=backend, plane=plane, confirm=confirm,
+                show_plot=show_plot, allow_synced_root=substrate.allow_synced_root,
+                material_registry=material_registry, plan_id=plan_ids[index], notify=False, run_report=report))
     return folders

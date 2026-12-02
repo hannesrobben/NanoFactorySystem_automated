@@ -32,6 +32,7 @@ from .aerobasic.programs.drawings import DrawableObject
 from .aerobasic.programs.drawings.base import decode_json_value, encode_json_value, structure_from_json
 from .devices.coordinate_system import DropDirection, Point2D, Point3D, ZFunction
 from .experiment import Experiment, ProgramSource, StructureType
+from .notify import notify_run, resolve_notifier
 from .plane_fitting import PlaneFitMode
 from .runtime import getLogger
 from .structure_factories import BuildContext, FactoryCall, factory_from_json
@@ -758,7 +759,8 @@ def run_experiment(spec: ExperimentSpec, *, user: str, resin_edges, path: Option
                    substrate: Optional[str] = None, data_root: Optional[Path] = None, backend=None,
                    plane: Optional[ZFunction] = None, confirm: Optional[Callable[[str], bool]] = None,
                    show_plot: bool = False, substrate_information: Optional[dict] = None,
-                   allow_synced_root: bool = False, material_registry=None, plan_id: Optional[str] = None) -> Path:
+                   allow_synced_root: bool = False, material_registry=None, plan_id: Optional[str] = None,
+                   notify=None, run_report=None) -> Path:
     """ Run an experiment: plot, plane fit, OPL scan (DHM), structures, build and print.
 
     Parameters
@@ -792,6 +794,14 @@ def run_experiment(spec: ExperimentSpec, *, user: str, resin_edges, path: Option
     plan_id : str, optional
         Planned entry of the substrate index that the experiment replaces
         (see :class:`Experiment`).
+    notify : None, bool or Notifier, optional
+        Mail to the operator on error and on completion (T206, see
+        :func:`nanofactorysystem.notify.resolve_notifier`): None uses the
+        ``notify`` section of the configuration on the real hardware only,
+        False switches it off.
+    run_report : RunReport, optional
+        Report of an enclosing run (substrate, chain) that collects the
+        experiment folder.
 
     Returns
     -------
@@ -816,33 +826,42 @@ def run_experiment(spec: ExperimentSpec, *, user: str, resin_edges, path: Option
     def ask(question: str) -> bool:
         return confirm is None or confirm(question)
 
-    voxel_model = spec.voxel_model()
-    with Experiment(**arguments) as experiment:
-        store_spec(written_spec, experiment)
-        experiment.plot_experiment(show=show_plot)
-        if not ask("Run plane fitting?"):
-            return experiment.path
-        experiment.plane_fit(plane=plane)
-        if spec.dhm_usage:
-            if not ask("Run OPL motor scan?"):
+    notifier = resolve_notifier(notify, user, logger, backend)
+    with notify_run(notifier, "experiment", spec.name, user=user) as report:
+        reports = [report] + ([run_report] if run_report is not None else [])
+
+        def track(folder_path) -> None:
+            for item in reports:
+                item.add_folder(folder_path)
+
+        voxel_model = spec.voxel_model()
+        with Experiment(**arguments) as experiment:
+            track(experiment.path)
+            store_spec(written_spec, experiment)
+            experiment.plot_experiment(show=show_plot)
+            if not ask("Run plane fitting?"):
                 return experiment.path
-            experiment.opl_scan(m0=spec.opl_start_um)
-        for structure in spec.structures:
-            if structure.structure_type == StructureType.DUMMY:
-                experiment.skip_structure()
-                continue
-            name = experiment.add_structure(
-                structure.type_for(spec.program_source), structure.name, axes=structure.axes,
-                power=structure.power_mw, layer_power=structure.layer_power,
-                structure=structure.drawable(spec.program_source, spec.objective, experiment,
-                                             voxel_model=voxel_model, default_power_mw=spec.default_power_mw))
-            for _ in range(structure.repeat):
-                experiment.add_structure(StructureType.REPEAT, name)
-        experiment.build_programs()
-        if not ask("FINAL STEP: Print experiment?"):
+            experiment.plane_fit(plane=plane)
+            if spec.dhm_usage:
+                if not ask("Run OPL motor scan?"):
+                    return experiment.path
+                experiment.opl_scan(m0=spec.opl_start_um)
+            for structure in spec.structures:
+                if structure.structure_type == StructureType.DUMMY:
+                    experiment.skip_structure()
+                    continue
+                name = experiment.add_structure(
+                    structure.type_for(spec.program_source), structure.name, axes=structure.axes,
+                    power=structure.power_mw, layer_power=structure.layer_power,
+                    structure=structure.drawable(spec.program_source, spec.objective, experiment,
+                                                 voxel_model=voxel_model, default_power_mw=spec.default_power_mw))
+                for _ in range(structure.repeat):
+                    experiment.add_structure(StructureType.REPEAT, name)
+            experiment.build_programs()
+            if not ask("FINAL STEP: Print experiment?"):
+                return experiment.path
+            experiment.print_experiment()
             return experiment.path
-        experiment.print_experiment()
-        return experiment.path
 
 
 def store_spec(spec: ExperimentSpec, experiment: Experiment) -> Optional[dict]:

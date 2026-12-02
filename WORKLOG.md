@@ -3608,3 +3608,19 @@ Format and rules: see "Work log (mandatory)" in CLAUDE.md.
 - **Tests:** none (design document)
 - **Commits:** see `git log` of `docs/t201-stitching-design`
 - **Follow-ups:** maintainer review (S1–S8); T202–T204 start after `Status: approved <date>`
+
+### 2026-12-02 16:40 CET — [T206] E-mail notification to the operator on error and on completion
+- **Status:** partial (code done; server decision T206-a and lab check A9.3 open)
+- **Changes:**
+  - `nanofactorysystem/notify.py` (new): `MailSettings` (section `notify` of `nanofactory.json`; password from `passwordEnv` or the optional `keyring` store), `Notifier` (background non-daemon thread, timeout, failures only logged), `RunReport`, `error_text` / `completion_text`, `notify_run`, `notifier_for_user` (global and per-user switch), `resolve_notifier` (dry runs never mail unless asked)
+  - `nanofactorysystem/experiment_spec.py`: `run_experiment(notify=, run_report=)` wraps the run
+  - `nanofactorysystem/substrate_plan.py`: `run_substrate(notify=)`, one mail for the substrate
+  - `mains/restart_experiment.py`: mail around the restart, option `--no-mail`
+  - `test/test_notify.py` (new): fake SMTP server; 11 tests incl. a dry run that fails on purpose (task error on every part)
+  - `test/test_experiment.py`: restart-script test expects `notify`, checks `--no-mail`
+  - `docs/guides/MAIL_NOTIFICATION.md` (new): operator guide
+  - `TODO.md`: T206 to In Progress, decision T206-a
+  - `_system/OPERATION_CHANGES.md` / `.de.md`, `_system/LAB_PC_CHECKS.md` / `.de.md` (A9.3), outside the repository
+- **Tests:** `python -m pytest`: 811 passed, 15 skipped, 4 failed before the test fix — 3 pre-existing (see T205 entry, T207) and `test_restart_script_takes_the_folder_and_the_part_size_from_the_command_line` (expected option dict; fixed in `f4a43c0`, passes)
+- **Commits:** `dd34d65` feat(notify): mail the operator when a run fails or finishes [T206]; `c030fd1` docs(guides): describe the operator mail and its configuration [T206]; `f4a43c0` test(experiment): expect the notify option of the restart script [T206]
+- **Follow-ups:** T206-a; lab check A9.3; wrap `chain_ptd01.py` once it exists on `main_HR`

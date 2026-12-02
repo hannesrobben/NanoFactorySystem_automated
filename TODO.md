@@ -44,7 +44,7 @@ with an evaluation after every layer capture; a camera live feed; a core that a 
 | 10 | Core ready for a GUI | T96, T97, T183–T188, T200 | T185 waits for the result of T183; axis rule below |
 | 11 | Standard test prints (PTD-01), **priority** (decision D7 of `TEST_PRINT_PTD01.md`) | T136–T161, T163 (done; T148/T149 open), T162 (in progress, T164), T164 | T148 before T149 |
 | 12 | System GUI version 0 (F15) | T191–T199 | T191 approved by the maintainer; needs T97, T184, T186 and OffAxisHolo L10 (`nfqt`) |
-| B | Backlog (from T19 `todo_notes.md`, lab checks, follow-ups) | T67, T69, T109, T111, T112, T114, T165, T166, T167, T190; maintainer requests of 2026-12-02: T201–T204 (high), T206; T207 | T201 approved before T203 |
+| B | Backlog (from T19 `todo_notes.md`, lab checks, follow-ups) | T67, T69, T109, T111, T112, T114, T165, T166, T167, T190; maintainer requests of 2026-12-02: T201–T204 (high), T206 (in progress); T207 | T201 approved before T203 |
 
 Phases 6, 9 and 10 are independent of each other. Phase 7 can start with T82, T83 and T85 before
 `dhmconnect` exists. Phase 8 needs T83 and T85. Phase 11 is independent of phases 7–10 (it builds only on
@@ -95,6 +95,7 @@ session 2026-11-17/18, master plan v0.4). Still deferred and relevant here:
 | – | GUI sketch of the maintainer (announced 2026-12-02) | when available | T191 |
 | T174-a | Move the legacy `LINEAR X0 Y19` of the layer header behind `IFOV OFF` or remove it (changes every golden program; program generation is under the axis rule of 2026-12-02) | maintainer, with approval to re-record the golden programs | last item of T174 |
 | S1–S8 | Stitched IFOV_off printing: tile order, usable field fraction, border, where the galvo ↔ stage transform is applied, calibration file location and limits, settle dwell, structure families (`docs/design/STITCHING_IFOV_OFF.md` §10) | maintainer review of the design | T201 approval, T202–T204 |
+| T206-a | Mail server, port / security and account for the operator mail (`docs/guides/MAIL_NOTIFICATION.md`) | maintainer (IT of the institute) | lab check A9.3 of T206 |
 
 ## Decided
 
@@ -805,6 +806,8 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
     stitching error at the tile borders is measured (microscope / confocal) and recorded in WORKLOG.md, before and
     after the calibration of T202; every problem found is a new todo `(found during T204)`.
 
+## In Progress
+<!-- Claude Code moves a todo here when starting work. -->
 - [ ] T206: E-mail notification to the operator on error and on completion (maintainer request 2026-12-02) [phase: B]
   - Priority: medium
   - Size: M
@@ -825,9 +828,7 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
     - tests against a local fake SMTP server (no real mail), including a dummy dry run that fails on purpose;
     - lab check with the maintainer: the mail server is reachable from the lab PC (Decision: which server and
       account; ask the maintainer).
-
-## In Progress
-<!-- Claude Code moves a todo here when starting work. -->
+  - Status 2026-12-02: implemented (`nanofactorysystem/notify.py`; `run_experiment`, `run_substrate`, `restart_experiment.py --no-mail`; guide `docs/guides/MAIL_NOTIFICATION.md`; tests against a local fake SMTP server incl. a dry run that fails on purpose). Open: decision T206-a (server and account) and the lab check `_system/LAB_PC_CHECKS.md` A9.3. Chain scripts of phase 11 (`chain_ptd01.py`) are not wrapped yet: that folder does not exist on `main_HR`; wrap it with `notify_run` once it exists.
 - [ ] T174: After an early end, leave the controller in a clean state and say why (found during T173) [phase: B]
   - Priority: high
   - Size: S

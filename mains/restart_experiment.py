@@ -35,6 +35,8 @@ Command-line options (``python restart_experiment.py --help`` prints the same)::
     --from-start              print failed layers again from their start (the behaviour before
                               T178, double exposure), e.g. for structures whose programs switch the
                               laser in their body and cannot be continued
+    --no-mail                 do not mail the operator on error or completion (T206; default: as
+                              configured in the "notify" section of nanofactory.json)
     --continue-on-failure     if a layer can neither be finished nor continued, go on with the next
                               layer instead of stopping (leaves the layer for reprint_layers)
 
@@ -45,13 +47,15 @@ Examples::
     python restart_experiment.py --experiment "..." --from-start
 """
 import argparse
+from pathlib import Path
 
 from nanofactorysystem.experiment import Experiment
+from nanofactorysystem.notify import notify_run, resolve_notifier
 
 DEFAULT_PART_LINES = 30000  # ASCII loader: 80 000-line parts ended early on 2026-11-29, 30 000-line parts ran (T176)
 
 
-def restart(path, backend=None, **options):
+def restart(path, backend=None, notify=None, **options):
     """ Resume printing the experiment stored in ``path``.
 
     Parameters
@@ -60,13 +64,19 @@ def restart(path, backend=None, **options):
         Experiment folder.
     backend : optional
         ``None`` for the lab hardware, ``"dummy"`` or a ``DummyBackend`` for a dry run.
+    notify : None, bool or Notifier, optional
+        Mail to the operator on error and on completion (T206); None: from the configuration on the lab hardware.
     **options
         Passed to :class:`Experiment` (e.g. ``max_program_lines``, ``max_layer_continuations``,
         ``continue_failed_layers``).
     """
 
-    with Experiment(**Experiment.parameters_from_dictionary(path), backend=backend, **options) as experiment:
-        experiment.restart_experiment()
+    parameters = Experiment.parameters_from_dictionary(path)
+    notifier = resolve_notifier(notify, str(parameters.get("user", "")), backend=backend)
+    with notify_run(notifier, "restart", Path(path).name) as report:
+        report.add_folder(Path(path))
+        with Experiment(**parameters, backend=backend, **options) as experiment:
+            experiment.restart_experiment()
 
 
 def main(argv=None):
@@ -86,6 +96,8 @@ def main(argv=None):
     parser.add_argument("--continue-on-failure", action="store_true",
                         help="go on with the next layer when a layer cannot be continued (leaves gaps for "
                              "reprint_layers); default: stop")
+    parser.add_argument("--no-mail", action="store_true",
+                        help="do not mail the operator on error or completion (T206; default: as configured)")
     options = parser.parse_args(argv)
     part_lines = options.part_lines
     if part_lines is None:
@@ -95,7 +107,8 @@ def main(argv=None):
             max_program_lines=part_lines or "auto",
             max_layer_continuations=options.max_continuations,
             continue_failed_layers=not options.from_start,
-            stop_on_failure=not options.continue_on_failure)
+            stop_on_failure=not options.continue_on_failure,
+            notify=False if options.no_mail else None)
 
 
 if __name__ == "__main__":
