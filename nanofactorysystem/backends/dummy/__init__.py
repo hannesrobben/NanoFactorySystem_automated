@@ -66,6 +66,7 @@ class DummyBackend:
         self.workdir.mkdir(parents=True, exist_ok=True)
         self.camera_size = camera_size
         self.transport = FakeA3200Transport(self.world, strict=strict, decimal_comma=decimal_comma)
+        self.dhm_service = None  # FakeDhmServiceClient once a System in service mode asked for it (T86)
 
     def __repr__(self) -> str:
         return f"DummyBackend(seed={self.world.seed}, workdir={str(self.workdir)!r})"
@@ -95,11 +96,16 @@ class DummyBackend:
     def dhm_service_client(self, config: dict[str, Any]):
         """ Return a :class:`FakeDhmServiceClient` (T84) for the section ``dhm_service``.
 
-        ``config["fakeShape"]`` sets the product shape (default 32 x 32).
+        ``config["fakeShape"]`` sets the product shape (default 32 x 32),
+        ``config["fakeProcessingPolls"]`` how long a measurement stays
+        ``PROCESSING`` (T86, default 0). The client is kept as
+        ``self.dhm_service`` for tests.
         """
 
         from nanofactorysystem.backends.dummy.dhm_service import FakeDhmServiceClient
-        return FakeDhmServiceClient(shape=tuple(config.get("fakeShape", (32, 32))), seed=self.world.seed)
+        self.dhm_service = FakeDhmServiceClient(shape=tuple(config.get("fakeShape", (32, 32))), seed=self.world.seed,
+                                                processing_polls=int(config.get("fakeProcessingPolls", 0)))
+        return self.dhm_service
 
     def attenuator_args(self) -> dict[str, Any]:
         """ Write the synthetic calibration file and return its path as attenuator argument. """

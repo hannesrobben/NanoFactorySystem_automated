@@ -11,7 +11,9 @@ the ones of the time before the role existed.
 ``ServiceDhmAdapter`` (T84) speaks protocol v1 to the DHM service through a
 client with the interface of ``dhmconnect.client.DhmServiceClient`` (the real
 client, or the fake of the dummy backend). ``measure`` returns at once; the
-handle's ``frames_acquired`` tells when the stage may move again.
+handle's ``frames_acquired`` tells when the stage may move again. Groups
+(``open_group`` → ``measure`` per position → ``close_group``) and ``reconnect``
+follow T86.
 """
 from __future__ import annotations
 
@@ -25,11 +27,13 @@ from ..dhm.optimage import optImageMedian
 
 __all__ = [
     "DHM_SERVICE_DEFAULTS",
+    "DhmServiceLostError",
     "DhmUnavailableError",
     "LegacyDhmAdapter",
     "LegacyDhmJob",
     "MeasurementHandle",
     "ServiceDhmAdapter",
+    "is_connection_error",
 ]
 
 #: Defaults of the configuration section ``dhm_service`` (design §4).
@@ -43,11 +47,39 @@ DHM_SERVICE_DEFAULTS: dict[str, Any] = {
     "resultTimeout": 120.0,  # s, waiting for one result
     "maxPending": 1,  # open jobs before measure() waits (design §7: 1 until measured on the DHM-PC)
     "pollInterval": 0.02,  # s, job_status polling while waiting
+    "reconnectAttempts": 3,  # SI1: tries at a layer boundary after the service was lost (T86)
+    "reconnectBackoff": [1.0, 2.0, 4.0],  # s, wait before each try
+    "wavelengthNm": None,  # DHM wavelength of the material snapshot in the CaptureContext; no default (G7)
+    "poseToleranceUm": 1.5,  # stage pose tolerance sent with every capture (CaptureContext, D11)
 }
 
 
 class DhmUnavailableError(RuntimeError):
     """ The DHM-PC (service) could not be reached or stopped answering. """
+
+
+class DhmServiceLostError(DhmUnavailableError):
+    """ The DHM service stayed unreachable after the reconnect tries (SI1, T86).
+
+    Printing stops; ``Experiment.restart_experiment()`` continues once the
+    DHM-PC answers again (unacknowledged results are recovered, T106).
+    """
+
+
+#: Exception class names of ``dhmconnect.client`` that mean "connection lost" (no import of dhmconnect here).
+_CONNECTION_ERROR_NAMES = {"DhmUnavailable", "DhmProtocolError"}
+
+
+def is_connection_error(error: BaseException) -> bool:
+    """ True if ``error`` means that the DHM service is not reachable (not a failed job).
+
+    Covers :class:`DhmUnavailableError`, socket and timeout errors and the
+    ``dhmconnect`` client errors ``DhmUnavailable`` / ``DhmProtocolError``. An
+    error answer of the service (``DhmRemoteError``) is not a lost connection.
+    """
+    if isinstance(error, (DhmUnavailableError, ConnectionError, TimeoutError, OSError)):
+        return True
+    return any(cls.__name__ in _CONNECTION_ERROR_NAMES for cls in type(error).__mro__)
 
 
 # ---------------------------------------------------------------------- legacy
@@ -163,6 +195,8 @@ class MeasurementHandle:
     capture_id: str
     job: Any = field(repr=False)
     state: str = "QUEUED"
+    kind: str = "measure"
+    group_id: Optional[str] = None
     frames_acquired: threading.Event = field(default_factory=threading.Event, repr=False)
     done: threading.Event = field(default_factory=threading.Event, repr=False)
     error: Optional[dict] = None
@@ -199,15 +233,19 @@ class ServiceDhmAdapter:
         self.context_id: Optional[str] = None
         self.info: dict[str, Any] = {}
         self.pending: dict[str, MeasurementHandle] = {}
+        self.connected = False
+        self._experiment: Optional[tuple[str, str, dict]] = None
 
     @classmethod
     def connect(cls, config: Optional[dict] = None, logger: Optional[logging.Logger] = None,
-                client_factory=None, adapter_name: str = "service") -> ServiceDhmAdapter:
+                client_factory=None, adapter_name: str = "service", lazy: bool = False) -> ServiceDhmAdapter:
         """ Build the adapter and say hello to the service.
 
         ``client_factory(config)`` builds the client; default: a
         ``dhmconnect.client.DhmServiceClient`` for the section ``dhm_service``.
         ``adapter_name`` is ``"fake"`` for the fake service of the dummy backend.
+        With ``lazy`` the hello is sent on first use (:meth:`ensure_connected`),
+        so an experiment whose recipes are all ``off`` never connects (T86).
 
         Raises
         ------
@@ -217,17 +255,60 @@ class ServiceDhmAdapter:
         config = {**DHM_SERVICE_DEFAULTS, **(config or {})}
         client = (client_factory or _dhmconnect_client)(config)
         adapter = cls(client, config, logger, adapter_name=adapter_name)
-        try:
-            adapter.info = dict(client.connect())
-        except Exception as exc:  # noqa: BLE001 - every connection failure means "unavailable"
-            raise DhmUnavailableError(f"DHM service at {config['host']}:{config['port']} not reachable: {exc}") from exc
+        if not lazy:
+            adapter.ensure_connected()
         return adapter
+
+    def ensure_connected(self) -> None:
+        """ Say hello to the service unless that was done already.
+
+        Raises
+        ------
+        DhmUnavailableError
+            The service does not answer.
+        """
+        if self.connected:
+            return
+        try:
+            self.info = dict(self.client.connect())
+        except Exception as exc:  # noqa: BLE001 - every connection failure means "unavailable"
+            raise DhmUnavailableError(f"DHM service at {self.config['host']}:{self.config['port']} "
+                                      f"not reachable: {exc}") from exc
+        self.connected = True
 
     # session
     def open_experiment(self, experiment_uuid: str, label: str = "", info: Optional[dict] = None) -> str:
         """ Open (or reopen) the service context of an experiment; returns ``context_id``. """
+        self.ensure_connected()
         self.context_id = self.client.open_context(experiment_uuid, label, info or {})["context_id"]
+        self._experiment = (experiment_uuid, label, dict(info or {}))
         return self.context_id
+
+    def reconnect(self) -> dict[str, Any]:
+        """ Close the connection, say hello again and reopen the experiment context (SI1, T86).
+
+        The service keeps the jobs of a context across connections; handles
+        of this side stay valid (their state is read again).
+
+        Raises
+        ------
+        DhmUnavailableError
+            The service does not answer.
+        """
+        try:
+            self.client.close()
+        except Exception:  # noqa: BLE001 - the old connection may already be gone
+            pass
+        self.connected = False
+        try:
+            self.info = dict(self.client.connect())
+            self.connected = True
+            if self._experiment is not None:
+                self.context_id = self.client.open_context(*self._experiment)["context_id"]
+        except Exception as exc:  # noqa: BLE001 - every failure here means "still unavailable"
+            raise DhmUnavailableError(f"DHM service at {self.config['host']}:{self.config['port']} "
+                                      f"not reachable: {exc}") from exc
+        return self.info
 
     def configure(self, **settings: Any) -> dict[str, Any]:
         """ Load ``optical_config`` and ``parameter_set`` on the DHM-PC (camera settings as keywords).
@@ -249,6 +330,7 @@ class ServiceDhmAdapter:
         ``opl_scan`` always reports ``opl_motor_um`` and ``motor_pos_um`` (NaN
         when the service does not name them), like the legacy adapter.
         """
+        self.ensure_connected()
         job = self.client.calibrate(kind, **params)
         status = self._wait(job, self.config["resultTimeout"])
         summary = {"kind": kind, "job_id": job.job_id, **(status.get("summary") or {})}
@@ -259,6 +341,7 @@ class ServiceDhmAdapter:
 
     def acquire_background(self, n_frames: Optional[int] = None, **params: Any) -> dict[str, Any]:
         """ Record a background on the DHM-PC; returns ``background_id`` and the job summary. """
+        self.ensure_connected()
         job = self.client.acquire_background(n_frames, **params)
         status = self._wait(job, self.config["resultTimeout"])
         return {"job_id": job.job_id, **(status.get("summary") or {})}
@@ -271,15 +354,29 @@ class ServiceDhmAdapter:
         """
         if self.context_id is None:
             raise RuntimeError("open_experiment() first")
-        if len(self.pending) >= int(self.config["maxPending"]):
-            oldest = next(iter(self.pending.values()))
-            if not self.wait_done(oldest, self.config["resultTimeout"]):
-                raise DhmUnavailableError(f"DHM job {oldest.job_id} not finished after "
-                                          f"{self.config['resultTimeout']} s")
+        self._make_room()
         job = self.client.measure(self.context_id, capture, recipe)
-        handle = MeasurementHandle(job.job_id, capture.get("capture_id", ""), job)
+        handle = MeasurementHandle(job.job_id, capture.get("capture_id", ""), job,
+                                   group_id=capture.get("group_id"))
         self.pending[handle.job_id] = handle
         return handle
+
+    def open_group(self, group_spec: dict[str, Any]) -> str:
+        """ Open a group (``GroupSpec`` 1.0) in the experiment context; returns ``group_id`` (T86). """
+        if self.context_id is None:
+            raise RuntimeError("open_experiment() first")
+        return self.client.open_group(self.context_id, group_spec)
+
+    def close_group(self, group_id: str) -> MeasurementHandle:
+        """ Close a group; the ``LayerProduct`` comes as the result of the returned handle (T86). """
+        job = self.client.close_group(group_id)
+        handle = MeasurementHandle(job.job_id, group_id, job, kind="group", group_id=group_id)
+        self.pending[handle.job_id] = handle
+        return handle
+
+    def release(self, job_id: str) -> None:
+        """ Forget a job without acknowledging it (group members: their products stay on the DHM-PC). """
+        self.pending.pop(job_id, None)
 
     def wait_frames_acquired(self, handle: MeasurementHandle, timeout_s: Optional[float] = None) -> bool:
         """ Wait until the frames of ``handle`` are taken (the stage may move); False on timeout. """
@@ -330,8 +427,9 @@ class ServiceDhmAdapter:
     def fetch_result(self, job_id: str):
         """ ``(ProductSet header, [(name, array), ...])`` of a job by id (recovery, T106). """
         header, buffers = self.client.result(job_id)
-        product = header.get("product_set", header)
-        order = [d["name"] for d in (product.get("reconstruction") or {}).get("buffers", [])] or list(buffers)
+        product = header.get("product_set") or header.get("layer_product") or header
+        descriptors = (product.get("reconstruction") or {}).get("buffers") or product.get("buffers") or []
+        order = [d["name"] for d in descriptors] or list(buffers)
         return product, [(name, buffers[name]) for name in order if name in buffers]
 
     def parameters(self) -> dict[str, Any]:
@@ -341,9 +439,23 @@ class ServiceDhmAdapter:
 
     def close(self) -> None:
         """ Close the connection; open jobs stay on the DHM-PC (fetched with ``sync``). """
-        self.client.close()
+        if self.connected:
+            self.client.close()
+        self.connected = False
 
     # helpers
+    def _make_room(self) -> None:
+        """ Wait while ``maxPending`` jobs are open; finished group members are released (T86). """
+        while len(self.pending) >= int(self.config["maxPending"]):
+            oldest = next(iter(self.pending.values()))
+            if not self.wait_done(oldest, self.config["resultTimeout"]):
+                raise DhmUnavailableError(f"DHM job {oldest.job_id} not finished after "
+                                          f"{self.config['resultTimeout']} s")
+            if oldest.kind == "measure" and oldest.group_id:
+                self.release(oldest.job_id)
+            else:
+                break  # finished; the experiment collects and acknowledges it
+
     def _update(self, handle: MeasurementHandle) -> None:
         status = handle.job.status()
         handle.state = status.get("state", handle.state)

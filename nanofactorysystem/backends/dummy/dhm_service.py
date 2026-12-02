@@ -6,6 +6,12 @@ finishes when it is created, and ``result`` returns a ``ProductSet`` 1.0 header
 (``{"product_set": ...}``) with synthetic little-endian buffers. Job ids are
 counted, the phase comes from a seeded generator, so a run is reproducible.
 
+Groups (T86): ``open_group`` / ``close_group`` give a ``LayerProduct`` 1.0
+(``{"layer_product": ...}``, the key DHMConnect DL-B9 has not fixed yet) built
+from the members. For tests, ``unavailable = True`` makes every call raise
+``ConnectionError`` and ``processing_polls = n`` keeps a new measurement in
+``PROCESSING`` (frames taken, no result) for ``n`` status requests.
+
 ``dhmconnect.testing.InProcessService`` is the full service on simulated
 hardware; it needs Python >= 3.12 and pyzmq >= 26 and is used instead when a
 test passes its client (``ServiceDhmAdapter(service.client(), ...)``).
@@ -45,6 +51,11 @@ class FakeJob:
         """ ``job_status`` of the job. """
         return self.client.job_status(self.job_id)
 
+    @property
+    def done(self) -> bool:
+        """ True once the job ended (``DONE`` or later). """
+        return self.state in ("DONE", "DELIVERED", "ACKED", "FAILED", "ABORTED")
+
     def __repr__(self) -> str:
         return f"FakeJob({self.job_id!r}, {self.kind!r}, {self.state})"
 
@@ -59,10 +70,24 @@ class FakeDhmServiceClient:
     seed : int
     fail_captures : iterable of str
         ``capture_id`` values whose jobs end ``FAILED`` (for tests).
+    processing_polls : int
+        Status requests a new measurement stays ``PROCESSING`` (0: done at once).
+
+    Attributes
+    ----------
+    unavailable : bool
+        True makes every call raise ``ConnectionError`` (lost DHM-PC, SI1).
+    groups : dict
+        Open and closed groups by ``group_id``.
     """
 
-    def __init__(self, shape: tuple[int, int] = (32, 32), seed: int = 0, fail_captures: Iterable[str] = ()):
+    def __init__(self, shape: tuple[int, int] = (32, 32), seed: int = 0, fail_captures: Iterable[str] = (),
+                 processing_polls: int = 0):
         self.shape = tuple(int(n) for n in shape)
+        self.processing_polls = int(processing_polls)
+        self.unavailable = False
+        self.groups: dict[str, dict] = {}
+        self._polls: dict[str, int] = {}
         self.rng = np.random.default_rng(seed)
         self.fail_captures = set(fail_captures)
         self.connected = False
@@ -76,13 +101,18 @@ class FakeDhmServiceClient:
         self.calls: list[tuple[str, dict]] = []
         self._counter = 0
 
+    def _check(self) -> None:
+        if self.unavailable:
+            raise ConnectionError("fake DHM service unavailable")
+
     # connection
     def connect(self) -> dict:
         """ ``hello``: service information. """
+        self._check()
         self.connected = True
         self.calls.append(("hello", {}))
         return {"service": "fake", "protocol_version": "1.0", "service_version": FAKE_VERSION,
-                "capabilities": ["measure", "background"]}
+                "capabilities": ["measure", "background", "groups"]}
 
     def close(self) -> None:
         """ Close (nothing to release). """
@@ -91,6 +121,7 @@ class FakeDhmServiceClient:
     # session
     def open_context(self, experiment_uuid: str, label: str = "", info: Optional[Mapping] = None) -> dict:
         """ Open (or reopen) the context of an experiment. """
+        self._check()
         self.calls.append(("open_context", {"experiment_uuid": experiment_uuid}))
         for context_id, context in self.contexts.items():
             if context["experiment_uuid"] == experiment_uuid:
@@ -115,6 +146,7 @@ class FakeDhmServiceClient:
 
     def calibrate(self, kind: str, **params: Any) -> FakeJob:
         """ A calibration that ends at once (``opl_scan`` keeps ``m0``). """
+        self._check()
         self.calls.append(("calibrate", {"kind": kind, **params}))
         summary: dict[str, Any] = {"kind": kind}
         if kind == "opl_scan":
@@ -124,18 +156,21 @@ class FakeDhmServiceClient:
 
     def acquire_background(self, n_frames: Optional[int] = None, **params: Any) -> FakeJob:
         """ A background that ends at once; its id is used by later products. """
+        self._check()
         self.calls.append(("acquire_background", {"n_frames": n_frames, **params}))
         self.background_id = f"bg-{self._counter + 1:04d}"
         return self._new_job("background", {"background_id": self.background_id, "n_frames": n_frames})
 
     def measure(self, context_id: str, capture: Mapping, recipe: Mapping) -> FakeJob:
         """ Measure at once; idempotent by ``capture["capture_id"]`` like the service. """
+        self._check()
         if context_id not in self.contexts:
             raise KeyError(f"unknown context {context_id!r}")
         capture_id = str(capture.get("capture_id", ""))
         if capture_id and capture_id in self.by_capture:
             return self.jobs[self.by_capture[capture_id]]
-        self.calls.append(("measure", {"context_id": context_id, "capture_id": capture_id}))
+        self.calls.append(("measure", {"context_id": context_id, "capture_id": capture_id,
+                                       "group_id": capture.get("group_id")}))
         if capture_id in self.fail_captures:
             job = self._new_job("measure", {}, "FAILED",
                                 {"name": "acquisition_failed", "reason": "fake failure", "code": 0})
@@ -143,29 +178,67 @@ class FakeDhmServiceClient:
             job = self._new_job("measure", {})
             self.products[job.job_id] = self._product(job.job_id, context_id, capture, recipe)
             job.summary["bytes"] = sum(b.nbytes for b in self.products[job.job_id][1].values())
+            if self.processing_polls:
+                job.state = "PROCESSING"
+                self._polls[job.job_id] = self.processing_polls
         job.context_id, job.capture_id = context_id, capture_id
+        job.group_id = capture.get("group_id")
+        if job.group_id in self.groups:
+            self.groups[job.group_id]["members"].append(job.job_id)
         if capture_id:
             self.by_capture[capture_id] = job.job_id
         return job
 
+    def open_group(self, context_id: str, group: Mapping) -> str:
+        """ Open a group (``GroupSpec``); returns its id. """
+        self._check()
+        if context_id not in self.contexts:
+            raise KeyError(f"unknown context {context_id!r}")
+        group_id = f"grp-{len(self.groups) + 1:04d}"
+        self.groups[group_id] = {"context_id": context_id, "spec": copy.deepcopy(dict(group)), "members": [],
+                                 "closed": False}
+        self.calls.append(("open_group", {"context_id": context_id, "group_id": group_id,
+                                          "n_positions": len(group.get("positions", []))}))
+        return group_id
+
+    def close_group(self, group_id: str) -> FakeJob:
+        """ Close a group; its ``LayerProduct`` is the result of the returned job. """
+        self._check()
+        group = self.groups[group_id]
+        group["closed"] = True
+        self.calls.append(("close_group", {"group_id": group_id}))
+        job = self._new_job("group", {})
+        job.context_id, job.capture_id, job.group_id = group["context_id"], "", group_id
+        self.products[job.job_id] = self._layer_product(job.job_id, group_id)
+        job.summary["bytes"] = sum(b.nbytes for b in self.products[job.job_id][1].values())
+        return job
+
     def job_status(self, job_id: str, timeout: Optional[float] = None) -> dict:
         """ State, summary and error of a job. """
+        self._check()
         job = self.jobs[job_id]
+        if job.state == "PROCESSING":
+            self._polls[job_id] -= 1
+            if self._polls[job_id] <= 0:
+                job.state = "DONE"
         return {"job_id": job_id, "kind": job.kind, "state": job.state, "summary": dict(job.summary),
                 "error": job.error}
 
     def result(self, job_id: str, *, parts=None, timeout: Optional[float] = None,
                nbytes: Optional[int] = None) -> tuple[dict, dict]:
-        """ ``(header, buffers)`` of a measurement; marks it delivered. """
+        """ ``(header, buffers)`` of a measurement or a group; marks it delivered. """
+        self._check()
         product, buffers = self.products[job_id]
         job = self.jobs[job_id]
         if job.state == "DONE":
             job.state = "DELIVERED"
-        return {"product_set": copy.deepcopy(product), "job": self.job_status(job_id)}, \
+        key = "layer_product" if job.kind == "group" else "product_set"
+        return {key: copy.deepcopy(product), "job": self.job_status(job_id)}, \
             {name: data.copy() for name, data in buffers.items()}
 
     def ack(self, job_ids: Iterable[str]) -> dict:
         """ Acknowledge products. """
+        self._check()
         acked = []
         for job_id in job_ids:
             if job_id in self.jobs:
@@ -175,6 +248,7 @@ class FakeDhmServiceClient:
 
     def orphans(self, experiment_uuid: Optional[str] = None) -> dict:
         """ Delivered, unacknowledged products per experiment (like the service's result store). """
+        self._check()
         experiments: dict[str, list[dict]] = {}
         for job_id, (product, buffers) in self.products.items():
             job = self.jobs[job_id]
@@ -184,18 +258,51 @@ class FakeDhmServiceClient:
             if experiment_uuid is None or uuid == experiment_uuid:
                 experiments.setdefault(uuid, []).append({
                     "job_id": job_id, "kind": job.kind, "context_id": product["context_id"],
-                    "experiment_uuid": uuid, "capture_id": product["capture"].get("capture_id", ""),
-                    "group_id": None, "state": "DELIVERED", "created_utc": product["created_utc"],
+                    "experiment_uuid": uuid, "capture_id": (product.get("capture") or {}).get("capture_id", ""),
+                    "group_id": getattr(job, "group_id", None), "state": "DELIVERED",
+                    "created_utc": product["created_utc"],
                     "nbytes": sum(b.nbytes for b in buffers.values()), "path": f"fake/{job_id}"})
         return experiments
 
     def sync(self, context_id: str) -> list[dict]:
-        """ Measurement jobs of a context that are not acknowledged. """
-        return [self.job_status(job.job_id) | {"capture_id": job.capture_id}
+        """ Measurement and group jobs of a context that are not acknowledged. """
+        self._check()
+        return [self.job_status(job.job_id) | {"capture_id": job.capture_id, "group_id": getattr(job, "group_id", None)}
                 for job in self.jobs.values()
                 if getattr(job, "context_id", None) == context_id and job.state != "ACKED"]
 
     # products
+    def _layer_product(self, job_id: str, group_id: str):
+        group = self.groups[group_id]
+        spec = group["spec"]
+        members = [self.products[m][0] for m in group["members"] if m in self.products]
+        planned = {p.get("tile_index"): p.get("planned_um") for p in spec.get("positions", [])}
+        tiles = [{"product_id": m["product_id"], "tile_index": m["capture"].get("tile_index"),
+                  "planned_um": planned.get(m["capture"].get("tile_index")),
+                  "actual_um": m["capture"].get("position_actual_um"), "flagged": False} for m in members]
+        buffers = {"phase_rad": self.rng.normal(0.0, 0.05, self.shape).astype("<f4"),
+                   "intensity_rel": np.ones(self.shape, "<f4"), "valid": np.ones(self.shape, "u1")}
+        structure = spec.get("structure") or {}
+        product = {
+            "message_type": "LayerProduct", "schema_version": "1.0", "product_id": f"lp-{job_id[4:]}",
+            "context_id": group["context_id"], "job_id": job_id, "group_id": group_id,
+            "group_kind": spec.get("group_kind", "layer"),
+            "experiment_uuid": self.contexts[group["context_id"]]["experiment_uuid"],
+            "structure_id": structure.get("structure_id", spec.get("structure_id", "")),
+            "layer_index": structure.get("layer_index", spec.get("layer_index")),
+            "grid": {"origin_um": [0.0, 0.0], "pixel_um": [1.0, 1.0], "shape": list(self.shape)},
+            "tiles": tiles, "member_ids": [m["product_id"] for m in members],
+            "quality": {"n_tiles": len(members), "n_flagged": 0, "phase_noise_rad": 0.05,
+                        "unwrap_method": spec.get("stitching", {}).get("unwrap", "fast2d"),
+                        "coverage_min": 1, "recovered": False},
+            "background_ids": [self.background_id] if self.background_id else [],
+            "versions": {"fake": FAKE_VERSION}, "warnings": [],
+            "buffers": [{"name": name, "dtype": str(data.dtype.name), "shape": list(data.shape),
+                         "byte_order": "little"} for name, data in buffers.items()],
+            "created_utc": _utc(),
+        }
+        return product, buffers
+
     def _product(self, job_id: str, context_id: str, capture: Mapping, recipe: Mapping):
         parameter_set = self.parameter_set or {}
         phase = self.rng.normal(0.0, 0.1, self.shape).astype("<f4")

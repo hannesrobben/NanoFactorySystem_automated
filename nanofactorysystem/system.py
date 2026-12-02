@@ -101,9 +101,10 @@ class System(Parameter):
             client_factory = getattr(self.backend, "dhm_service_client", lambda config: None)
             client = client_factory(service_args)
             self.dhm = None
+            # lazy: the hello goes out on the first DHM use, so recipes "off" never connect (T86)
             self.dhm_measurement = ServiceDhmAdapter.connect(
                 service_args, self.log, client_factory=None if client is None else (lambda config: client),
-                adapter_name="service" if client is None else "fake")
+                adapter_name="service" if client is None else "fake", lazy=True)
             self.log.info(f"DHM service: {self.dhm_measurement.adapter_name} at "
                           f"{service_args['host']}:{service_args['port']}")
         elif dhm_usage:
