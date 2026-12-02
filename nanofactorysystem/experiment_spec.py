@@ -22,7 +22,7 @@ import dataclasses
 import hashlib
 import json
 import shutil
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Optional, Union
 
@@ -34,6 +34,7 @@ from .devices.coordinate_system import DropDirection, Point2D, Point3D, ZFunctio
 from .experiment import Experiment, ProgramSource, StructureType
 from .notify import notify_run, resolve_notifier
 from .plane_fitting import PlaneFitMode
+from .ui_meta import ui_field
 from .runtime import getLogger
 from .structure_factories import BuildContext, FactoryCall, factory_from_json
 
@@ -51,12 +52,16 @@ class SpecSerialisationError(ValueError):
 class CornerSpec:
     """ Size of the corner markers in µm. """
 
-    z_um: float = -2.0
-    width_um: float = 50.0
-    length_um: float = 300.0
-    height_um: float = 7.0
-    hatch_um: float = 0.5
-    slice_um: float = 0.75
+    z_um: float = ui_field(-2.0, label="z", unit="µm", step=0.5, decimals=2, section="Corners",
+                           help="z of the corner markers relative to the substrate plane.")
+    width_um: float = ui_field(50.0, label="Width", unit="µm", min=0.0, step=5.0, decimals=1, section="Corners")
+    length_um: float = ui_field(300.0, label="Length", unit="µm", min=0.0, step=10.0, decimals=1,
+                                section="Corners")
+    height_um: float = ui_field(7.0, label="Height", unit="µm", min=0.0, step=0.5, decimals=2, section="Corners")
+    hatch_um: float = ui_field(0.5, label="Hatch distance", unit="µm", min=0.0, step=0.05, decimals=3,
+                               section="Corners")
+    slice_um: float = ui_field(0.75, label="Slice distance", unit="µm", min=0.0, step=0.05, decimals=3,
+                               section="Corners")
 
 
 @dataclass(frozen=True)
@@ -206,18 +211,31 @@ class StructureSpec:
         Parameters of the strategy (stored with the spec).
     """
 
-    name: str
-    structure: Optional[DrawableObject] = None
-    height_data: Any = None
-    slicer: dict = field(default_factory=dict)
-    power_mw: Optional[float] = None
-    axes: str = "ABZ"
-    repeat: int = 0
-    structure_type: Optional[StructureType] = None
-    factory: Union[FactoryCall, Callable[[Experiment], DrawableObject], None] = None
-    layer_power: Any = None
-    strategy: Optional[str] = None
-    strategy_params: dict = field(default_factory=dict)
+    name: str = ui_field(label="Name", section="Structure")
+    structure: Optional[DrawableObject] = ui_field(None, label="Structure object", section="Structure",
+                                                   help="Program source DRAWING.")
+    height_data: Any = ui_field(None, label="Height map or mesh", section="Structure",
+                                help="Program source SLICER: height map in µm or a mesh file.")
+    slicer: dict = ui_field(default_factory=dict, label="Slicer arguments", section="Slicer",
+                            help="Arguments of Model3D_Slicer; typed front: settings_fronts.SlicerOptions.")
+    power_mw: Optional[float] = ui_field(None, label="Laser power", unit="mW", min=0.0, step=0.05, decimals=2,
+                                         section="Structure", help="None: the experiment default power.")
+    axes: str = ui_field("ABZ", label="Printing axes", choices=("ABZ", "XYZ"), section="Structure",
+                         help="ABZ: galvo scanner, XYZ: stages.")
+    repeat: int = ui_field(0, label="Repetitions", min=0, step=1, section="Structure",
+                           help="Repetitions of this structure in the following grid cells.")
+    structure_type: Optional[StructureType] = ui_field(None, label="Structure type",
+                                                       choices=tuple(StructureType.__members__),
+                                                       section="Structure", advanced=True)
+    factory: Union[FactoryCall, Callable[[Experiment], DrawableObject], None] = ui_field(
+        None, label="Factory", section="Structure", advanced=True,
+        help="Named structure factory (program source DRAWING).")
+    layer_power: Any = ui_field(None, label="Power per layer", section="Structure", advanced=True,
+                                help="List of mW per layer, or a function of the layer id.")
+    strategy: Optional[str] = ui_field(None, label="Print strategy", section="Slicer", advanced=True,
+                                       help="Registered print strategy (SLICER); None: static.")
+    strategy_params: dict = ui_field(default_factory=dict, label="Strategy parameters", section="Slicer",
+                                     advanced=True)
 
     def print_strategy(self, source: ProgramSource):
         """ The print strategy of the structure (T81).
@@ -489,40 +507,67 @@ class ExperimentSpec:
         Free keywords, e.g. for a library of standard experiments.
     """
 
-    name: str
-    objective: str
-    center: Point2D
-    grid: tuple[int, int]
-    structures: list[StructureSpec] = field(default_factory=list)
-    program_source: ProgramSource = ProgramSource.DRAWING
-    setup: str = "IFOV_off"
-    drop_direction: Optional[DropDirection] = None
-    plane_fit_mode: PlaneFitMode = PlaneFitMode.CORNERS
-    dhm_usage: bool = False
-    dhm_recipes: Optional[dict] = None
-    camera_capture: bool = False
-    structure_size_um: Optional[float] = None
-    fov_um: Optional[float] = None
-    margin_um: Optional[float] = None
-    padding_um: Optional[float] = None
-    z_max_um: Optional[float] = None
-    corner: Optional[CornerSpec] = None
-    skip_corner: bool = False
-    default_power_mw: float = 0.7
-    low_speed_um_s: float = 1000.0
-    high_speed_um_s: float = 5000.0
-    n_mid_points: int = 0
-    opl_start_um: Optional[float] = None
-    tilt_warning_um: float = 1.0
-    sys_args: dict = field(default_factory=default_sys_args)
-    voxel_material: Optional[str] = None
-    voxel_database: Optional[Path] = None
-    layer_overhead_s: float = 5.0
-    overview_capture: bool = False
-    overview_single_images: bool = False
-    materials: dict = field(default_factory=dict)
-    description: str = ""
-    tags: list = field(default_factory=list)
+    name: str = ui_field(label="Name", section="General", help="Short name; folder name without a substrate.")
+    objective: str = ui_field(label="Objective", choices=tuple(OBJECTIVE_DEFAULTS), section="General")
+    center: Point2D = ui_field(label="Grid centre", unit="µm", section="Layout",
+                               help="Absolute centre of the structure grid (stage µm).")
+    grid: tuple[int, int] = ui_field(label="Grid (rows, columns)", section="Layout")
+    structures: list[StructureSpec] = ui_field(default_factory=list, label="Structures", section="Structures")
+    program_source: ProgramSource = ui_field(ProgramSource.DRAWING, label="Program source",
+                                             choices=tuple(ProgramSource.__members__), section="General")
+    setup: str = ui_field("IFOV_off", label="Setup", choices=("IFOV_off", "IFOV_on"), section="General",
+                          help="Program source SLICER needs IFOV_on.")
+    drop_direction: Optional[DropDirection] = ui_field(None, label="Drop direction",
+                                                       choices=tuple(DropDirection.__members__),
+                                                       section="General", advanced=True,
+                                                       help="None: the default of the objective.")
+    plane_fit_mode: PlaneFitMode = ui_field(PlaneFitMode.CORNERS, label="Plane fit points",
+                                            choices=tuple(PlaneFitMode.__members__), section="Measurement")
+    dhm_usage: bool = ui_field(False, label="Use the DHM", section="Measurement")
+    dhm_recipes: Optional[dict] = ui_field(None, label="DHM recipes", section="Measurement", advanced=True,
+                                           help="RecipeSet.to_dict(); None keeps the legacy hologram counts.")
+    camera_capture: bool = ui_field(False, label="Camera images", section="Measurement")
+    structure_size_um: Optional[float] = ui_field(None, label="Structure size", unit="µm", min=0.0, step=10.0,
+                                                  decimals=1, section="Layout", help="None: the FOV.")
+    fov_um: Optional[float] = ui_field(None, label="Field of view", unit="µm", min=0.0, step=10.0, decimals=1,
+                                       section="Layout", advanced=True, help="None: the default of the objective.")
+    margin_um: Optional[float] = ui_field(None, label="Margin", unit="µm", min=0.0, step=10.0, decimals=1,
+                                          section="Layout", help="None: the default of the objective.")
+    padding_um: Optional[float] = ui_field(None, label="Padding", unit="µm", min=0.0, step=10.0, decimals=1,
+                                           section="Layout", help="None: the default of the objective.")
+    z_max_um: Optional[float] = ui_field(None, label="z limit", unit="µm", min=0.0, step=10.0, decimals=1,
+                                         section="Layout", advanced=True,
+                                         help="Stage z limit; None: the default of the objective.")
+    corner: Optional[CornerSpec] = ui_field(None, label="Corner markers", section="Layout", advanced=True,
+                                            help="None: the default of the objective.")
+    skip_corner: bool = ui_field(False, label="No corners / QR code", section="Layout")
+    default_power_mw: float = ui_field(0.7, label="Default laser power", unit="mW", min=0.0, step=0.05,
+                                       decimals=2, section="Printing")
+    low_speed_um_s: float = ui_field(1000.0, label="Low speed", unit="µm/s", min=0.0, step=100.0, decimals=0,
+                                     section="Printing", advanced=True)
+    high_speed_um_s: float = ui_field(5000.0, label="High speed", unit="µm/s", min=0.0, step=100.0, decimals=0,
+                                      section="Printing", advanced=True)
+    n_mid_points: int = ui_field(0, label="Mid points", min=0, step=1, section="Printing", advanced=True)
+    opl_start_um: Optional[float] = ui_field(None, label="OPL scan start", unit="µm", step=1.0, decimals=1,
+                                             section="Measurement", advanced=True)
+    tilt_warning_um: float = ui_field(1.0, label="Tilt warning", unit="µm", min=0.0, step=0.1, decimals=2,
+                                      section="Measurement", advanced=True,
+                                      help="Warn if the substrate height under a structure varies more.")
+    sys_args: dict = ui_field(default_factory=default_sys_args, label="System settings", section="System",
+                              advanced=True, help="Typed front: settings_fronts.SystemSettings.")
+    voxel_material: Optional[str] = ui_field(None, label="Voxel material", section="Materials", advanced=True,
+                                             help="Resin in the voxel database (SLICER); None: no compensation.")
+    voxel_database: Optional[Path] = ui_field(None, label="Voxel database", section="Materials", advanced=True)
+    layer_overhead_s: float = ui_field(5.0, label="Overhead per layer", unit="s", min=0.0, step=0.5, decimals=1,
+                                       section="Printing", advanced=True,
+                                       help="Added per layer to the expected printing time.")
+    overview_capture: bool = ui_field(False, label="Overview images", section="Measurement")
+    overview_single_images: bool = ui_field(False, label="Keep single overview images", section="Measurement",
+                                            advanced=True)
+    materials: dict = ui_field(default_factory=dict, label="Materials", section="Materials",
+                               help="Material registry names per role (resin, substrate, medium).")
+    description: str = ui_field("", label="Description", section="General")
+    tags: list = ui_field(default_factory=list, label="Tags", section="General")
 
     def __post_init__(self):
         # A center written as a plain (x, y) pair is accepted and converted,

@@ -16,6 +16,8 @@ import dataclasses
 from dataclasses import dataclass, field
 from typing import Any, Mapping, Optional
 
+from ..ui_meta import ui_field
+
 __all__ = [
     "DhmRecipe", "LEGACY_N_FRAMES", "MODES", "PHASES", "RecipeSet", "legacy_n_frames",
 ]
@@ -54,23 +56,36 @@ class DhmRecipe:
     makes the print wait for the result of each capture (SI2, OM2).
     """
 
-    mode: str = "legacy_raw"
-    n_frames: Optional[int] = None
-    selection: dict = field(default_factory=lambda: {"policy": "all", "min_frames": 1})
-    metrics: bool = True
-    keep_raw: str = "all"
-    publication: bool = False
-    raw_transfer: Optional[bool] = None
-    products: list = field(default_factory=lambda: ["phase", "intensity"])
-    exposure: dict = field(default_factory=lambda: {"policy": "calibrated", "time_us": None})
-    background: dict = field(default_factory=lambda: {"policy": "per_structure", "max_age_s": 3600})
-    z_hint: dict = field(default_factory=lambda: {"source": "parameter_set"})
-    group: Optional[dict] = None
-    reference_exclusion: str = "all_printed"
-    unwrap: str = "fast2d"
-    post: dict = field(default_factory=dict)
-    unavailable: str = "abort"
-    extra: dict = field(default_factory=dict)
+    mode: str = ui_field("legacy_raw", label="Mode", choices=MODES, section="DHM recipe")
+    n_frames: Optional[int] = ui_field(None, label="Frames", min=1, step=1, section="DHM recipe",
+                                       help="None: the legacy count of the structure kind and phase.")
+    selection: dict = ui_field(default_factory=lambda: {"policy": "all", "min_frames": 1}, label="Frame selection",
+                               section="DHM recipe", advanced=True)
+    metrics: bool = ui_field(True, label="Frame metrics", section="DHM recipe", advanced=True)
+    keep_raw: str = ui_field("all", label="Keep raw frames", choices=("none", "rejected", "selected", "all"),
+                             section="DHM recipe", advanced=True)
+    publication: bool = ui_field(False, label="Publication (transfer all raw data)", section="DHM recipe",
+                                 advanced=True)
+    raw_transfer: Optional[bool] = ui_field(None, label="Transfer raw frames", section="DHM recipe", advanced=True)
+    products: list = ui_field(default_factory=lambda: ["phase", "intensity"], label="Products",
+                              choices=tuple(_PRODUCTS_TO_OUTPUTS), section="DHM recipe")
+    exposure: dict = ui_field(default_factory=lambda: {"policy": "calibrated", "time_us": None}, label="Exposure",
+                              section="DHM recipe", advanced=True)
+    background: dict = ui_field(default_factory=lambda: {"policy": "per_structure", "max_age_s": 3600},
+                                label="Background", section="DHM recipe", advanced=True)
+    z_hint: dict = ui_field(default_factory=lambda: {"source": "parameter_set"}, label="z hint",
+                            section="DHM recipe", advanced=True)
+    group: Optional[dict] = ui_field(None, label="Group (plan settings)", section="DHM recipe", advanced=True,
+                                     help="fov_um and size_um required; None: one capture per position.")
+    reference_exclusion: str = ui_field("all_printed", label="Reference exclusion",
+                                        choices=("all_printed", "since_background"), section="DHM recipe",
+                                        advanced=True)
+    unwrap: str = ui_field("fast2d", label="Unwrapping", choices=("fast2d", "least_squares", "none", "temporal"),
+                           section="DHM recipe", advanced=True)
+    post: dict = ui_field(default_factory=dict, label="Post-processing", section="DHM recipe", advanced=True)
+    unavailable: str = ui_field("abort", label="DHM unavailable", choices=("abort", "continue"),
+                                section="DHM recipe")
+    extra: dict = ui_field(default_factory=dict, label="Other keys", section="DHM recipe", advanced=True)
 
     def __post_init__(self):
         if self.mode not in MODES:

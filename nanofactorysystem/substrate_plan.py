@@ -13,7 +13,7 @@ the experiments one after another; each one is entered into the substrate
 index (``substrate.json``).
 """
 import logging
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Optional, Union
 
@@ -25,6 +25,7 @@ from .experiment_spec import ExperimentSpec, run_experiment
 from .notify import notify_run, resolve_notifier
 from .resin_drop import drop_outline, has_drop_boundary, rectangle_inside
 from .runtime import getLogger
+from .ui_meta import ui_field
 from .voxel.materials import as_material_dict
 from .storage.substrate_store import (SubstrateRecord, SubstrateStore, check_not_synced, default_root,
                                       initials, substrate_overview)
@@ -80,20 +81,27 @@ class SubstrateSpec:
         Accept a data root inside a synchronised folder.
     """
 
-    user: str
-    objective: str
-    resin_edges: list
-    label: Optional[str] = None
-    material: Union[str, dict] = field(default_factory=dict)
-    notes: str = ""
-    data_root: Optional[Path] = None
-    allow_synced_root: bool = False
-    substrate_material: str = ""
-    substrate_type: str = ""
-    dimensions: dict = field(default_factory=dict)
-    resin_batch: str = ""
-    resin_thickness_um: Optional[float] = None
-    application: str = "drop"
+    user: str = ui_field(label="User", section="Substrate")
+    objective: str = ui_field(label="Objective", section="Substrate")
+    resin_edges: list = ui_field(label="Resin drop edges", unit="µm", section="Resin",
+                                 help="Edge points (x, y) of the resin drop in stage µm.")
+    label: Optional[str] = ui_field(None, label="Label", section="Substrate",
+                                    help="None: the next free label of the user.")
+    material: Union[str, dict] = ui_field(default_factory=dict, label="Resin", section="Resin",
+                                          help="Material registry name of the resin, or the old dictionary.")
+    notes: str = ui_field("", label="Notes", section="Substrate")
+    data_root: Optional[Path] = ui_field(None, label="Data root", section="Substrate", advanced=True)
+    allow_synced_root: bool = ui_field(False, label="Allow a synchronised data root", section="Substrate",
+                                       advanced=True)
+    substrate_material: str = ui_field("", label="Substrate material", section="Substrate")
+    substrate_type: str = ui_field("", label="Substrate type",
+                                   choices=("", "cover_slip", "slide", "wafer", "other"), section="Substrate")
+    dimensions: dict = ui_field(default_factory=dict, label="Dimensions", section="Substrate", advanced=True,
+                                help="shape with width_mm, length_mm / diameter_mm and thickness_um.")
+    resin_batch: str = ui_field("", label="Resin batch", section="Resin")
+    resin_thickness_um: Optional[float] = ui_field(None, label="Resin thickness", unit="µm", min=0.0, step=5.0,
+                                                   decimals=0, section="Resin")
+    application: str = ui_field("drop", label="Application", choices=("drop", "dip_in"), section="Resin")
 
     def root(self) -> Path:
         """ The data root (see :func:`default_root`). """
