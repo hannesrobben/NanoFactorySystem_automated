@@ -18,6 +18,7 @@ from dataclasses import dataclass, field
 import cv2 as cv
 import numpy as np
 
+from .progress import Progress
 from .tools.stitch import Canvas
 
 
@@ -85,7 +86,7 @@ def _grey(image: np.ndarray) -> np.ndarray:
     return np.clip(image, 0, 255).astype(np.uint8)
 
 
-def stitch(images, positions_um, pixel_matrix, pixel_um: float = 1.0) -> Mosaic:
+def stitch(images, positions_um, pixel_matrix, pixel_um: float = 1.0, *, progress=None, cancel=None) -> Mosaic:
     """ Stitch camera images taken at the given stage positions.
 
     Parameters
@@ -100,11 +101,17 @@ def stitch(images, positions_um, pixel_matrix, pixel_um: float = 1.0) -> Mosaic:
         Pixel size of the stitched image in µm; the images are scaled down
         to it (a full-resolution canvas of a large experiment would need
         hundreds of MB).
+    progress : callable, optional
+        ``progress(fraction, message)``: scaling, then placing each image (T187).
+    cancel : CancelToken, threading.Event or callable, optional
+        Checked per image; raises :class:`~nanofactorysystem.progress.OperationCancelled` (T187).
 
     Returns
     -------
     Mosaic
     """
+
+    report = Progress(progress, cancel)
 
     pixel_matrix = np.asarray(pixel_matrix, dtype=float)
     native_um = math.sqrt(abs(np.linalg.det(pixel_matrix)))
@@ -112,7 +119,7 @@ def stitch(images, positions_um, pixel_matrix, pixel_um: float = 1.0) -> Mosaic:
     matrix = pixel_matrix / scale  # µm per pixel of the stitched image
     inverse = np.linalg.inv(matrix)
     scaled = []
-    for image in images:
+    for image in report.sub(0.0, 0.5).items(images, len(positions_um), "scaling images"):
         image = _grey(image)
         if scale < 1.0:
             size = (max(1, round(image.shape[1] * scale)), max(1, round(image.shape[0] * scale)))
@@ -129,7 +136,7 @@ def stitch(images, positions_um, pixel_matrix, pixel_um: float = 1.0) -> Mosaic:
     width = max(c[0] - x0 + image.shape[1] for c, image in zip(corners, scaled))
     height = max(c[1] - y0 + image.shape[0] for c, image in zip(corners, scaled))
     canvas = Canvas(math.ceil(width), math.ceil(height))
-    for (cx, cy), image in zip(corners, scaled):
+    for (cx, cy), image in report.sub(0.5, 1.0).items(zip(corners, scaled), len(scaled), "stitching"):
         canvas.add(image, int(round(cx - x0)), int(round(cy - y0)))
     origin = reference + matrix @ np.array([x0 + 0.5, y0 + 0.5])
     return Mosaic(canvas.get(), matrix, (float(origin[0]), float(origin[1])),

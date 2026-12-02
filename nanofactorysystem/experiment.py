@@ -9,6 +9,7 @@ import gc
 import json
 import logging
 import os.path
+import shutil
 import time
 import uuid
 from logging import Logger
@@ -68,6 +69,7 @@ from nanofactorysystem.dhm_recovery import recover_dhm_orphans
 from nanofactorysystem.measurement import DhmRecipe, RecipeSet
 from nanofactorysystem.voxel.materials import MaterialRegistry, material_names, unregistered_snapshot
 from nanofactorysystem.utils.visualization import read_file, plot_movements
+from nanofactorysystem.progress import OperationCancelled, Progress
 
 
 # Width of the QR code with the experiment UUID (36 characters, error correction Q, pixel pitch 4 µm), centred on
@@ -520,6 +522,7 @@ class Experiment(object):
         # No programs yet
         self.structure_programs = None
         self.structure_configs = None
+        self._build_report: Optional[Progress] = None  # progress / cancel of a running build (T187)
         self.skip_corner = bool(skip_corner)
         self.setup = setup
 
@@ -1510,6 +1513,8 @@ class Experiment(object):
         #     layer_pgm.LINEAR(X=x_center, Y=y_center)  # move to reference point for galvo scanner
 
         for layer_id, layer in enumerate(structure.iterate_layers(coordinate_system)):
+            if self._build_report is not None:
+                self._build_report.check()
             layer_pgm = AeroBasicProgram()
 
             if stitching:  # apparently works!
@@ -1579,7 +1584,7 @@ class Experiment(object):
         # Done
         return layer_pgm_paths, structure_config
 
-    def build_programs(self, plot_structures: bool = False):
+    def build_programs(self, plot_structures: bool = False, *, progress=None, cancel=None):
         """ Write the layer programs of all structures and store them in the experiment file.
 
         Parameters
@@ -1587,13 +1592,51 @@ class Experiment(object):
         plot_structures : bool
             Also plot the movements of every structure to
             ``structures/<name>/plot_<name>.png`` (slow for large structures).
+        progress : callable, optional
+            ``progress(fraction, message)`` per structure (T187).
+        cancel : CancelToken, threading.Event or callable, optional
+            Checked per structure and per layer (T187). A cancelled build removes every file and folder it
+            created below ``structures/``, leaves the experiment unbuilt (``structure_configs`` None, status
+            unchanged; the structure records it stored are replaced by the next build) and raises
+            :class:`~nanofactorysystem.progress.OperationCancelled`.
         """
 
-        # Structures that set the laser power (IFOV) use the calibration of this system's attenuator
-        with power_calibration(PowerCalibration(self.system.controller.attenuator.data)):
-            self._build_programs(plot_structures)
+        report = Progress(progress, cancel)
+        root = self.path / "structures"
+        before = set(root.rglob("*")) if root.exists() else set()
+        root_existed = root.exists()
+        self._build_report = report if report.active else None
+        try:
+            # Structures that set the laser power (IFOV) use the calibration of this system's attenuator
+            with power_calibration(PowerCalibration(self.system.controller.attenuator.data)):
+                self._build_programs(plot_structures, report)
+        except OperationCancelled:
+            self.structure_configs = None
+            self._remove_new_build_files(root, before, root_existed)
+            self.log.info("Program build cancelled; the files it wrote were removed.")
+            raise
+        finally:
+            self._build_report = None
 
-    def _build_programs(self, plot_structures: bool = False):
+    @staticmethod
+    def _remove_new_build_files(root: Path, before: set, root_existed: bool) -> None:
+        """ Remove the files and folders below ``root`` that are not in ``before`` (cancelled build, T187). """
+
+        if not root.exists():
+            return
+        if not root_existed:
+            shutil.rmtree(root, ignore_errors=True)
+            return
+        new = sorted(set(root.rglob("*")) - before, key=lambda p: len(p.parts), reverse=True)
+        for item in new:
+            if item.is_dir():
+                shutil.rmtree(item, ignore_errors=True)
+            else:
+                item.unlink(missing_ok=True)
+
+    def _build_programs(self, plot_structures: bool = False, report: Optional[Progress] = None):
+
+        report = report or Progress()
 
         path = self.path / "structures"
         mkdir(path, clean=False)
@@ -1601,7 +1644,9 @@ class Experiment(object):
         self.structure_programs = []
         self.structure_configs = []
         structure_id = 0
-        for structure_dict in self.structures:
+        n_structures = len(self.structures)
+        for index, structure_dict in enumerate(self.structures):
+            report.report(0.9 * index / max(n_structures, 1), f"building {structure_dict['name']}")
             self.log.info(f'Creating program for {structure_dict["name"]}: {structure_dict["structure"]}')
 
             # Skip dummy structure
@@ -1672,6 +1717,7 @@ class Experiment(object):
             self._store_structure(structure_dict, config, index=len(self.structure_programs) - 1,
                                   grid_index=grid_index, reference=(x, y))
 
+        report.report(0.9, "splitting long programs")
         self._write_time_estimate()
         try:
             self._split_long_programs()
@@ -1681,10 +1727,12 @@ class Experiment(object):
             raise
 
         # structures.json is a copy of the structures in the experiment file
+        report.report(0.99, "storing")  # last cancel point: nothing is cancelled once the status is built
         self.store.set_status(schema.STATUS_BUILT)
         self._save_exp_dict()
         self.log.info("Experiment summary:\n" + format_table(self._write_summary()))
         self.structure_configs = self._with_absolute_paths(structures_list(self.store.read()))
+        report.report(1.0, "built", check=False)
 
     def overview_area(self) -> tuple[np.ndarray, np.ndarray]:
         """ Lower-left and upper-right corner (µm) of the area the overview shows (T28).

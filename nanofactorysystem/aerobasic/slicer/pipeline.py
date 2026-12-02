@@ -25,6 +25,7 @@ from .parameters import JobParameters
 from .timing import MotionParameters, estimate_toolpath
 from .toolpath import ToolpathJob, build_job
 from .voxel import VoxelModel, compensate
+from ...progress import OperationCancelled, Progress
 
 log = logging.getLogger(__name__)
 
@@ -42,6 +43,8 @@ def slice_geometry(
     optimize: bool = False,
     motion: MotionParameters | None = None,
     voxel_model: VoxelModel | None = None,
+    progress=None,
+    cancel=None,
 ) -> ToolpathJob:
     """Full pipeline: any geometry source -> ToolpathJob (IR).
 
@@ -62,10 +65,31 @@ def slice_geometry(
             (voxel.compensate: contour offset, first/last slice, spacing
             per params.slicing.spacing_mode); the values used are in
             job.meta["voxel"]. None or no data: unchanged behaviour.
+        progress: Optional callback progress(fraction, message) (T187).
+        cancel: Optional CancelToken / threading.Event / callable (T187);
+            a cancelled call raises progress.OperationCancelled and
+            removes a ground-truth file it wrote.
 
     Returns:
         ToolpathJob with time estimate in job.meta["time_estimate"].
     """
+    report = Progress(progress, cancel)
+    gt_existed = ground_truth_path is not None and Path(ground_truth_path).exists()
+    try:
+        return _slice_geometry(source, params, unit=unit, pixel_size=pixel_size, base_height=base_height,
+                               run_preprocess=run_preprocess, strict=strict,
+                               ground_truth_path=ground_truth_path, optimize=optimize, motion=motion,
+                               voxel_model=voxel_model, report=report)
+    except OperationCancelled:
+        if ground_truth_path is not None and not gt_existed:
+            Path(ground_truth_path).unlink(missing_ok=True)
+        raise
+
+
+def _slice_geometry(source, params, *, unit, pixel_size, base_height, run_preprocess, strict, ground_truth_path,
+                    optimize, motion, voxel_model, report: Progress) -> ToolpathJob:
+    """ Body of :func:`slice_geometry`; ``report`` gets the progress of every stage. """
+    report.report(0.0, "preprocess")
     params = params or JobParameters()
     compensation = compensate(params, voxel_model)
     params = compensation.params
@@ -96,8 +120,9 @@ def slice_geometry(
                        else "<height map>")
 
     # --- stages 1+2: slice + hatch -------------------------------------------
-    layers = slicing.slice_mesh(mesh, params.slicing)
-    hatching.hatch_layers(layers, params.slicing, compensation.context)
+    layers = slicing.slice_mesh(mesh, params.slicing, progress=report.sub(0.1, 0.4) if report.active else None)
+    hatching.hatch_layers(layers, params.slicing, compensation.context,
+                          progress=report.sub(0.4, 0.8) if report.active else None)
 
     # --- stage 3: build IR ----------------------------------------------------
     recipe = [{
@@ -115,6 +140,7 @@ def slice_geometry(
         job.meta["voxel"] = compensation.report
 
     # --- stage 4 (optional): optimize ------------------------------------------
+    report.report(0.85, "optimize" if optimize else "time estimate")
     if optimize:
         result = optimize_job(job, motion)
         job = result.job
@@ -129,4 +155,5 @@ def slice_geometry(
     job.meta["slicing_time_s"] = round(time.perf_counter() - t0, 3)
     log.info("%s | est. print time %.2f s | pipeline %.2f s",
              job.summary(), est.total_s, job.meta["slicing_time_s"])
+    report.report(1.0, "sliced", check=False)
     return job

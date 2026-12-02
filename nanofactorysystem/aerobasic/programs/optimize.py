@@ -26,6 +26,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional
 
+from ...progress import Progress
+
 _MOTION = re.compile(r"^(RAPID|LINEAR|G0|G1)(\s+.*)?$", re.IGNORECASE)
 _WORD = re.compile(r"([A-Z])\s*(-?(?:\d+\.?\d*|\.\d+))(?![\w.$\[])", re.IGNORECASE)
 _FEED_LINE = re.compile(r"^F\s*(-?(?:\d+\.?\d*|\.\d+))$", re.IGNORECASE)
@@ -72,7 +74,7 @@ def _parse_motion(rest: str) -> Optional[list[tuple[str, float]]]:
 
 
 def optimize_lines(lines: list[str], *, decimals: int = 5, feed_decimals: int = 6,
-                   merge: bool = True) -> tuple[list[str], OptimizeStats]:
+                   merge: bool = True, progress=None, cancel=None) -> tuple[list[str], OptimizeStats]:
     """ Optimise program lines (see the module documentation).
 
     Parameters
@@ -85,6 +87,10 @@ def optimize_lines(lines: list[str], *, decimals: int = 5, feed_decimals: int = 
         Decimals of feed rates.
     merge : bool
         Merge consecutive collinear LINEAR moves.
+    progress : callable, optional
+        ``progress(fraction, message)``, every 5000 lines (T187).
+    cancel : CancelToken, threading.Event or callable, optional
+        Checked every 5000 lines; raises :class:`~nanofactorysystem.progress.OperationCancelled` (T187).
 
     Returns
     -------
@@ -107,7 +113,9 @@ def optimize_lines(lines: list[str], *, decimals: int = 5, feed_decimals: int = 
             parts.append(f"F{format_number(new_feed, feed_decimals)}")
         return " ".join(parts)
 
-    for raw in lines:
+    report = Progress(progress, cancel)
+    source = report.items(lines, len(lines), "optimising", every=5000) if report.active else lines
+    for raw in source:
         text = raw.strip()
         upper = text.upper()
         motion = _MOTION.match(text)
@@ -228,7 +236,11 @@ def _collinear(p0: dict, p1: dict, start: dict, p2: dict, tolerance: float) -> b
 
 
 def optimize_file(path: str | Path, out: Optional[str | Path] = None, **options) -> OptimizeStats:
-    """ Optimise a program file into ``out`` (default: ``<name>.opt<suffix>`` next to it). """
+    """ Optimise a program file into ``out`` (default: ``<name>.opt<suffix>`` next to it).
+
+    ``options`` go to :func:`optimize_lines` (incl. ``progress`` and ``cancel``); the output is written only
+    after the whole program is optimised, so a cancelled call writes nothing.
+    """
 
     path = Path(path)
     lines, stats = optimize_lines(path.read_text().splitlines(), **options)

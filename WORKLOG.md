@@ -3803,3 +3803,21 @@ Format and rules: see "Work log (mandatory)" in CLAUDE.md.
   - Ranges are conservative: mostly min 0, max only where the validation or physics gives one. Real limits (power, speeds, z limit) are to be set by the maintainer when the GUI forms are built (L-/T19x).
   - Two fields with a unit keep their names without a suffix and are listed as exceptions in the test: `ExperimentSpec.center`, `SubstrateSpec.resin_edges`.
   - No operation change, so there is no `OPERATION_CHANGES` entry and no lab check.
+
+### 2026-12-02 20:18 CET — [T187] Progress and cancel callbacks in long core calls
+- **Status:** done
+- **Changes:**
+  - `nanofactorysystem/progress.py` (new): `ProgressCallback`, `CancelToken`, `OperationCancelled`, `Progress` (sub-ranges, items with a report every n items; a failing callback is logged and ignored, a callback raising `OperationCancelled` cancels).
+  - `nanofactorysystem/aerobasic/slicer/pipeline.py`: `slice_geometry(progress=, cancel=)`, progress per stage, removes a ground-truth file it wrote when cancelled.
+  - `nanofactorysystem/aerobasic/slicer/slicing.py`, `hatching.py`: optional per-plane / per-layer progress hook.
+  - `nanofactorysystem/aerobasic/programs/optimize.py`: `optimize_lines(progress=, cancel=)` reports every 5000 lines; `optimize_file` passes them on (output written only at the end).
+  - `nanofactorysystem/overview.py`: `stitch(progress=, cancel=)` (scaling, stitching).
+  - `nanofactorysystem/experiment.py`: `build_programs(progress=, cancel=)`, cancel check per layer program, removal of every file and folder the build created below `structures/`, `structure_configs` None and status unchanged after a cancel.
+  - `nanofactorysystem/storage/convert.py`: `write_tree(on_dataset=)`.
+  - `nanofactorysystem/storage/unpack.py`: `unpack_experiment(progress=, cancel=)`, removes the output folder on cancel (an existing empty one is recreated).
+  - `test/test_progress.py` (new, 9 tests), `test/storage/test_unpack_progress.py` (new, 3 tests).
+  - `CLAUDE.md`: progress and cancel bullet. `test/README.md`: the two test modules.
+  - `TODO.md`: T187 to Done. `WORKLOG.md`: this entry.
+- **Tests:** full `python -m pytest` (conda env NanoFactorySystem): 902 passed, 18 skipped, 3 failed (known: `test_main_png`, golden `binary_grating_ifov_63x`, `rectangle2d_ifov_20x`, T207); 14 setup errors in that run came from `-p no:logging` (no `caplog` fixture) and pass when rerun without it (`--lf`: 14 passed, the same 3 known failures).
+- **Commits:** `622b2da` feat(core): add progress and cancel to long core calls [T187], `8da2e6c` docs(core): document progress and cancel of long calls [T187], plus this docs(todo) commit.
+- **Follow-ups:** no operation change for the operator (new optional arguments for the GUI only); the GUIs (L10, F15) wire them to worker threads.
