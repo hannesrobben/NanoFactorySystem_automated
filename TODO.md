@@ -178,26 +178,6 @@ session 2026-11-17/18, master plan v0.4). Still deferred and relevant here:
 
 ### Phase 7 — DHM service integration
 
-- [ ] T86: Experiment flow with the service [phase: 7]
-  - Priority: high
-  - Size: L
-  - Depends on: T84, T85
-  - Done when:
-    - `measure()` reserves the capture, sends context and recipe, continues after the event
-      `frames_acquired` as the design allows, collects results in the writing process and
-      acknowledges them after they are stored;
-    - calibration (exposure, OPL scan, background) runs through the service and is stored;
-    - groups follow `open_group(GroupSpec)` → per position stage move + `measure(CaptureContext with
-      actual position, tile index)` → `close_group` → `LayerProduct`; the stage moves on after
-      `frames_acquired`; the print waits for the result only when the job needs it (SI2, OM2), with the
-      `job_status` fallback;
-    - a lost service follows SI1: reconnect with backoff at layer boundaries, otherwise abort the print
-      with a clear reason (resumable with `restart_experiment`); recipe `off` never connects; orphan
-      recovery is T106; all of it is covered by dummy tests.
-  - Note: the integration with the control script and the reference measurement is done together with
-    the GPU validation OffAxisHolo K14 on the DHM-PC (handover 2026-11-16 §6.2; Python is not yet
-    installed there).
-
 - [ ] T87: Lab check of the service mode [phase: 7]
   - Priority: high
   - Size: M
@@ -701,6 +681,29 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
     - the maintainer ran it; every checklist point is recorded in WORKLOG.md as working or as a new todo
       `(found during T167)`; T69 is closed with it.
 
+- [ ] T209: Report the DHM coverage in the experiment summary (found during T86) [phase: B]
+  - Priority: medium
+  - Size: S
+  - Depends on: T86
+  - Background: decision SI1 (2026-11-18) says the summary reports the DHM coverage; T86 records failed /
+    missing captures and groups but `storage/summary.py` does not count them yet.
+  - Done when:
+    - the summary (table, `/summary`, `experiment_summary.json`) shows per structure how many DHM captures /
+      groups were planned, acknowledged, failed and missing, and the reason of the first loss;
+    - a dry-run test with a lost service checks the numbers.
+
+- [ ] T210: Choose optical configuration and parameter set of the DHM service per experiment (found during T86) [phase: B]
+  - Priority: high
+  - Size: M
+  - Depends on: T86, T79, decision of the maintainer (which parameter set per objective / phase)
+  - Background: `ServiceDhmAdapter.configure(optical_config, parameter_set)` exists, but the experiment never
+    calls it: the service measures with whatever it has loaded. The legacy path selects the configuration by
+    `dhmId`. Not guessed in T86 (open decision).
+  - Done when:
+    - the experiment configures the service once per session from the objective (and phase if decided), stores
+      the parameter set once per `config_hash` (T79) and refuses to measure with an unknown configuration;
+    - dummy test on the fake service.
+
 - [ ] T208: JSON form of height-function structures cannot be rebuilt (found during T190) [phase: B]
   - Priority: low
   - Size: S
@@ -751,19 +754,6 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
 
 ## In Progress
 <!-- Claude Code moves a todo here when starting work. -->
-- [ ] T106: Orphan recovery on restart (SI4) [phase: 7]
-  - Priority: high
-  - Size: M
-  - Depends on: T83, T86, DL-B6
-  - Done when:
-    - on `restart_experiment` or the next connection the orphans of this experiment are listed by the
-      service; `LayerProduct`s are fetched, stored in full, marked `recovered` (reason, original session)
-      and acknowledged; tiles and raw data are stored as references under `/dhm_orphans`;
-    - nothing is deleted on the DHM-PC; a dummy test covers a crash after `result` and before `ack`.
-  - Status 2026-12-02 (partial): capture results are recovered (`dhm_recovery.recover_dhm_orphans`, commits
-    `08d86e7`, `1529c02`): stored with `recovered`, acknowledged, failed jobs recorded, unknown captures and
-    group jobs kept as references in `/dhm_orphans` (not acknowledged, nothing deleted). Remaining: recover
-    group `LayerProduct`s in full once T86 runs groups (done together with T86).
 - [ ] T206: E-mail notification to the operator on error and on completion (maintainer request 2026-12-02) [phase: B]
   - Priority: medium
   - Size: M
@@ -876,6 +866,8 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
 - [x] T82: Role protocol `DhmMeasurement` and legacy adapter — 2026-12-02 — `backends.protocols.DhmMeasurement` (`configure`, `calibrate`, `acquire_background`, `measure`, `result`, `close`); `devices.dhm_measurement.LegacyDhmAdapter` around `Dhm` as `System.dhm_measurement`; `Experiment.opl_scan` and the DHM capture use only the role; golden command logs and stored data unchanged. — commits: `6a24226`
 - [x] T84: Service adapter and fake service — 2026-12-02 — `devices.dhm_measurement.ServiceDhmAdapter` on `dhmconnect.client` (lazy import), section `dhm_service` (default off; `dhm` stays legacy), dummy-backend seam `dhm_service_client()` → `backends/dummy/dhm_service.FakeDhmServiceClient` (internal fake; `dhmconnect.testing.InProcessService` is used by a test where dhmconnect is installed, not in the Python 3.11 env); synchronous service capture in `Experiment.measure()` stored with `add_dhm_result()` (the per-capture `ProductSet` API) and acknowledged; service-mode dry run passes. — commits: `ac761cc`, `1b280eb`
 - [x] T85: Measurement recipes and capture-position plan generator — 2026-12-02 — `nanofactorysystem/measurement/`: `DhmRecipe` (design §5 fields, unknown keys sent untouched, legacy counts 10 / 10 / 20 and 1 / 1 / 11 by default) and `RecipeSet` (overrides per phase, structure, structure + phase; `Experiment(dhm_recipes=)`, `ExperimentSpec.dhm_recipes`, stored in `/metadata/dhm_recipes`); pure plan generator `plan_group` → `GroupSpec` 1.0 (rings for small structures, ring of tiles on the bounding box + inner + extra until `min_coverage` for large ones, seeded jitter, single shot, background group; valid against the DHMConnect schema). The `GroupSpec` (with its seed) is stored with the group by `add_layer_product(group_spec=)` once T86 executes plans; recipes are independent of T78. — commits: `2121e71`, `0fc150c`
+- [x] T86: Experiment flow with the service — 2026-12-02 — `nanofactorysystem/dhm_flow.DhmServiceFlow`: captures with the full `CaptureContext` (resin snapshot and indices at `dhm_service.wavelengthNm`, no defaults), stage moves on after `frames_acquired`, results collected at layer boundaries / end of structure / exit and acknowledged after the store (`wait_for_evaluation` waits, SI2); groups `open_group` → positions → `close_group` → `LayerProduct` (reserved in `/dhm_groups` first); background per structure (group at the tile positions, SI3); exposure / OPL calibration through the service in `/calibration/dhm`; SI1 reconnect with backoff at layer boundaries, `abort` → `DhmServiceLostError`, `continue` → no DHM for the rest of the structure, unreachable before the print → abort; recipes all `off` never connect (lazy hello). Dummy tests only (calibrate / group jobs not in the real service yet, DL-B8 / DL-B9; lab check A9.6 with T87). Follow-ups T209, T210; `occupied_um` stays null until T89. — commits: `fa50ff1`, `71c1870`, `12bae67`, `03b2915`
+- [x] T106: Orphan recovery on restart (SI4) — 2026-12-02 — `nanofactorysystem/dhm_recovery.recover_dhm_orphans`, run once per session on `restart_experiment()` and on the first service connection: known captures stored with `recovered` and acknowledged (already stored → acknowledged only), failed jobs recorded, group `LayerProduct`s of groups reserved in the file stored in full and acknowledged, group members left on the DHM-PC, unknown captures / groups referenced in `/dhm_orphans` without acknowledging; nothing deleted on the DHM-PC. — commits: `08d86e7`, `1529c02`, `9d4bc73`
 - [x] T190: `fresnel_lens` derives the zone height from wavelength and index contrast (D11 of the review of 2026-12-02) — 2026-12-02 — `fresnel_zone_height()`, `HeightFunctions.fresnel_lens_from_index()`, `FresnelLens(n_structure=, n_surround=)` derives the height; the old signature warns above 1 % deviation when the indices are given; test: 2π step at 29 zone boundaries within 1e-6 rad; golden files unchanged. — commits: `9033dc4`
 - [x] T179: Continue a stopped layer behind its stop also with the library loader (found during T178) — 2026-12-02 — already implemented with T129 (`97c6f16`): `ProgramRunError` carries part and last line, `_print_layers_with_library` continues behind the stop in the run and on restart; tests `test_library_loader_continues_a_layer_that_ends_early_in_the_same_run`, `test_library_loader_restart_continues_behind_the_stop`; closed in the todo review of 2026-12-02. — commits: `97c6f16`
 - [x] T205: The interface search always ends on a hit (maintainer request 2026-12-02, safety) — 2026-12-02 — `Locator` exposes the resolved range once more and reports it only after a hit; a miss / ambiguous result reopens the search (range / beta²), after `confirmRetries` (default 3) `LayerDetectionError`; result keys `confirmed`, `confirmExposure`, `confirmRetries`. The coarse `Scanner` reports no position, so the rule lives in the locator; no golden log contains a layer detection. Lab check: `_system/LAB_PC_CHECKS.md` A9.1. — commits: `f38982a`
