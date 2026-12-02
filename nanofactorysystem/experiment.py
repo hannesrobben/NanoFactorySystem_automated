@@ -63,6 +63,7 @@ from nanofactorysystem.storage.substrate_store import (SubstrateRecord, Substrat
 from nanofactorysystem.storage import schema
 from nanofactorysystem.layout import draw_layout, experiment_layout
 from nanofactorysystem.storage.experiment_store import STRUCTURE_PROGRAM_MODES
+from nanofactorysystem.measurement import DhmRecipe, RecipeSet
 from nanofactorysystem.voxel.materials import MaterialRegistry, material_names, unregistered_snapshot
 from nanofactorysystem.utils.visualization import read_file, plot_movements
 
@@ -185,7 +186,8 @@ class Experiment(object):
                  max_r1_per_structure: int = 2,
                  confirm_recovery: Optional[Callable[[str], bool]] = None,
                  max_layer_continuations: int = 5,
-                 continue_failed_layers: bool = True):
+                 continue_failed_layers: bool = True,
+                 dhm_recipes: Optional[RecipeSet | dict] = None):
         """ Experiment on one substrate.
 
         Only the newer parameters are documented here; see the class
@@ -257,6 +259,13 @@ class Experiment(object):
         plan_id : str, optional
             Planned entry in the substrate index that this experiment takes
             the place of (written by ``substrate_plan.run_substrate``, T76).
+        dhm_recipes : RecipeSet or dict, optional
+            DHM recipes with overrides per phase and structure (T85,
+            ``measurement.recipe``). None (default): the hologram counts of
+            the callers (10 / 20 / 1) as before. With a set, its ``n_frames``
+            (if given) replaces the count and ``mode = "off"`` skips the DHM
+            capture; the service mode sends the resolved recipe. Stored in
+            ``/metadata/dhm_recipes``.
         backend : {"real", "dummy"}, Backend or None
             Hardware backend passed to :class:`System`. None or ``"real"``
             (default) uses the lab hardware, ``"dummy"`` or a
@@ -388,6 +397,8 @@ class Experiment(object):
         # The resin drop of the experiment on its substrate (by its edges, T76) names the resin
         self.resin_drop = self.substrate.drop_index(resin_edges) if self.substrate is not None else None
         self.plan_id = plan_id
+        self.dhm_recipes = (None if dhm_recipes is None else
+                            dhm_recipes if isinstance(dhm_recipes, RecipeSet) else RecipeSet.from_dict(dhm_recipes))
         self.material_names = material_names(
             materials=materials,
             substrate_material=self.substrate.material_names(self.resin_drop) if self.substrate is not None else None,
@@ -629,6 +640,8 @@ class Experiment(object):
             attenuator = self.system.controller.attenuator
             store.write_calibration(attenuator.data, attenuator["fitKind"], attenuator["calibrationFile"])
             store.write_materials(self._material_snapshots())
+            if self.dhm_recipes is not None:
+                store.write_dhm_recipes(self.dhm_recipes.to_dict())
             store.write_layout(self._layout())
             if legacy is not None:
                 self._import_legacy(store, legacy)
@@ -2782,9 +2795,14 @@ class Experiment(object):
 
             # Take DHM image
             dhm = self.system.dhm_measurement
+            recipe = None if self.dhm_recipes is None else self.dhm_recipes.resolve(structure, phase)
+            if recipe is not None and recipe.mode == "off":
+                dhm = None
+            elif recipe is not None and recipe.n_frames is not None:
+                dhm_image_count = int(recipe.n_frames)
             if dhm is not None and dhm.mode != "legacy_raw":
                 capture = record("dhm", dhm_image_count)
-                dhm_container = self._measure_with_service(dhm, capture, dhm_image_count)
+                dhm_container = self._measure_with_service(dhm, capture, dhm_image_count, recipe)
             elif dhm is not None:
                 capture = record("dhm", dhm_image_count)
                 job = dhm.measure({"position": actual}, {"n_frames": dhm_image_count, "optimize_exposure": False})
@@ -2815,7 +2833,8 @@ class Experiment(object):
 
     _SERVICE_PHASES = {"before": "before_print", "layer": "in_situ", "after": "after_print"}
 
-    def _measure_with_service(self, dhm, capture: CaptureRecord, n_frames: int) -> dict:
+    def _measure_with_service(self, dhm, capture: CaptureRecord, n_frames: int,
+                              recipe: Optional[DhmRecipe] = None) -> dict:
         """ One DHM capture through the DHM service, synchronously (T84).
 
         The capture is reserved in the experiment file before anything is
@@ -2840,7 +2859,7 @@ class Experiment(object):
             dhm.open_experiment(self.qr_text, self.experiment_label)
         actual = capture.actual_um or {}
         commanded = capture.commanded_um
-        recipe = {"message_type": "MeasurementRecipe", "schema_version": "1.0", "n_frames": int(n_frames)}
+        recipe = (recipe or DhmRecipe(mode=dhm.mode)).to_message(int(n_frames))
         context = {
             "message_type": "CaptureContext", "schema_version": "1.0",
             "experiment_uuid": self.qr_text, "experiment_label": self.experiment_label,

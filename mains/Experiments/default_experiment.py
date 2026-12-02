@@ -234,6 +234,9 @@ def experiment_spec(objective: str = OBJECTIVE, center: Point2D = CENTER, *,
         camera_capture=True,                # camera image after every structure (with commanded/actual position)
         overview_capture=False,             # stitched camera mosaic of the experiment before and after printing
         overview_single_images=False,       # also store the single images of the mosaic
+        dhm_recipes=None,                   # DHM recipes (nanofactorysystem.measurement.RecipeSet.to_dict()):
+                                            # default + overrides per phase/structure; "off" skips a capture,
+                                            # n_frames replaces the hologram count; None: legacy counts
 
         # --- materials (information model) --------------------------------------------------
         materials={"resin": "SZ2080"},      # material registry names per role ("resin", "substrate", "medium");

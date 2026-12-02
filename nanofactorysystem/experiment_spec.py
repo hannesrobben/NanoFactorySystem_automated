@@ -476,6 +476,9 @@ class ExperimentSpec:
     overview_capture, overview_single_images : bool
         Stitched camera overview before and after printing, optionally with
         the single images (T28).
+    dhm_recipes : dict, optional
+        ``measurement.RecipeSet.to_dict()``: DHM recipes with overrides per
+        phase and structure (T85); None keeps the legacy hologram counts.
     materials : dict
         Material registry names per role (``"resin"``, ``"substrate"``,
         ``"medium"``); roles not given come from the substrate, then from
@@ -496,6 +499,7 @@ class ExperimentSpec:
     drop_direction: Optional[DropDirection] = None
     plane_fit_mode: PlaneFitMode = PlaneFitMode.CORNERS
     dhm_usage: bool = False
+    dhm_recipes: Optional[dict] = None
     camera_capture: bool = False
     structure_size_um: Optional[float] = None
     fov_um: Optional[float] = None
@@ -574,7 +578,8 @@ class ExperimentSpec:
             "calibration": {"plane_fit_mode": PlaneFitMode.parse(self.plane_fit_mode).name,
                             "tilt_warning_um": self.tilt_warning_um, "opl_start_um": self.opl_start_um,
                             "n_mid_points": int(self.n_mid_points)},
-            "captures": {"dhm_usage": bool(self.dhm_usage), "camera_capture": bool(self.camera_capture),
+            "captures": {"dhm_usage": bool(self.dhm_usage), "dhm_recipes": copy.deepcopy(self.dhm_recipes),
+                         "camera_capture": bool(self.camera_capture),
                          "overview_capture": bool(self.overview_capture),
                          "overview_single_images": bool(self.overview_single_images)},
             "materials": {str(role): encoded(name, f"materials.{role}") for role, name in self.materials.items()},
@@ -611,7 +616,8 @@ class ExperimentSpec:
         groups = {"placement": {"structure_size_um", "fov_um", "margin_um", "padding_um", "drop_direction",
                                 "z_max_um", "corner", "skip_corner"},
                   "calibration": {"plane_fit_mode", "tilt_warning_um", "opl_start_um", "n_mid_points"},
-                  "captures": {"dhm_usage", "camera_capture", "overview_capture", "overview_single_images"},
+                  "captures": {"dhm_usage", "dhm_recipes", "camera_capture", "overview_capture",
+                               "overview_single_images"},
                   "defaults": {"program_source", "setup", "default_power_mw", "low_speed_um_s", "high_speed_um_s",
                                "voxel_material", "voxel_database"},
                   "runtime": {"sys_args", "layer_overhead_s"}}
@@ -752,6 +758,7 @@ class ExperimentSpec:
             resin_edges=[tuple(map(float, e)) for e in edges] if len(edges) == 4 else None,
             layer_overhead_s=spec.layer_overhead_s, overview_capture=spec.overview_capture,
             overview_single_images=spec.overview_single_images, materials=dict(spec.materials) or None,
+            dhm_recipes=spec.dhm_recipes,
         )
 
 
