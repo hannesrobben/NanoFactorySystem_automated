@@ -178,16 +178,6 @@ session 2026-11-17/18, master plan v0.4). Still deferred and relevant here:
 
 ### Phase 7 — DHM service integration
 
-- [ ] T82: Role protocol `DhmMeasurement` and legacy adapter [phase: 7]
-  - Priority: high
-  - Size: M
-  - Depends on: T71
-  - Done when:
-    - `backends/protocols.py` defines `DhmMeasurement` (`configure`, `calibrate`,
-      `acquire_background`, `measure`, `result`, `close`);
-    - `LegacyDhmAdapter` wraps today's `Dhm`; `Experiment` talks only to the protocol;
-    - golden command logs and stored data of the legacy mode are unchanged.
-
 - [ ] T84: Service adapter and fake service [phase: 7]
   - Priority: high
   - Size: M
@@ -912,6 +902,7 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
 
 ## Done
 <!-- Claude Code adds: - [x] T<n>: title — YYYY-MM-DD — 1–2 sentences on what changed — commits: `<sha>`, … -->
+- [x] T82: Role protocol `DhmMeasurement` and legacy adapter — 2026-12-02 — `backends.protocols.DhmMeasurement` (`configure`, `calibrate`, `acquire_background`, `measure`, `result`, `close`); `devices.dhm_measurement.LegacyDhmAdapter` around `Dhm` as `System.dhm_measurement`; `Experiment.opl_scan` and the DHM capture use only the role; golden command logs and stored data unchanged. — commits: `6a24226`
 - [x] T190: `fresnel_lens` derives the zone height from wavelength and index contrast (D11 of the review of 2026-12-02) — 2026-12-02 — `fresnel_zone_height()`, `HeightFunctions.fresnel_lens_from_index()`, `FresnelLens(n_structure=, n_surround=)` derives the height; the old signature warns above 1 % deviation when the indices are given; test: 2π step at 29 zone boundaries within 1e-6 rad; golden files unchanged. — commits: `9033dc4`
 - [x] T179: Continue a stopped layer behind its stop also with the library loader (found during T178) — 2026-12-02 — already implemented with T129 (`97c6f16`): `ProgramRunError` carries part and last line, `_print_layers_with_library` continues behind the stop in the run and on restart; tests `test_library_loader_continues_a_layer_that_ends_early_in_the_same_run`, `test_library_loader_restart_continues_behind_the_stop`; closed in the todo review of 2026-12-02. — commits: `97c6f16`
 - [x] T205: The interface search always ends on a hit (maintainer request 2026-12-02, safety) — 2026-12-02 — `Locator` exposes the resolved range once more and reports it only after a hit; a miss / ambiguous result reopens the search (range / beta²), after `confirmRetries` (default 3) `LayerDetectionError`; result keys `confirmed`, `confirmExposure`, `confirmRetries`. The coarse `Scanner` reports no position, so the rule lives in the locator; no golden log contains a layer detection. Lab check: `_system/LAB_PC_CHECKS.md` A9.1. — commits: `f38982a`
