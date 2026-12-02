@@ -114,13 +114,14 @@ Unknown keys are kept and passed to the service untouched, so new modes on the D
 | `exposure` | `{"policy": "fixed" \| "calibrated" \| "auto", "time_us": …}` | `calibrated` (value of the last exposure calibration) |
 | `background` | `{"policy": "per_structure" \| "per_session" \| "manual", "max_age_s": 3600}` | `per_structure` (SI3, §8); `max_age_s` only warns |
 | `z_hint` | `{"source": "parameter_set" \| "structure_top" \| "fixed", "z_um": …}` | `parameter_set` (§6) |
-| `group` | `GroupSpec` from the plan generator (T85): ordered position list, per-position frames / shift pattern / exposure, stitching parameters, jitter seed | at least 9 positions per structure (M4); `single_shot` allowed |
+| `group` | settings of the plan generator (T85/T86): `fov_um` and `size_um` (required), `PlanSettings` fields, `seed`, `single_shot`; the `GroupSpec` (ordered position list, per-position frames / shift pattern / exposure, stitching parameters, jitter seed) is planned per structure and layer and stored with the group | none (one capture per position); with a group at least 9 positions per structure (M4); `single_shot` allowed |
 | `reference_exclusion` | which printed matter is excluded from the reference region: `all_printed`, `since_background` | `all_printed` (G10) |
 | `unwrap` | unwrapping in the group step: `fast2d`, `least_squares`, `none`, `temporal` | `fast2d` (O5) |
 | `post` | free dict of post-processing steps on the DHM-PC | `{}` |
 | `unavailable` | behaviour when the DHM-PC is lost during the print: `abort`, `continue` (§10, SI1) | `abort` after a failed reconnect (SI1) |
 
-In `legacy_raw` only `n_frames` is used; the other fields are stored but have no effect (a warning lists
+`wait_for_evaluation = true` (OM2, an unknown key, sent untouched) makes the print wait for the result of
+every capture (SI2, implemented in T86). In `legacy_raw` only `n_frames` is used; the other fields are stored but have no effect (a warning lists
 them once). The effective recipe of every capture is stored with it (§9), so a later reader knows what was
 asked for.
 
