@@ -64,7 +64,6 @@ from nanofactorysystem.storage import schema
 from nanofactorysystem.layout import draw_layout, experiment_layout
 from nanofactorysystem.storage.experiment_store import STRUCTURE_PROGRAM_MODES
 from nanofactorysystem.voxel.materials import MaterialRegistry, material_names, unregistered_snapshot
-from nanofactorysystem.dhm.optimage import optImageMedian
 from nanofactorysystem.utils.visualization import read_file, plot_movements
 
 
@@ -680,7 +679,7 @@ class Experiment(object):
                       "points": lambda v: np.asarray(v if v else np.empty((0, 2)), dtype=float).reshape(-1, 2)}
         parameters = {name: converters[kind](values[argument]) for argument, _, name, kind in schema.PARAMETERS}
         parameters["log_file"] = self._relative(self._log_file()) if self._log_file() else ""
-        parameters["dhm_usage"] = self.system.dhm is not None
+        parameters["dhm_usage"] = self.system.dhm_measurement is not None
 
         devices = {key: value for key, value in self.system.items().items() if key != "data/objective.json"}
         substrate = {"information": self.substrate_information or {}}
@@ -1133,7 +1132,8 @@ class Experiment(object):
         self.log.info("Done.")
 
     def opl_scan(self, m0: float = None, force: bool = False) -> float:
-        if self.system.dhm is None:
+        dhm = self.system.dhm_measurement
+        if dhm is None:
             return 0
         path = self.path / "oplscan"
         mkdir(path, clean=False)
@@ -1150,15 +1150,16 @@ class Experiment(object):
             self.a3200.api.LINEAR(**image_center, F=2)  # Slower, as we also move in z direction and it is scary
 
             # Dummy call to avoid low intensity images on motorscan.
-            optImageMedian(dhm=self.system.dhm, vmedian=127, logger=self.log)
+            dhm.calibrate("exposure", vmedian=127)
 
-            m0 = self.system.dhm.motorscan(m0)
+            scan = dhm.calibrate("opl_scan", m0=m0)
+            m0 = scan["opl_motor_um"]
             self.log.info(
-                f"OPL motor pos at {image_center}: {self.system.dhm.device.MotorPos:.1f} µm (set: {m0:.1f} µm)")
+                f"OPL motor pos at {image_center}: {scan['motor_pos_um']:.1f} µm (set: {m0:.1f} µm)")
             with open(opl_dc_path, "w") as fp:
                 fp.write(str(m0))
 
-        self.system.dhm.device.MotorPos = m0
+        dhm.configure(opl_motor_um=m0)
         self.store.write_opl_scan(m0, source)
         return m0
 
@@ -2780,9 +2781,11 @@ class Experiment(object):
                     commanded_um=commanded, actual_um=actual)
 
             # Take DHM image
-            if self.system.dhm is not None:
+            dhm = self.system.dhm_measurement
+            if dhm is not None:
                 capture = record("dhm", dhm_image_count)
-                dhm_container = self.system.dhm.container(opt=False, loc=actual, image_count=dhm_image_count)
+                job = dhm.measure({"position": actual}, {"n_frames": dhm_image_count, "optimize_exposure": False})
+                dhm_container = dhm.result(job)
                 holograms, times = self._holograms(dhm_container)
                 self.store.add_capture(capture, holograms, device=dhm_container["data/hologram.json"],
                                        capture_times_s=times)
