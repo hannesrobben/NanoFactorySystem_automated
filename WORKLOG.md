@@ -3599,3 +3599,12 @@ Format and rules: see "Work log (mandatory)" in CLAUDE.md.
 - **Tests:** `python -m pytest test/test_experiment.py -k library_loader`: all passed
 - **Commits:** see the docs(todo) commit of this entry
 - **Follow-ups:** –
+
+### 2026-12-02 15:55 CET — [T201] Design stitched IFOV_off structures
+- **Status:** blocked (waiting for maintainer approval)
+- **Changes:**
+  - `docs/design/STITCHING_IFOV_OFF.md` (new): inventory (legacy `stitching.py` without clipping, `TileManager`, tiled height-function structures, the stitching branch of `experiment.py`, no galvo compensation for IFOV_off, the tile move is a body line and is not replayed by split parts / rest programs), tiling with hard mid-line border, `LAYER_FIRST` snake order, z per tile, affine galvo ↔ stage transform per objective applied in the program generator with calibration file, limits and snapshot, structure families, tile-move header block for split / continuation / restart, captures after the last tile of a layer, time estimate, plan for T202–T204, decisions S1–S8
+  - `TODO.md`: T201 to Blocked; decisions S1–S8 in the decisions table
+- **Tests:** none (design document)
+- **Commits:** see `git log` of `docs/t201-stitching-design`
+- **Follow-ups:** maintainer review (S1–S8); T202–T204 start after `Status: approved <date>`

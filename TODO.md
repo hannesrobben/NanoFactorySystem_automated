@@ -94,6 +94,7 @@ session 2026-11-17/18, master plan v0.4). Still deferred and relevant here:
 | GUI-E11 | Whether and how a system-wide axis convention is introduced (sketch of 2026-12-02 is an observation only); which axis the `sample` frame mirrors per drop direction; camera and DHM-camera orientation | after the checks of T183 and F44 | T185; any change of a convention |
 | – | GUI sketch of the maintainer (announced 2026-12-02) | when available | T191 |
 | T174-a | Move the legacy `LINEAR X0 Y19` of the layer header behind `IFOV OFF` or remove it (changes every golden program; program generation is under the axis rule of 2026-12-02) | maintainer, with approval to re-record the golden programs | last item of T174 |
+| S1–S8 | Stitched IFOV_off printing: tile order, usable field fraction, border, where the galvo ↔ stage transform is applied, calibration file location and limits, settle dwell, structure families (`docs/design/STITCHING_IFOV_OFF.md` §10) | maintainer review of the design | T201 approval, T202–T204 |
 
 ## Decided
 
@@ -776,24 +777,6 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
   - Done when: the power command writes a fixed number of decimals (e.g. 6, like the other commands), the golden
     files are re-recorded once with the maintainer's approval, and the golden test passes in both environments.
 
-- [ ] T201: Design stitched IFOV_off structures larger than the field of view (maintainer request 2026-12-02) [phase: B]
-  - Priority: high (maintainer, 2026-12-02)
-  - Size: M
-  - Depends on: –
-  - Background: the old stitching option (`aerobasic/programs/drawings/old_to-delete/stitching.py`, frozen legacy:
-    port, do not edit; strategies `LAYER_FIRST`, `TILE_FIRST`, `SNAKE_PATTERN`, tile overlap) is to be reactivated
-    for `setup="IFOV_off"`: within one tile only the galvo writes; after a layer within the field of view the stage
-    moves to the next tile and writing continues. Galvo frame and stage frame are rotated (and possibly scaled)
-    against each other; today the setup only sets a fixed `GALVO ROTATION A -0.6` (`aerobasic/programs/setups.py`).
-    Without matching both frames the tiles do not fit together (stitching errors). `drawings/tile_manager.py` (current
-    tiling) counts y "bottom to top"; this convention is documented and kept (axis rule of 2026-12-02); only the
-    galvo ↔ stage transform needed for stitching is calibrated (T202).
-  - Done when: `docs/design/STITCHING_IFOV_OFF.md` defines the tiling (overlap, order per layer with the stage move
-    between tiles, z handling), the galvo ↔ stage transform (rotation, scale per axis, offset, per objective; how it is
-    measured, stored and applied — galvo rotation command vs. transforming the coordinates in the program), which
-    structure families and program sources support it, the interplay with program splitting, restart / continuation
-    (T178, T182) and the time estimate; the maintainer has approved it (`Status: approved <date>`).
-
 - [ ] T202: Calibrate the galvo ↔ stage transform per objective (follow-up of T201) [phase: B]
   - Priority: high (maintainer, 2026-12-02)
   - Size: M
@@ -893,6 +876,24 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
 
 ## Blocked
 <!-- Format: todo as above, plus the line "Blocked by: <reason or T<n>>". -->
+- [ ] T201: Design stitched IFOV_off structures larger than the field of view (maintainer request 2026-12-02) [phase: B]
+  - Priority: high (maintainer, 2026-12-02)
+  - Size: M
+  - Depends on: –
+  - Background: the old stitching option (`aerobasic/programs/drawings/old_to-delete/stitching.py`, frozen legacy:
+    port, do not edit; strategies `LAYER_FIRST`, `TILE_FIRST`, `SNAKE_PATTERN`, tile overlap) is to be reactivated
+    for `setup="IFOV_off"`: within one tile only the galvo writes; after a layer within the field of view the stage
+    moves to the next tile and writing continues. Galvo frame and stage frame are rotated (and possibly scaled)
+    against each other; today the setup only sets a fixed `GALVO ROTATION A -0.6` (`aerobasic/programs/setups.py`).
+    Without matching both frames the tiles do not fit together (stitching errors). `drawings/tile_manager.py` (current
+    tiling) counts y "bottom to top"; this convention is documented and kept (axis rule of 2026-12-02); only the
+    galvo ↔ stage transform needed for stitching is calibrated (T202).
+  - Done when: `docs/design/STITCHING_IFOV_OFF.md` defines the tiling (overlap, order per layer with the stage move
+    between tiles, z handling), the galvo ↔ stage transform (rotation, scale per axis, offset, per objective; how it is
+    measured, stored and applied — galvo rotation command vs. transforming the coordinates in the program), which
+    structure families and program sources support it, the interplay with program splitting, restart / continuation
+    (T178, T182) and the time estimate; the maintainer has approved it (`Status: approved <date>`).
+  - Status 2026-12-02: design written (`docs/design/STITCHING_IFOV_OFF.md`, decisions S1–S8 in §10). Blocked by: waiting for maintainer approval.
 - [ ] T78: Settings per structure with experiment defaults [phase: 6]
   - Priority: high
   - Size: L
