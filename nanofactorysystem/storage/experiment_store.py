@@ -434,6 +434,19 @@ class ExperimentStore:
                 })
                 entry.create_dataset("properties", data=_property_table(material.get("properties", [])))
 
+    def write_dhm_recipes(self, recipes: dict) -> None:
+        """ Write the DHM recipe set of the experiment (``RecipeSet.to_dict()``, T85) to ``/metadata/dhm_recipes``. """
+
+        with self._write() as f:
+            _group(f, "metadata").attrs["dhm_recipes_json"] = _json(recipes)
+
+    def read_dhm_recipes(self) -> Optional[dict]:
+        """ The DHM recipe set written by :meth:`write_dhm_recipes`, or None. """
+
+        with self._read() as f:
+            text = f["metadata"].attrs.get("dhm_recipes_json") if "metadata" in f else None
+        return None if text is None else json.loads(text)
+
     def read_materials(self) -> dict[str, dict]:
         """ Return the material snapshots as written by :meth:`write_materials` (empty for older files). """
 
