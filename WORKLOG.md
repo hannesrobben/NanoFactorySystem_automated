@@ -3578,3 +3578,16 @@ Format and rules: see "Work log (mandatory)" in CLAUDE.md.
 - **Tests:** `python -m pytest` (conda env `NanoFactorySystem`, pytest 9.2, shapely / trimesh installed into it from `pyproject.toml`): 799 passed, 15 skipped, 3 failed; the 3 failures exist without this change as well: `test_main_png.py::test_script_imports_main_from_any_working_directory` (package not installed in that env for a subprocess, environment) and the golden programs `binary_grating_ifov_63x`, `rectangle2d_ifov_20x` (last digit of `$AO[0].A`, → T207). Golden command logs: none contains a layer detection (the dummy camera never focuses), so none was re-recorded — the "re-record golden logs" criterion of T205 does not apply.
 - **Commits:** `f38982a` fix(layer): report a resin interface only after a confirming hit [T205]
 - **Follow-ups:** lab check A9.1 (one real detection: confirmation hit, heights unchanged within 0.5 µm, frequency of reopened searches, extra time); T207
+
+### 2026-12-02 15:31 CET — [T174] Early-end message names the task status and the axis faults
+- **Status:** partial
+- **Changes:**
+  - `nanofactorysystem/devices/aerotech/task.py`: `Task.early_end_info()` (task mode, status words, axis faults or "no axis fault"; never raises); the ASCII early-end error uses it
+  - `nanofactorysystem/devices/aerotech/loader.py`: the `ProgramRunner` early-end error appends `early_end_info()`
+  - `test/devices/test_program_loader.py`: early end with an X OverCurrent fault and without a fault
+  - `test/test_experiment.py`: `test_early_end_counts_as_failure` checks status and fault text
+  - `TODO.md`: T174 to In Progress with status; decision T174-a (legacy `LINEAR X0 Y19`, golden programs) in the decisions table
+  - `_system/OPERATION_CHANGES.md` / `.de.md`, `_system/LAB_PC_CHECKS.md` / `.de.md` (A9.2), outside the repository
+- **Tests:** `python -m pytest test/test_experiment.py test/test_resume_layer.py test/devices`: 141 passed, 3 skipped
+- **Commits:** `a1d19fe` fix(aerotech): name task status and axis faults when a part ends early [T174]
+- **Follow-ups:** decision T174-a; lab check A9.2; the cause of the early ends stays recorded in T176
