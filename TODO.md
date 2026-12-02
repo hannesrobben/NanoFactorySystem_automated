@@ -44,7 +44,7 @@ with an evaluation after every layer capture; a camera live feed; a core that a 
 | 10 | Core ready for a GUI | T96, T97, T183–T188, T200 | T185 waits for the result of T183; axis rule below |
 | 11 | Standard test prints (PTD-01), **priority** (decision D7 of `TEST_PRINT_PTD01.md`) | T136–T161, T163 (done; T148/T149 open), T162 (in progress, T164), T164 | T148 before T149 |
 | 12 | System GUI version 0 (F15) | T191–T199 | T191 approved by the maintainer; needs T97, T184, T186 and OffAxisHolo L10 (`nfqt`) |
-| B | Backlog (from T19 `todo_notes.md`, lab checks, follow-ups) | T67, T69, T109, T111, T112, T114, T165, T166, T167, T190; maintainer requests of 2026-12-02: T205 (high), T201–T204, T206 | T201 approved before T203 |
+| B | Backlog (from T19 `todo_notes.md`, lab checks, follow-ups) | T67, T69, T109, T111, T112, T114, T165, T166, T167, T190; maintainer requests of 2026-12-02: T205 (high), T201–T204 (high), T206 | T201 approved before T203 |
 
 Phases 6, 9 and 10 are independent of each other. Phase 7 can start with T82, T83 and T85 before
 `dhmconnect` exists. Phase 8 needs T83 and T85. Phase 11 is independent of phases 7–10 (it builds only on
@@ -800,7 +800,7 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
       exposure per interface), approved by the maintainer.
 
 - [ ] T201: Design stitched IFOV_off structures larger than the field of view (maintainer request 2026-12-02) [phase: B]
-  - Priority: medium
+  - Priority: high (maintainer, 2026-12-02)
   - Size: M
   - Depends on: –
   - Background: the old stitching option (`aerobasic/programs/drawings/old_to-delete/stitching.py`, frozen legacy:
@@ -818,7 +818,7 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
     (T178, T182) and the time estimate; the maintainer has approved it (`Status: approved <date>`).
 
 - [ ] T202: Calibrate the galvo ↔ stage transform per objective (follow-up of T201) [phase: B]
-  - Priority: medium
+  - Priority: high (maintainer, 2026-12-02)
   - Size: M
   - Depends on: T201
   - Done when: a calibration print (e.g. crossing lines or verniers at the tile borders of a 2 × 2 tiling) and its
@@ -828,7 +828,7 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
     rotation.
 
 - [ ] T203: Stitched IFOV_off printing (follow-up of T201) [phase: B]
-  - Priority: medium
+  - Priority: high (maintainer, 2026-12-02)
   - Size: L
   - Depends on: T201 (approved), T202
   - Done when: structures larger than the galvo field of view are printed with `setup="IFOV_off"` as tiles in the
@@ -838,7 +838,7 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
     new golden program for one stitched structure.
 
 - [ ] T204: Lab check of stitched IFOV_off structures (maintainer) [phase: B]
-  - Priority: medium
+  - Priority: high (maintainer, 2026-12-02)
   - Size: S
   - Depends on: T203
   - Done when: a stitched test structure (e.g. a grating across a 2 × 2 tiling) is printed with the maintainer and the

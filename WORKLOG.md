@@ -3557,3 +3557,12 @@ Format and rules: see "Work log (mandatory)" in CLAUDE.md.
 - **Tests:** none (todo files only).
 - **Commits:** this docs(todo) commit on branch `docs/gui-review-todos`.
 - **Follow-ups:** none.
+
+### 2026-12-02 14:43 CET — [T201–T204] Stitching raised to high priority
+- **Status:** done
+- **Changes:**
+  - `TODO.md`: T201, T202, T203, T204 priority medium → high (maintainer, 2026-12-02); phase-plan row B.
+  - `WORKLOG.md`: this entry.
+- **Tests:** none (todo file only).
+- **Commits:** this docs(todo) commit on branch `docs/stitching-high-priority`, merged into `main_HR`.
+- **Follow-ups:** `_system/TODO_SUMMARY` §13 moves stitching into lane A.
