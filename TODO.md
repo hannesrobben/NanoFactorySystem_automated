@@ -369,38 +369,6 @@ distance comes from the experiment focus (T107) or the parameter set and is stor
       is never reprinted automatically, the structure counts as `stopped`, `resume_stopped=True` resumes
       with a warning (P2); a pause longer than `max_pause_s` warns (P3).
 
-- [ ] T183: Document the existing coordinate conventions and check the axes, camera and DHM orientation (GUI-E11, documentation and lab check only) [phase: 10]
-  - Priority: high
-  - Size: M
-  - Depends on: –
-  - Background (review of the colleague's software, `Code/Output_Software/40_Offene_Entscheidungen.md` E5 / E11):
-    substrate and experiment geometry is computed in several places with different y conventions
-    (`layout.ExperimentLayout`: "top" = smaller y; `testprint.field.ParameterField`: y up); there is no substrate
-    frame; relative coordinates cannot be exported consistently, and a print with the drop facing down is mirrored
-    against SEM / confocal, where the sample lies the right way up.
-  - Axis rule (maintainer, 2026-12-02): the design and the GUI do **not** take display axes into account for now, and nothing fundamental is changed — stage coordinates, their signs, `Transform.P2D`, the galvo rotation, the layout / field / tile conventions and the program generation stay exactly as they are, because a change can damage the system. The camera orientation does not match the axes and still has to be checked (T183, F44). Any change to a convention is a separate todo after an explicit decision of the maintainer.
-  - Observation of the maintainer (sketch "Production Room Top View", 2026-12-02, to be checked, not to be
-    implemented): +x points to the back of the production room, −x to the front; +y points to the right, −y
-    to the left (seen from above by an operator standing at the front; y runs along the substrate length, x across
-    its width); z is 0 at the top and positive downwards. The frame is right-handed (x × y = +z, downwards). Default
-    map view "top view from the front": screen up = +x, screen right = +y (a wish for later, not part of GUI
-    version 0).
-  - Done when:
-    - `docs/design/COORDINATE_FRAMES.md` describes the **existing** state without changing it: which coordinates
-      the controller, the layout, the parameter field, the tile manager, overview stitching, `plot_substrate` /
-      `layout_figure`, corner markers, QR code, double corner and `CaptureContext.occupied_um` use, with their signs
-      and directions, and how they relate to the contract rule X-G (image axis 0 / 1, positions `(y, x)` in µm);
-    - it proposes (for a later decision, not for implementation) named frames `stage` → `substrate` → `experiment` →
-      `field` and a `sample` frame with a mirror flag per drop direction, and the rule "model ≠ display";
-    - no code, constant, transform or golden file is changed by this todo;
-    - lab check with the maintainer: jog +x and +y and record the direction in the camera image and in the DHM image;
-      print an asymmetric marker (e.g. the L mark of the PTD header) with drop DOWN and UP and record how it looks in
-      the SEM / confocal → which axis the `sample` mirror flips;
-    - the maintainer has approved the document (`Status: approved <date>`); a change of any convention is only
-      planned afterwards, as its own todo, on an explicit decision of the maintainer.
-  - Note: the same document is the reference for OffAxisHolo and MIRA (MIRA MI-12); after approval it goes into the
-    master plan (T200).
-
 - [ ] T184: One layout model for substrate, experiment and structures (GUI-E5, D10 of the review of 2026-12-02) [phase: 10]
   - Priority: medium
   - Size: L
@@ -754,6 +722,40 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
 
 ## In Progress
 <!-- Claude Code moves a todo here when starting work. -->
+- [ ] T183: Document the existing coordinate conventions and check the axes, camera and DHM orientation (GUI-E11, documentation and lab check only) [phase: 10]
+  - Priority: high
+  - Size: M
+  - Depends on: –
+  - Background (review of the colleague's software, `Code/Output_Software/40_Offene_Entscheidungen.md` E5 / E11):
+    substrate and experiment geometry is computed in several places with different y conventions
+    (`layout.ExperimentLayout`: "top" = smaller y; `testprint.field.ParameterField`: y up); there is no substrate
+    frame; relative coordinates cannot be exported consistently, and a print with the drop facing down is mirrored
+    against SEM / confocal, where the sample lies the right way up.
+  - Axis rule (maintainer, 2026-12-02): the design and the GUI do **not** take display axes into account for now, and nothing fundamental is changed — stage coordinates, their signs, `Transform.P2D`, the galvo rotation, the layout / field / tile conventions and the program generation stay exactly as they are, because a change can damage the system. The camera orientation does not match the axes and still has to be checked (T183, F44). Any change to a convention is a separate todo after an explicit decision of the maintainer.
+  - Observation of the maintainer (sketch "Production Room Top View", 2026-12-02, to be checked, not to be
+    implemented): +x points to the back of the production room, −x to the front; +y points to the right, −y
+    to the left (seen from above by an operator standing at the front; y runs along the substrate length, x across
+    its width); z is 0 at the top and positive downwards. The frame is right-handed (x × y = +z, downwards). Default
+    map view "top view from the front": screen up = +x, screen right = +y (a wish for later, not part of GUI
+    version 0).
+  - Done when:
+    - `docs/design/COORDINATE_FRAMES.md` describes the **existing** state without changing it: which coordinates
+      the controller, the layout, the parameter field, the tile manager, overview stitching, `plot_substrate` /
+      `layout_figure`, corner markers, QR code, double corner and `CaptureContext.occupied_um` use, with their signs
+      and directions, and how they relate to the contract rule X-G (image axis 0 / 1, positions `(y, x)` in µm);
+    - it proposes (for a later decision, not for implementation) named frames `stage` → `substrate` → `experiment` →
+      `field` and a `sample` frame with a mirror flag per drop direction, and the rule "model ≠ display";
+    - no code, constant, transform or golden file is changed by this todo;
+    - lab check with the maintainer: jog +x and +y and record the direction in the camera image and in the DHM image;
+      print an asymmetric marker (e.g. the L mark of the PTD header) with drop DOWN and UP and record how it looks in
+      the SEM / confocal → which axis the `sample` mirror flips;
+    - the maintainer has approved the document (`Status: approved <date>`); a change of any convention is only
+      planned afterwards, as its own todo, on an explicit decision of the maintainer.
+  - Note: the same document is the reference for OffAxisHolo and MIRA (MIRA MI-12); after approval it goes into the
+    master plan (T200).
+  - Progress 2026-12-02: `docs/design/COORDINATE_FRAMES.md` written (status draft, commit `05b3176`); open: lab check
+    A9.7 (lab day T167 with F44) and the approval of the maintainer.
+
 - [ ] T206: E-mail notification to the operator on error and on completion (maintainer request 2026-12-02) [phase: B]
   - Priority: medium
   - Size: M

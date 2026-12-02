@@ -3751,3 +3751,13 @@ Format and rules: see "Work log (mandatory)" in CLAUDE.md.
   - `occupied_um` stays null until T89 (layer targets).
   - `poseToleranceUm` 1.5 is the value of the contract example and is configurable.
   - Operating modes switching to `off` on failures come with T88 ff.
+
+### 2026-12-02 19:42 CET — [T183] Coordinate conventions documented (draft)
+- **Status:** partial
+- **Changes:**
+  - `docs/design/COORDINATE_FRAMES.md` (new): the existing conventions (stage / galvo axes, z sign, galvo rotation, camera `Transform.P` and its start sign, overview, X-G and the DHM messages, experiment rectangle, cells, corners, QR code, test field, tiles, height map, figures), five inconsistencies, a proposal of named frames for a later decision, and the lab check. No code, constant, transform or golden file changed (axis rule).
+  - `TODO.md`: T183 moved to In Progress with its progress. `WORKLOG.md`: this entry.
+  - Outside the repository: `_system/LAB_PC_CHECKS.md` / `.de.md`: new row A9.7 (axes, camera and DHM orientation, drop UP / DOWN marker). No operation change, so there is no `OPERATION_CHANGES` entry.
+- **Tests:** none (documentation only).
+- **Commits:** `05b3176` docs(design): document the existing coordinate conventions [T183]; plus this docs(todo) commit.
+- **Follow-ups:** lab check A9.7 on lab day T167 (with F44); approval of the maintainer (`Status: approved <date>`); a convention change only as a new todo after a decision.
