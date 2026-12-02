@@ -139,6 +139,37 @@ class Task:
                                                   for axis, fault in faults.items())
         return info
 
+    def early_end_info(self) -> str:
+        """ Describe the task status and axis faults after an early end (T174).
+
+        An early end ("complete" before the last line) is reported like a task error: task mode and the
+        three status words, then the fault of every axis that has one (read before any recovery level
+        acknowledges it). Never raises: what cannot be read is noted instead.
+
+        Returns
+        -------
+        str
+            ``"mode …, status0 …, status1 …, status2 …[; axis faults: X OverCurrent (2)]"``.
+        """
+
+        try:
+            self.update()
+            info = (f"mode {self.task_mode}, status0 {self.task_status0}, status1 {self.task_status1}, "
+                    f"status2 {self.task_status2}")
+        except (AerotechError, ValueError) as error:
+            info = f"(task status not readable: {error})"
+        from nanofactorysystem.devices.aerotech.health import axis_faults, describe_axis_fault
+        try:
+            faults = axis_faults(self.api)
+        except (AerotechError, ValueError) as error:
+            return f"{info}; axis faults not readable: {error}"
+        if faults:
+            info += "; axis faults: " + ", ".join(f"{axis} {describe_axis_fault(fault)} ({fault})"
+                                                  for axis, fault in faults.items())
+        else:
+            info += "; no axis fault"
+        return info
+
     @property
     def task_mode(self) -> TaskMode:
         if self._task_mode is None:
@@ -238,10 +269,10 @@ class Task:
         last_line = self.last_statement_line
         if last_line is not None and int(self.current_line) < last_line:
             pbar.close()
+            line = self.current_line
             raise TaskFailedError(
-                f"Program ended early: task {self.task_id} reported complete at line {self.current_line} of "
-                f"{last_line} (mode {self.task_mode}, status0 {self.task_status0}, status1 {self.task_status1}, "
-                f"status2 {self.task_status2})")
+                f"Program ended early: task {self.task_id} reported complete at line {line} of "
+                f"{last_line} ({self.early_end_info()})")
 
         pbar.close()
 
