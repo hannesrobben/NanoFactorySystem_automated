@@ -1,22 +1,56 @@
 ##########################################################################
-# Measurement role of the DHM (T82).
+# Measurement role of the DHM (T82, T84).
 ##########################################################################
-"""``LegacyDhmAdapter``: the ``DhmMeasurement`` role on top of ``devices.Dhm``.
+"""Adapters for the ``DhmMeasurement`` role (``docs/design/DHM_SERVICE_INTEGRATION.md`` §3, §4).
 
-The legacy path (``DhmServ`` protocol v6) measures synchronously: ``measure``
-records the holograms at once and returns a finished handle; ``result`` returns
-the ``HoloContainer``. The adapter only forwards to the existing calls, so the
-command sequence on the DHM and the stored data stay unchanged.
+``LegacyDhmAdapter`` (T82) wraps ``devices.Dhm`` (``DhmServ``, protocol v6): it
+measures synchronously, so ``measure`` returns a finished handle and ``result``
+the ``HoloContainer``. The command sequence on the DHM and the stored data are
+the ones of the time before the role existed.
+
+``ServiceDhmAdapter`` (T84) speaks protocol v1 to the DHM service through a
+client with the interface of ``dhmconnect.client.DhmServiceClient`` (the real
+client, or the fake of the dummy backend). ``measure`` returns at once; the
+handle's ``frames_acquired`` tells when the stage may move again.
 """
 from __future__ import annotations
 
 import logging
+import threading
+import time
 from dataclasses import dataclass, field
 from typing import Any, Optional
 
 from ..dhm.optimage import optImageMedian
 
-__all__ = ["LegacyDhmAdapter", "LegacyDhmJob"]
+__all__ = [
+    "DHM_SERVICE_DEFAULTS",
+    "DhmUnavailableError",
+    "LegacyDhmAdapter",
+    "LegacyDhmJob",
+    "MeasurementHandle",
+    "ServiceDhmAdapter",
+]
+
+#: Defaults of the configuration section ``dhm_service`` (design §4).
+DHM_SERVICE_DEFAULTS: dict[str, Any] = {
+    "usage": False,
+    "host": "192.168.22.2",
+    "port": 27183,
+    "clientIdFile": "dhm_client_id.json",
+    "connectTimeout": 10.0,  # s, hello and configure
+    "requestTimeout": 5.0,  # s, every other request
+    "resultTimeout": 120.0,  # s, waiting for one result
+    "maxPending": 1,  # open jobs before measure() waits (design §7: 1 until measured on the DHM-PC)
+    "pollInterval": 0.02,  # s, job_status polling while waiting
+}
+
+
+class DhmUnavailableError(RuntimeError):
+    """ The DHM-PC (service) could not be reached or stopped answering. """
+
+
+# ---------------------------------------------------------------------- legacy
 
 
 @dataclass
@@ -26,6 +60,8 @@ class LegacyDhmJob:
     capture: dict[str, Any]
     recipe: dict[str, Any]
     container: Any = field(repr=False)
+    job_id: str = ""
+    state: str = "DONE"
 
 
 class LegacyDhmAdapter:
@@ -38,11 +74,12 @@ class LegacyDhmAdapter:
     logger : logging.Logger, optional
     """
 
-    kind = "legacy"
+    mode = "legacy_raw"
 
     def __init__(self, dhm, logger: Optional[logging.Logger] = None):
         self.dhm = dhm
         self.log = logger or getattr(dhm, "log", None) or logging.getLogger(__name__)
+        self._background_warned = False
 
     def configure(self, **settings: Any) -> dict[str, Any]:
         """ Apply settings; the legacy path knows ``opl_motor_um`` (OPL motor position).
@@ -71,9 +108,12 @@ class LegacyDhmAdapter:
             return {"kind": kind, "opl_motor_um": m0, "motor_pos_um": self.dhm.device.MotorPos}
         raise ValueError(f"legacy DHM: unknown calibration kind {kind!r} (exposure, opl_scan)")
 
-    def acquire_background(self, n_frames: Optional[int] = None, **params: Any) -> dict[str, Any]:
-        """ Not available in the legacy path: the reconstruction runs offline. """
-        raise NotImplementedError("the legacy DHM path records no background (service mode only)")
+    def acquire_background(self, n_frames: Optional[int] = None, **params: Any) -> None:
+        """ Not supported in the legacy path (the reconstruction runs offline): returns None, warns once. """
+        if not self._background_warned:
+            self.log.warning("The legacy DHM path records no background; use the DHM service for products.")
+            self._background_warned = True
+        return None
 
     def measure(self, capture: dict[str, Any], recipe: dict[str, Any]) -> LegacyDhmJob:
         """ Record ``recipe["n_frames"]`` holograms at ``capture["position"]``.
@@ -88,9 +128,16 @@ class LegacyDhmAdapter:
         )
         return LegacyDhmJob(dict(capture), dict(recipe), container)
 
-    def result(self, handle: LegacyDhmJob) -> Any:
+    def result(self, handle: LegacyDhmJob, timeout_s: Optional[float] = None) -> Any:
         """ The ``HoloContainer`` of a measurement. """
         return handle.container
+
+    def acknowledge(self, job_id: str) -> None:
+        """ Nothing to acknowledge in the legacy path. """
+
+    def sync(self, experiment_uuid: str) -> list:
+        """ Nothing is kept on the DHM-PC in the legacy path. """
+        return []
 
     def parameters(self) -> dict[str, Any]:
         """ Parameters of the legacy DHM (for ``data/dhm.json``). """
@@ -99,3 +146,234 @@ class LegacyDhmAdapter:
     def close(self) -> None:
         """ Close the legacy DHM connection. """
         self.dhm.close()
+
+
+# ---------------------------------------------------------------------- service
+
+
+@dataclass
+class MeasurementHandle:
+    """ A measurement sent to the DHM service (design §3).
+
+    ``frames_acquired`` is set when the camera has taken all frames (the stage
+    may move); ``done`` when the job ended (result ready or failed).
+    """
+
+    job_id: str
+    capture_id: str
+    job: Any = field(repr=False)
+    state: str = "QUEUED"
+    frames_acquired: threading.Event = field(default_factory=threading.Event, repr=False)
+    done: threading.Event = field(default_factory=threading.Event, repr=False)
+    error: Optional[dict] = None
+
+
+_ACQUIRED_STATES = {"PROCESSING", "DONE", "DELIVERED", "ACKED"}
+_FINAL_STATES = {"DONE", "DELIVERED", "ACKED", "FAILED", "ABORTED"}
+
+
+class ServiceDhmAdapter:
+    """ ``DhmMeasurement`` on the DHM service (protocol v1, T84).
+
+    Parameters
+    ----------
+    client
+        Object with the interface of ``dhmconnect.client.DhmServiceClient``
+        (connect, configure, open_context, calibrate, acquire_background,
+        measure, result, ack, sync, close; jobs with ``job_id`` and ``status()``).
+    config : dict
+        Section ``dhm_service`` (see :data:`DHM_SERVICE_DEFAULTS`).
+    logger : logging.Logger, optional
+    adapter_name : str
+        ``"service"`` or ``"fake"`` (stored with every capture).
+    """
+
+    mode = "products"
+
+    def __init__(self, client, config: Optional[dict] = None, logger: Optional[logging.Logger] = None,
+                 adapter_name: str = "service"):
+        self.client = client
+        self.config = {**DHM_SERVICE_DEFAULTS, **(config or {})}
+        self.log = logger or logging.getLogger(__name__)
+        self.adapter_name = adapter_name
+        self.context_id: Optional[str] = None
+        self.info: dict[str, Any] = {}
+        self.pending: dict[str, MeasurementHandle] = {}
+
+    @classmethod
+    def connect(cls, config: Optional[dict] = None, logger: Optional[logging.Logger] = None,
+                client_factory=None, adapter_name: str = "service") -> ServiceDhmAdapter:
+        """ Build the adapter and say hello to the service.
+
+        ``client_factory(config)`` builds the client; default: a
+        ``dhmconnect.client.DhmServiceClient`` for the section ``dhm_service``.
+        ``adapter_name`` is ``"fake"`` for the fake service of the dummy backend.
+
+        Raises
+        ------
+        DhmUnavailableError
+            ``dhmconnect`` is not installed or the service does not answer.
+        """
+        config = {**DHM_SERVICE_DEFAULTS, **(config or {})}
+        client = (client_factory or _dhmconnect_client)(config)
+        adapter = cls(client, config, logger, adapter_name=adapter_name)
+        try:
+            adapter.info = dict(client.connect())
+        except Exception as exc:  # noqa: BLE001 - every connection failure means "unavailable"
+            raise DhmUnavailableError(f"DHM service at {config['host']}:{config['port']} not reachable: {exc}") from exc
+        return adapter
+
+    # session
+    def open_experiment(self, experiment_uuid: str, label: str = "", info: Optional[dict] = None) -> str:
+        """ Open (or reopen) the service context of an experiment; returns ``context_id``. """
+        self.context_id = self.client.open_context(experiment_uuid, label, info or {})["context_id"]
+        return self.context_id
+
+    def configure(self, **settings: Any) -> dict[str, Any]:
+        """ Load ``optical_config`` and ``parameter_set`` on the DHM-PC (camera settings as keywords).
+
+        ``opl_motor_um`` is ignored: the service keeps the OPL position of its
+        own scan.
+        """
+        settings = dict(settings)
+        settings.pop("opl_motor_um", None)
+        if "optical_config" not in settings:
+            return {}
+        optical_config = settings.pop("optical_config")
+        parameter_set = settings.pop("parameter_set")
+        return self.client.configure(optical_config, parameter_set, **settings)
+
+    def calibrate(self, kind: str, **params: Any) -> dict[str, Any]:
+        """ Run a calibration job on the DHM-PC and wait for it.
+
+        ``opl_scan`` always reports ``opl_motor_um`` and ``motor_pos_um`` (NaN
+        when the service does not name them), like the legacy adapter.
+        """
+        job = self.client.calibrate(kind, **params)
+        status = self._wait(job, self.config["resultTimeout"])
+        summary = {"kind": kind, "job_id": job.job_id, **(status.get("summary") or {})}
+        if kind == "opl_scan":
+            summary.setdefault("opl_motor_um", float("nan"))
+            summary.setdefault("motor_pos_um", summary["opl_motor_um"])
+        return summary
+
+    def acquire_background(self, n_frames: Optional[int] = None, **params: Any) -> dict[str, Any]:
+        """ Record a background on the DHM-PC; returns ``background_id`` and the job summary. """
+        job = self.client.acquire_background(n_frames, **params)
+        status = self._wait(job, self.config["resultTimeout"])
+        return {"job_id": job.job_id, **(status.get("summary") or {})}
+
+    # measurements
+    def measure(self, capture: dict[str, Any], recipe: dict[str, Any]) -> MeasurementHandle:
+        """ Send one measurement (``CaptureContext``, ``MeasurementRecipe``); returns at once.
+
+        Waits first while ``maxPending`` jobs are open.
+        """
+        if self.context_id is None:
+            raise RuntimeError("open_experiment() first")
+        if len(self.pending) >= int(self.config["maxPending"]):
+            oldest = next(iter(self.pending.values()))
+            if not self.wait_done(oldest, self.config["resultTimeout"]):
+                raise DhmUnavailableError(f"DHM job {oldest.job_id} not finished after "
+                                          f"{self.config['resultTimeout']} s")
+        job = self.client.measure(self.context_id, capture, recipe)
+        handle = MeasurementHandle(job.job_id, capture.get("capture_id", ""), job)
+        self.pending[handle.job_id] = handle
+        return handle
+
+    def wait_frames_acquired(self, handle: MeasurementHandle, timeout_s: Optional[float] = None) -> bool:
+        """ Wait until the frames of ``handle`` are taken (the stage may move); False on timeout. """
+        timeout_s = self.config["resultTimeout"] if timeout_s is None else timeout_s
+        return self._poll(handle, timeout_s, lambda: handle.frames_acquired.is_set())
+
+    def wait_done(self, handle: MeasurementHandle, timeout_s: Optional[float] = None) -> bool:
+        """ Wait until the job of ``handle`` ended; False on timeout. """
+        timeout_s = self.config["resultTimeout"] if timeout_s is None else timeout_s
+        return self._poll(handle, timeout_s, lambda: handle.done.is_set())
+
+    def result(self, handle: MeasurementHandle, timeout_s: Optional[float] = None):
+        """ The product of ``handle`` as ``(ProductSet header, [(name, array), ...])``.
+
+        Returns None on timeout.
+
+        Raises
+        ------
+        RuntimeError
+            The job failed or was aborted (its error).
+        """
+        if not self.wait_done(handle, timeout_s):
+            return None
+        if handle.state in ("FAILED", "ABORTED"):
+            self.pending.pop(handle.job_id, None)
+            raise RuntimeError(f"DHM job {handle.job_id} {handle.state}: {handle.error}")
+        header, buffers = self.client.result(handle.job_id)
+        product = header.get("product_set", header)
+        order = [d["name"] for d in (product.get("reconstruction") or {}).get("buffers", [])] or list(buffers)
+        return product, [(name, buffers[name]) for name in order if name in buffers]
+
+    def acknowledge(self, job_id: str) -> None:
+        """ Tell the DHM-PC that the result is stored here. """
+        self.client.ack([job_id])
+        self.pending.pop(job_id, None)
+
+    def sync(self, experiment_uuid: str) -> list[dict]:
+        """ Jobs of the open context that are not acknowledged (restart, design §7). """
+        if self.context_id is None:
+            self.open_experiment(experiment_uuid)
+        return self.client.sync(self.context_id)
+
+    def parameters(self) -> dict[str, Any]:
+        """ Connection and service information (for ``data/dhm.json``). """
+        return {"adapter": self.adapter_name, "host": self.config["host"], "port": self.config["port"],
+                "service": self.info}
+
+    def close(self) -> None:
+        """ Close the connection; open jobs stay on the DHM-PC (fetched with ``sync``). """
+        self.client.close()
+
+    # helpers
+    def _update(self, handle: MeasurementHandle) -> None:
+        status = handle.job.status()
+        handle.state = status.get("state", handle.state)
+        if handle.state in _ACQUIRED_STATES:
+            handle.frames_acquired.set()
+        if handle.state in _FINAL_STATES:
+            handle.error = status.get("error")
+            handle.frames_acquired.set()
+            handle.done.set()
+
+    def _poll(self, handle: MeasurementHandle, timeout_s: float, ready) -> bool:
+        end = time.monotonic() + float(timeout_s)
+        while True:
+            self._update(handle)
+            if ready():
+                return True
+            if time.monotonic() >= end:
+                return False
+            time.sleep(self.config["pollInterval"])
+
+    def _wait(self, job, timeout_s: float) -> dict:
+        end = time.monotonic() + float(timeout_s)
+        while True:
+            status = job.status()
+            if status.get("state") in _FINAL_STATES:
+                break
+            if time.monotonic() >= end:
+                raise DhmUnavailableError(f"DHM job {job.job_id} not finished after {timeout_s} s")
+            time.sleep(self.config["pollInterval"])
+        if status["state"] in ("FAILED", "ABORTED"):
+            raise RuntimeError(f"DHM job {job.job_id} {status['state']}: {status.get('error')}")
+        return status
+
+
+def _dhmconnect_client(config: dict):
+    """ ``DhmServiceClient`` for the section ``dhm_service`` (imports ``dhmconnect`` lazily). """
+    try:
+        from dhmconnect.client import ClientConfig, DhmServiceClient, load_client_id
+    except ImportError as exc:
+        raise DhmUnavailableError(
+            "dhmconnect is not installed (needs Python >= 3.12 and the 'client' extra)") from exc
+    client_id = load_client_id(config["clientIdFile"], prefix="nanofactory")
+    return DhmServiceClient(ClientConfig(
+        host=config["host"], client_id=client_id, command_port=int(config["port"]), role="controller",
+        client_name="nanofactorysystem", timeout_s=float(config["requestTimeout"])))

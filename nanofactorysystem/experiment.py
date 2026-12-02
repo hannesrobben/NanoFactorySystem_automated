@@ -2782,7 +2782,10 @@ class Experiment(object):
 
             # Take DHM image
             dhm = self.system.dhm_measurement
-            if dhm is not None:
+            if dhm is not None and dhm.mode != "legacy_raw":
+                capture = record("dhm", dhm_image_count)
+                dhm_container = self._measure_with_service(dhm, capture, dhm_image_count)
+            elif dhm is not None:
                 capture = record("dhm", dhm_image_count)
                 job = dhm.measure({"position": actual}, {"n_frames": dhm_image_count, "optimize_exposure": False})
                 dhm_container = dhm.result(job)
@@ -2809,6 +2812,66 @@ class Experiment(object):
             results.append((dhm_container, camera_container))
 
         return results
+
+    _SERVICE_PHASES = {"before": "before_print", "layer": "in_situ", "after": "after_print"}
+
+    def _measure_with_service(self, dhm, capture: CaptureRecord, n_frames: int) -> dict:
+        """ One DHM capture through the DHM service, synchronously (T84).
+
+        The capture is reserved in the experiment file before anything is
+        sent; then measure → wait for the result → store the ``ProductSet``
+        (``add_dhm_result``) → acknowledge. The stage waits for the result;
+        moving on after ``frames_acquired``, groups and the full
+        ``CaptureContext`` (material, refractive indices) follow in T86.
+
+        Returns
+        -------
+        dict
+            ``{"product_set": header, "buffers": {name: array}, "data/capture.json": ...}``.
+
+        Raises
+        ------
+        RuntimeError
+            The job failed (recorded as ``failed``) or no result came in time
+            (recorded as ``missing``).
+        """
+
+        if dhm.context_id is None:
+            dhm.open_experiment(self.qr_text, self.experiment_label)
+        actual = capture.actual_um or {}
+        commanded = capture.commanded_um
+        recipe = {"message_type": "MeasurementRecipe", "schema_version": "1.0", "n_frames": int(n_frames)}
+        context = {
+            "message_type": "CaptureContext", "schema_version": "1.0",
+            "experiment_uuid": self.qr_text, "experiment_label": self.experiment_label,
+            "session_id": self.store.session, "structure_id": capture.structure,
+            "phase": self._SERVICE_PHASES.get(capture.phase, "other"),
+            "layer_index": None if capture.layer_id < 0 else int(capture.layer_id),
+            "capture_id": "", "image_index": int(capture.image_index), "group_id": None, "tile_index": None,
+            "position_commanded_um": {"x": commanded[0], "y": commanded[1], "z": commanded[2]},
+            "position_actual_um": {axis.lower(): actual.get(axis) for axis in "XYZ"},
+            "created_utc": utc_timestamp(),
+        }
+        capture_id = self.store.reserve_capture(capture, recipe=recipe, context=context, adapter=dhm.adapter_name)
+        context["capture_id"] = capture_id
+        handle = dhm.measure(context, recipe)
+        self.store.update_capture_job(capture_id, job_state="sent", job_id=handle.job_id)
+        try:
+            product = dhm.result(handle)
+        except RuntimeError as error:
+            self.store.update_capture_job(capture_id, job_state="failed", error=str(error))
+            raise
+        if product is None:
+            self.store.update_capture_job(capture_id, job_state="missing",
+                                          error=f"no result after {dhm.config['resultTimeout']} s")
+            raise RuntimeError(f"DHM capture {capture_id}: no result of job {handle.job_id} in time")
+        header, buffers = product
+        self.store.add_dhm_result(capture_id, header, buffers)
+        dhm.acknowledge(handle.job_id)
+        self.store.update_capture_job(capture_id, job_state="acknowledged")
+        self.log.info(f"DHM product: capture {capture_id} of {capture.structure} "
+                      f"({capture.phase} {capture.layer_id}), job {handle.job_id}")
+        return {"product_set": header, "buffers": dict(buffers), "data/capture.json": capture.to_dict()}
 
     @staticmethod
     def _holograms(container) -> tuple[np.ndarray, list[float]]:

@@ -43,6 +43,9 @@ def test_measure_returns_the_container_of_dhm_container(adapter):
     assert job.recipe["n_frames"] == 3
 
 
-def test_background_is_service_only(adapter):
-    with pytest.raises(NotImplementedError):
-        adapter.acquire_background(16)
+def test_background_is_service_only(adapter, caplog):
+    assert adapter.mode == "legacy_raw"
+    assert adapter.acquire_background(16) is None
+    assert adapter.acquire_background(16) is None
+    assert sum("records no background" in r.message for r in caplog.records) == 1  # warned once
+    assert adapter.sync("uuid") == [] and adapter.acknowledge("job") is None

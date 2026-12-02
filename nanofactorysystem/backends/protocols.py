@@ -187,20 +187,28 @@ class DhmMeasurement(Protocol):
 
     Two implementations: ``LegacyDhmAdapter`` around ``devices.Dhm`` (protocol v6,
     ``devices/dhm_measurement.py``) and the service adapter on
-    ``dhmconnect.client`` (T84). ``measure`` returns a handle; ``result`` waits for
-    and returns the product of that handle. Keys that an implementation does not
-    know are ignored, so recipes and capture contexts can grow without breaking
-    the legacy path.
+    ``dhmconnect.client`` (``ServiceDhmAdapter``, T84). ``measure`` returns a
+    handle; ``result`` waits for and returns the product of that handle. ``mode``
+    says what ``result`` returns: ``"legacy_raw"`` (a ``HoloContainer`` of raw
+    holograms) or ``"products"`` (``(ProductSet header, [(name, array), ...])``).
+    Keys that an implementation does not know are ignored, so recipes and
+    capture contexts can grow without breaking the legacy path.
     """
+
+    mode: str
 
     def configure(self, **settings: Any) -> dict[str, Any]: ...
 
     def calibrate(self, kind: str, **params: Any) -> dict[str, Any]: ...
 
-    def acquire_background(self, n_frames: Optional[int] = None, **params: Any) -> dict[str, Any]: ...
+    def acquire_background(self, n_frames: Optional[int] = None, **params: Any) -> Optional[dict[str, Any]]: ...
 
     def measure(self, capture: dict[str, Any], recipe: dict[str, Any]) -> Any: ...
 
-    def result(self, handle: Any) -> Any: ...
+    def result(self, handle: Any, timeout_s: Optional[float] = None) -> Any: ...
+
+    def acknowledge(self, job_id: str) -> None: ...
+
+    def sync(self, experiment_uuid: str) -> list: ...
 
     def close(self) -> None: ...
