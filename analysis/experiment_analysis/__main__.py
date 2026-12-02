@@ -16,8 +16,8 @@ import json
 import logging
 import sys
 
-from .access import ExperimentFile
-from .unpack import unpack_experiment
+from nanofactorysystem.storage.experiment_file import ExperimentFile
+from nanofactorysystem.storage.unpack import unpack_experiment
 
 
 def main(argv=None) -> int:

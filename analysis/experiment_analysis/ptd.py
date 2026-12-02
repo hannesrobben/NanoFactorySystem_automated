@@ -34,7 +34,7 @@ from typing import Any, Optional, Union
 from nanofactorysystem.aerobasic.programs.drawings.base import decode_json_value
 from nanofactorysystem.aerobasic.programs.drawings.lines import ifov_writing_speed_mm_s
 
-from .access import ExperimentFile
+from nanofactorysystem.storage.experiment_file import ExperimentFile
 
 __all__ = ["MEASUREMENT_COLUMNS", "VOXEL_FIELDS", "PREFIXES", "ptd_structures", "cell_table", "export_cell_table",
            "import_voxel_measurements", "save_cell_table", "add_relative_columns", "voxel_lengths_from_gaps"]

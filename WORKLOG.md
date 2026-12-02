@@ -3761,3 +3761,24 @@ Format and rules: see "Work log (mandatory)" in CLAUDE.md.
 - **Tests:** none (documentation only).
 - **Commits:** `05b3176` docs(design): document the existing coordinate conventions [T183]; plus this docs(todo) commit.
 - **Follow-ups:** lab check A9.7 on lab day T167 (with F44); approval of the maintainer (`Status: approved <date>`); a convention change only as a new todo after a decision.
+
+### 2026-12-02 19:47 CET — [T188] ExperimentFile in the installed package
+- **Status:** done
+- **Changes:**
+  - `nanofactorysystem/storage/experiment_file.py` (renamed from `analysis/experiment_analysis/access.py`): relative imports, docstring.
+  - `nanofactorysystem/storage/unpack.py`, `nanofactorysystem/storage/convert.py` (renamed from `analysis/experiment_analysis/`): relative imports.
+  - `nanofactorysystem/storage/__init__.py`: exports `ExperimentFile`, `ExperimentBusyError`, `lock_holder`, `resolve_file`, `unpack_experiment`.
+  - `analysis/experiment_analysis/access.py`, `unpack.py`, `convert.py` (new content): aliases of the moved modules (`sys.modules`), so old imports and patches keep working.
+  - `analysis/experiment_analysis/__init__.py`, `__main__.py`, `ptd.py`, `voxel_fit.py`: import from the package.
+  - `mains/main.py` (task `analyse`), `mains/lab_checks/new_features_check.py`: import from the package, no `sys.path` insert, unused `import sys` removed.
+  - `test/storage/test_experiment_file_import.py` (new): new and old import paths.
+  - `CLAUDE.md`, `analysis/README.md`, `docs/design/EXPERIMENT_STORAGE.md` §5.9, `test/README.md`: new import path.
+  - `TODO.md`: T188 moved to Done. `WORKLOG.md`: this entry.
+  - Outside the repository:
+    - MIRA `TODO.md`: new MI-96 (switch `mira.experiment` to the package import). Committed as `ebd126d` on the MIRA branch `docs/mi-96-experiment-file-import`, not merged, because in MIRA the maintainer merges.
+    - `_system/OPERATION_CHANGES.md` / `.de.md`: T188 entry.
+- **Tests:** `python -m pytest test/storage test/analysis test/integration/test_main_entry.py`: 111 passed, 1 skipped. `python -m experiment_analysis --help` from `analysis/` works with the package on the path; without it, it fails before and after the change because the package is not installed in this conda env.
+- **Commits:** `ca62b51` refactor(storage): move ExperimentFile and the unpacker into the package [T188]; `7875474` docs(storage): name the package import path of ExperimentFile [T188]; plus this docs(todo) commit.
+- **Follow-ups:**
+  - MI-96 in MIRA.
+  - Pre-existing unused imports in `storage/unpack.py` (`Union`, `np`, `plain`) were left as they were, since this was a pure move.
