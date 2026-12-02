@@ -668,12 +668,6 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
 
 ### Phase B — Backlog (from T19 `todo_notes.md`, lab checks, follow-ups)
 
-- [ ] T179: Continue a stopped layer behind its stop also with the library loader (found during T178) [phase: B]
-  - Priority: medium
-  - Size: S
-  - Depends on: T178, T129
-  - T178 continues a stopped layer only on the ASCII path (`_run_layer`); `ProgramRunner` does not report the last line of the part that failed, so with `program_loader="library"` a failed layer is still printed again from its start.
-  - Done when: the runner's failure carries the part and its last reported line, `_print_layers_with_library` continues the layer like the ASCII path, and the restart uses the stored stop for both loaders.
 - [ ] T176: Find why continued parts of layer 69 end early at part line ~68 780 (found during T175) [phase: B]
   - Priority: high
   - Size: S
@@ -921,6 +915,7 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
 
 ## Done
 <!-- Claude Code adds: - [x] T<n>: title — YYYY-MM-DD — 1–2 sentences on what changed — commits: `<sha>`, … -->
+- [x] T179: Continue a stopped layer behind its stop also with the library loader (found during T178) — 2026-12-02 — already implemented with T129 (`97c6f16`): `ProgramRunError` carries part and last line, `_print_layers_with_library` continues behind the stop in the run and on restart; tests `test_library_loader_continues_a_layer_that_ends_early_in_the_same_run`, `test_library_loader_restart_continues_behind_the_stop`; closed in the todo review of 2026-12-02. — commits: `97c6f16`
 - [x] T205: The interface search always ends on a hit (maintainer request 2026-12-02, safety) — 2026-12-02 — `Locator` exposes the resolved range once more and reports it only after a hit; a miss / ambiguous result reopens the search (range / beta²), after `confirmRetries` (default 3) `LayerDetectionError`; result keys `confirmed`, `confirmExposure`, `confirmRetries`. The coarse `Scanner` reports no position, so the rule lives in the locator; no golden log contains a layer detection. Lab check: `_system/LAB_PC_CHECKS.md` A9.1. — commits: `f38982a`
 - [x] T182: A restart after a crash or Ctrl+C printed the running layer from its start (found during T129) — 2026-11-30 — print journal `print_journal.jsonl` (start/end of every part, fsync'ed) for both loaders; Ctrl+C stops the running part; the restart treats a part without a known end as printed up to its end and continues behind it (gap possible, never double). Open lab question: does `ProgramLineNumber` survive `PROGRAM STOP`? — commits: `d4d71ba`, `a6809ad`
 - [x] T181: `early_end_probe.py` left its program added and failed while task 1 still ran (found during T153) — 2026-11-30 — Ctrl+C stops and removes the probe, a probe does not start while task 1 runs, `--from-line` behind the end of a part is a clear error, `--from-fraction`, `controller_health.py --remove-program NAME`. — commits: `f83f13e`, `dcb3167`

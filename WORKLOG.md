@@ -3591,3 +3591,11 @@ Format and rules: see "Work log (mandatory)" in CLAUDE.md.
 - **Tests:** `python -m pytest test/test_experiment.py test/test_resume_layer.py test/devices`: 141 passed, 3 skipped
 - **Commits:** `a1d19fe` fix(aerotech): name task status and axis faults when a part ends early [T174]
 - **Follow-ups:** decision T174-a; lab check A9.2; the cause of the early ends stays recorded in T176
+
+### 2026-12-02 15:35 CET — [T179] Close: library loader continues stopped layers
+- **Status:** done
+- **Changes:**
+  - `TODO.md`: T179 in Done; the implementation came with T129 (`97c6f16`), the todo had stayed open
+- **Tests:** `python -m pytest test/test_experiment.py -k library_loader`: all passed
+- **Commits:** see the docs(todo) commit of this entry
+- **Follow-ups:** –
