@@ -9,7 +9,11 @@ installed package; it needs `nanofactorysystem` (`pip install .` in the reposito
 |---|---|
 | `unpack_experiment.py` | Unpack an experiment file into common formats (set the variables at the top, or use the command line) |
 | `analysis_template.py` | Template for an analysis: read data, compute, store the result in the file |
-| `experiment_analysis/` | The Python package behind both (`unpack_experiment`, `ExperimentFile`) |
+| `experiment_analysis/` | Command line, `ptd` and `voxel_fit`; re-exports `unpack_experiment` and `ExperimentFile` |
+
+`ExperimentFile` and `unpack_experiment` are part of the installed package since T188:
+`from nanofactorysystem.storage import ExperimentFile, unpack_experiment` works without changing `sys.path`.
+The old imports (`from experiment_analysis import …`, `experiment_analysis.convert`) still work.
 
 ## Unpacking
 
@@ -47,8 +51,7 @@ At the top: `README.txt` (what is where), `summary.txt`, `experiment_info.json`,
 ## Live access and storing results
 
 ```python
-import sys; sys.path.insert(0, r"<repository>/analysis")
-from experiment_analysis import ExperimentFile
+from nanofactorysystem.storage import ExperimentFile   # or: from experiment_analysis import ExperimentFile
 
 exp = ExperimentFile(r"D:/.../HR-26-001-A_20261018-1015")   # folder or experiment.h5
 exp.info()                       # labels, UUIDs, status, busy

@@ -274,7 +274,7 @@ slots of each slicer group stay unused; captures are stored as in §5.6 and refe
 
 ### 5.9 Analysis results (added with T66)
 
-Written only by the analysis tools in `analysis/experiment_analysis` (`ExperimentFile.save_result()`), never
+Written only by the analysis tools (`ExperimentFile.save_result()`, `nanofactorysystem.storage.experiment_file` since T188), never
 by the printing process; a minor schema addition (§9), so `schema_version` stays `"1.0"`.
 
 | Path | Content |
