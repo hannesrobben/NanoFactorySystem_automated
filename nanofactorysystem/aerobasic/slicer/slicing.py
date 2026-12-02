@@ -58,8 +58,12 @@ def _voxel_z_levels(z_min: float, z_max: float, params: SlicingParameters) -> np
     return np.linspace(bottom, top, n_planes)
 
 
-def slice_mesh(mesh: trimesh.Trimesh, params: SlicingParameters) -> list[Layer]:
-    """Slice a mesh into layers of shapely MultiPolygons."""
+def slice_mesh(mesh: trimesh.Trimesh, params: SlicingParameters, progress=None) -> list[Layer]:
+    """Slice a mesh into layers of shapely MultiPolygons.
+
+    progress: optional nanofactorysystem.progress.Progress, reported per
+    plane (and checked for cancel, T187).
+    """
     z_levels = compute_z_levels(mesh, params)
 
     # heights are relative to plane_origin -> use origin at z=0
@@ -70,7 +74,11 @@ def slice_mesh(mesh: trimesh.Trimesh, params: SlicingParameters) -> list[Layer]:
     )
 
     layers: list[Layer] = []
-    for i, (z, sec) in enumerate(zip(z_levels, sections)):
+    planes = zip(z_levels, sections)
+    if progress is not None:
+        progress.report(0.0, "slicing")
+        planes = progress.items(planes, len(z_levels), "slicing")
+    for i, (z, sec) in enumerate(planes):
         polys = _section_to_multipolygon(sec)
         if polys.is_empty:
             log.debug("Layer %d at z=%.3f um: empty section, skipped", i, z)

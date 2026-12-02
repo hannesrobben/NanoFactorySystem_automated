@@ -355,7 +355,8 @@ def write_dataset(dataset: h5py.Dataset, folder: Path, options: ConvertOptions =
     return files
 
 
-def write_tree(group: h5py.Group, folder: Path, options: ConvertOptions = ConvertOptions()) -> list[Path]:
+def write_tree(group: h5py.Group, folder: Path, options: ConvertOptions = ConvertOptions(),
+               on_dataset=None) -> list[Path]:
     """ Mirror an HDF5 group and everything below it into ``folder``.
 
     Parameters
@@ -365,6 +366,8 @@ def write_tree(group: h5py.Group, folder: Path, options: ConvertOptions = Conver
     folder : Path
         Target folder; created if needed.
     options : ConvertOptions
+    on_dataset : callable, optional
+        Called without arguments before every dataset (progress and cancel of the unpacker, T187).
 
     Returns
     -------
@@ -382,7 +385,9 @@ def write_tree(group: h5py.Group, folder: Path, options: ConvertOptions = Conver
         if obj is None:  # dangling soft or external link
             continue
         if isinstance(obj, h5py.Group):
-            files.extend(write_tree(obj, folder / safe_name(key), options))
+            files.extend(write_tree(obj, folder / safe_name(key), options, on_dataset))
         else:
+            if on_dataset is not None:
+                on_dataset()
             files.extend(write_dataset(obj, folder, options))
     return files

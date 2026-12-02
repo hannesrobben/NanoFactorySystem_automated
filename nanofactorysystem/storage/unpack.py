@@ -37,6 +37,7 @@ import numpy as np
 
 from .experiment_file import ExperimentFile, PathLike, lock_holder, resolve_file
 from .convert import ConvertOptions, plain, write_json, write_records_csv, write_tree
+from ..progress import OperationCancelled, Progress
 
 log = logging.getLogger(__name__)
 
@@ -175,7 +176,7 @@ def _snapshot(source: Path, folder: Path, attempts: int = 10) -> Path:
 
 def unpack_experiment(source: PathLike, target: PathLike, *, overwrite: bool = False, archive: bool = False,
                       zdc: bool = False, csv_style: str = "de", previews: bool = True,
-                      snapshot: Optional[bool] = None) -> Path:
+                      snapshot: Optional[bool] = None, progress=None, cancel=None) -> Path:
     """ Unpack an experiment file into common file formats.
 
     Parameters
@@ -201,6 +202,12 @@ def unpack_experiment(source: PathLike, target: PathLike, *, overwrite: bool = F
         Unpack a copy of the file instead of the file itself. None (default):
         only while an experiment process holds the file, so that the output
         is consistent and the printing process is never disturbed.
+    progress : callable, optional
+        ``progress(fraction, message)``, per dataset of the file (T187).
+    cancel : CancelToken, threading.Event or callable, optional
+        Checked per dataset; a cancelled call removes the output folder (and recreates it empty if it existed
+        before) and raises :class:`~nanofactorysystem.progress.OperationCancelled` (T187). With ``overwrite``
+        the old content is already gone at that point.
 
     Returns
     -------
@@ -213,8 +220,6 @@ def unpack_experiment(source: PathLike, target: PathLike, *, overwrite: bool = F
         If the output folder is not empty and ``overwrite`` is False.
     """
 
-    from .records import utc_timestamp
-
     source = resolve_file(source)
     target = Path(target)
     if target.resolve() in source.resolve().parents:
@@ -224,7 +229,26 @@ def unpack_experiment(source: PathLike, target: PathLike, *, overwrite: bool = F
         if not overwrite:
             raise FileExistsError(f"Output folder is not empty: {target} (pass overwrite=True)")
         shutil.rmtree(target)
+    existed = target.exists()
     target.mkdir(parents=True, exist_ok=True)
+    report = Progress(progress, cancel)
+    try:
+        return _unpack(source, target, archive=archive, zdc=zdc, csv_style=csv_style, previews=previews,
+                       snapshot=snapshot, report=report)
+    except OperationCancelled:
+        shutil.rmtree(target, ignore_errors=True)
+        if existed:
+            target.mkdir(parents=True, exist_ok=True)
+        raise
+
+
+def _unpack(source: Path, target: Path, *, archive: bool, zdc: bool, csv_style: str, previews: bool,
+            snapshot: Optional[bool], report: Progress) -> Path:
+    """ Body of :func:`unpack_experiment` (output folder exists and is empty). """
+
+    from .records import utc_timestamp
+
+    report.report(0.0, "unpacking")
     options = ConvertOptions(csv_style=csv_style, previews=previews)
     busy = lock_holder(source)
     use_snapshot = busy is not None if snapshot is None else snapshot
@@ -236,8 +260,10 @@ def unpack_experiment(source: PathLike, target: PathLike, *, overwrite: bool = F
         else:
             file = ExperimentFile(source)
         info = file.info()
-        files = file._retry(lambda f: write_tree(f, target, options))
+        files = file._retry(lambda f: write_tree(f, target, options, _dataset_ticker(f, report.sub(0.0, 0.85))))
+        report.report(0.85, "tables and summary")
         counts = _write_overview_files(file, target, options, zdc)
+        report.report(0.95, "info files")
 
     info.update(path=str(source), busy=busy is not None, snapshot=use_snapshot, unpacked=utc_timestamp(),
                 csv_style=csv_style, counts=counts, files=len(files))
@@ -253,5 +279,26 @@ def unpack_experiment(source: PathLike, target: PathLike, *, overwrite: bool = F
     if npy:
         log.warning(f"{len(npy)} arrays written as .npy (no common format), e.g. {npy[0]}")
     if archive:
-        return Path(shutil.make_archive(str(target), "zip", root_dir=target))
+        report.report(0.97, "zip archive")
+        result = Path(shutil.make_archive(str(target), "zip", root_dir=target))
+        report.report(1.0, "unpacked", check=False)
+        return result
+    report.report(1.0, "unpacked", check=False)
     return target
+
+
+def _dataset_ticker(group: h5py.Group, report: Progress):
+    """ Callback for ``write_tree``: reports the share of datasets written; None without progress / cancel. """
+
+    if not report.active:
+        return None
+    datasets = []
+    group.visititems(lambda name, obj: datasets.append(name) if isinstance(obj, h5py.Dataset) else None)
+    total = max(len(datasets), 1)
+    done = [0]
+
+    def tick():
+        report.report(done[0] / total, "writing datasets")
+        done[0] += 1
+
+    return tick

@@ -239,8 +239,13 @@ def hatch_layer(layer: Layer, params: SlicingParameters,
 
 
 def hatch_layers(layers: list[Layer], params: SlicingParameters,
-                 voxel: Optional["VoxelContext"] = None) -> list[Layer]:
-    """Hatch all layers in place (see hatch_layer)."""
-    for layer in layers:
+                 voxel: Optional["VoxelContext"] = None, progress=None) -> list[Layer]:
+    """Hatch all layers in place (see hatch_layer).
+
+    progress: optional nanofactorysystem.progress.Progress, reported per
+    layer (and checked for cancel, T187).
+    """
+    items = layers if progress is None else progress.items(layers, len(layers), "hatching")
+    for layer in items:
         hatch_layer(layer, params, voxel)
     return layers
