@@ -3649,3 +3649,20 @@ Format and rules: see "Work log (mandatory)" in CLAUDE.md.
 - **Tests:** `python -m pytest` (conda env `NanoFactorySystem`): 816 passed, 15 skipped, 3 failed — the 3 known failures (`test_main_png` environment, golden programs `binary_grating_ifov_63x` / `rectangle2d_ifov_20x`, T207); golden command logs pass; new tests 4 passed.
 - **Commits:** `6a24226` refactor(dhm): let Experiment measure through the DhmMeasurement role [T82], plus this docs(todo) commit.
 - **Follow-ups:** T84 adds `ServiceDhmAdapter` on `dhmconnect.client` behind the same role. No operation change (legacy behaviour identical).
+
+### 2026-12-02 18:52 CET — [T84] Service adapter and fake service
+- **Status:** done
+- **Changes:**
+  - `nanofactorysystem/devices/dhm_measurement.py`: `ServiceDhmAdapter` (protocol v1 through `dhmconnect.client`, lazy import; `open_experiment`, `configure`, `calibrate`, `acquire_background`, `measure` → `MeasurementHandle` with `frames_acquired` / `done`, `result`, `acknowledge`, `sync`, `maxPending`), `DHM_SERVICE_DEFAULTS`, `DhmUnavailableError`; legacy adapter: `mode = "legacy_raw"`, no-op `acknowledge` / `sync`, `acquire_background` returns None and warns once (design §3).
+  - `nanofactorysystem/backends/dummy/dhm_service.py` (new): `FakeDhmServiceClient` (deterministic, no network, contract-shaped `ProductSet`).
+  - `nanofactorysystem/backends/dummy/__init__.py`, `nanofactorysystem/backends/real.py`: seam `dhm_service_client(config)`.
+  - `nanofactorysystem/backends/protocols.py`: `DhmMeasurement.mode`, `acknowledge`, `sync`, `result(timeout_s)`.
+  - `nanofactorysystem/system.py`: section `dhm_service`; with `usage` the legacy `Dhm` is not opened; `data/dhm.json` from the role.
+  - `nanofactorysystem/experiment.py`: synchronous service capture (`_measure_with_service`: reserve → measure → result → `add_dhm_result` → acknowledge; failed / missing recorded).
+  - `test/backends/test_dhm_service_adapter.py` (new), `test/integration/test_dry_run_dhm_service.py` (new), `test/backends/test_dhm_measurement.py` (background test follows the design).
+  - `CLAUDE.md`, `test/README.md`: service mode and the new tests.
+  - `TODO.md`: T84 in Done. `WORKLOG.md`: this entry.
+  - Outside the repository: `_system/OPERATION_CHANGES.md` / `.de.md` (T84 entry), `_system/LAB_PC_CHECKS.md` / `.de.md` (A9.5 legacy DHM unchanged).
+- **Tests:** `python -m pytest` (conda env `NanoFactorySystem`, Python 3.11): 827 passed, 16 skipped, 3 failed — the 3 known failures (`test_main_png` environment, golden programs `binary_grating_ifov_63x` / `rectangle2d_ifov_20x`, T207). The test against `dhmconnect.testing.InProcessService` is skipped there (dhmconnect needs Python ≥ 3.12); it passed in the Python 3.14 venv with dhmconnect (`tqdm` installed there for the import).
+- **Commits:** `ac761cc` feat(dhm): add the DHM service adapter and a fake service [T84], `1b280eb` docs(dhm): describe the service mode and its tests [T84], plus this docs(todo) commit.
+- **Follow-ups:** T86 (overlap after `frames_acquired`, groups, full `CaptureContext` with material and indices, calibration through the service); open decision: NFS environment on Python ≥ 3.12 so that `dhmconnect` can be installed; the done-when names `add_dhm_product()`, the per-capture `ProductSet` API is `add_dhm_result()` (used).
