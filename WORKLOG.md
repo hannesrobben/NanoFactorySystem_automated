@@ -3624,3 +3624,15 @@ Format and rules: see "Work log (mandatory)" in CLAUDE.md.
 - **Tests:** `python -m pytest`: 811 passed, 15 skipped, 4 failed before the test fix — 3 pre-existing (see T205 entry, T207) and `test_restart_script_takes_the_folder_and_the_part_size_from_the_command_line` (expected option dict; fixed in `f4a43c0`, passes)
 - **Commits:** `dd34d65` feat(notify): mail the operator when a run fails or finishes [T206]; `c030fd1` docs(guides): describe the operator mail and its configuration [T206]; `f4a43c0` test(experiment): expect the notify option of the restart script [T206]
 - **Follow-ups:** T206-a; lab check A9.3; wrap `chain_ptd01.py` once it exists on `main_HR`
+
+### 2026-12-02 16:55 CET — [T190] Fresnel lens zone height from wavelength and index contrast
+- **Status:** done
+- **Changes:**
+  - `nanofactorysystem/aerobasic/programs/drawings/height_function_structures/height_functions.py`: `fresnel_zone_height()`; `fresnel_lens(..., n_structure=None, n_surround=None)` warns above 1 % deviation from λ/Δn; `fresnel_lens_from_index()`
+  - `nanofactorysystem/aerobasic/programs/drawings/height_function_structures/structures.py`: `FresnelLens(height=None, n_structure=, n_surround=)`
+  - `test/test_aerobasic/test_fresnel_zone_height.py` (new)
+  - `TODO.md`: T190 in Done, T208 added (found during T190)
+  - `_system/OPERATION_CHANGES.md` / `.de.md` (outside the repository)
+- **Tests:** `python -m pytest test/test_aerobasic`: all new tests pass; the two golden failures are the pre-existing T207 ones (unchanged)
+- **Commits:** `9033dc4` fix(drawings): derive the Fresnel zone height from wavelength and index [T190]
+- **Follow-ups:** T208; exact (non-paraxial) profile stays F43

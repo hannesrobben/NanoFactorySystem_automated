@@ -44,7 +44,7 @@ with an evaluation after every layer capture; a camera live feed; a core that a 
 | 10 | Core ready for a GUI | T96, T97, T183–T188, T200 | T185 waits for the result of T183; axis rule below |
 | 11 | Standard test prints (PTD-01), **priority** (decision D7 of `TEST_PRINT_PTD01.md`) | T136–T161, T163 (done; T148/T149 open), T162 (in progress, T164), T164 | T148 before T149 |
 | 12 | System GUI version 0 (F15) | T191–T199 | T191 approved by the maintainer; needs T97, T184, T186 and OffAxisHolo L10 (`nfqt`) |
-| B | Backlog (from T19 `todo_notes.md`, lab checks, follow-ups) | T67, T69, T109, T111, T112, T114, T165, T166, T167, T190; maintainer requests of 2026-12-02: T201–T204 (high), T206 (in progress); T207 | T201 approved before T203 |
+| B | Backlog (from T19 `todo_notes.md`, lab checks, follow-ups) | T67, T69, T109, T111, T112, T114, T165, T166, T167; maintainer requests of 2026-12-02: T201–T204 (high), T206 (in progress); T207, T208 | T201 approved before T203 |
 
 Phases 6, 9 and 10 are independent of each other. Phase 7 can start with T82, T83 and T85 before
 `dhmconnect` exists. Phase 8 needs T83 and T85. Phase 11 is independent of phases 7–10 (it builds only on
@@ -753,20 +753,15 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
     - the maintainer ran it; every checklist point is recorded in WORKLOG.md as working or as a new todo
       `(found during T167)`; T69 is closed with it.
 
-- [ ] T190: `fresnel_lens` derives the zone height from wavelength and index contrast (D11 of the review of 2026-12-02) [phase: B]
-  - Priority: medium
+- [ ] T208: JSON form of height-function structures cannot be rebuilt (found during T190) [phase: B]
+  - Priority: low
   - Size: S
-  - Depends on: – (material registry T75 is done)
-  - Background: `HeightFunctions.fresnel_lens(focal_length, wavelength, height)`
-    (`aerobasic/programs/drawings/height_function_structures/height_functions.py`) takes the height of one 2π zone
-    as a free parameter; only `height = λ / (n_structure − n_surround)` gives a 2π phase step, any other value a
-    wrong step. The phase is paraxial (`π r² / (λ f)`). The colleague's design core derives the zone height from λ / Δn.
-  - Done when:
-    - a variant takes `n_structure` and `n_surround` (or a material snapshot and state) and computes the zone height;
-      the old signature keeps working and warns when `height` differs from λ / Δn by more than 1 %, naming both values;
-    - a test checks that the phase step at every zone boundary is 2π within 1e-6 rad for the new variant;
-    - golden files unchanged.
-  - Note: the exact (non-paraxial) lens profile and one optics / material object for all height functions are F43.
+  - Depends on: –
+  - Background: `HeightFunctionStructure.to_json` (`drawings/height_function_structures/structures.py`) writes
+    `__class__`, `__init__` and the tiles but no `__module__`, so `structure_from_json` refuses it ("written before
+    T56"); a stored `FresnelLens` / grating cannot be rebuilt from the experiment file.
+  - Done when: the JSON form carries `__module__` (and stays readable for files written before), and a round trip
+    `structure_from_json(s.to_json())` of every height-function structure gives the same height function on a grid.
 
 - [ ] T207: Golden IFOV programs differ in the last digit of the `$AO[0].A` power value between Python environments (found during T205) [phase: B]
   - Priority: low
@@ -917,6 +912,7 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
 
 ## Done
 <!-- Claude Code adds: - [x] T<n>: title — YYYY-MM-DD — 1–2 sentences on what changed — commits: `<sha>`, … -->
+- [x] T190: `fresnel_lens` derives the zone height from wavelength and index contrast (D11 of the review of 2026-12-02) — 2026-12-02 — `fresnel_zone_height()`, `HeightFunctions.fresnel_lens_from_index()`, `FresnelLens(n_structure=, n_surround=)` derives the height; the old signature warns above 1 % deviation when the indices are given; test: 2π step at 29 zone boundaries within 1e-6 rad; golden files unchanged. — commits: `9033dc4`
 - [x] T179: Continue a stopped layer behind its stop also with the library loader (found during T178) — 2026-12-02 — already implemented with T129 (`97c6f16`): `ProgramRunError` carries part and last line, `_print_layers_with_library` continues behind the stop in the run and on restart; tests `test_library_loader_continues_a_layer_that_ends_early_in_the_same_run`, `test_library_loader_restart_continues_behind_the_stop`; closed in the todo review of 2026-12-02. — commits: `97c6f16`
 - [x] T205: The interface search always ends on a hit (maintainer request 2026-12-02, safety) — 2026-12-02 — `Locator` exposes the resolved range once more and reports it only after a hit; a miss / ambiguous result reopens the search (range / beta²), after `confirmRetries` (default 3) `LayerDetectionError`; result keys `confirmed`, `confirmExposure`, `confirmRetries`. The coarse `Scanner` reports no position, so the rule lives in the locator; no golden log contains a layer detection. Lab check: `_system/LAB_PC_CHECKS.md` A9.1. — commits: `f38982a`
 - [x] T182: A restart after a crash or Ctrl+C printed the running layer from its start (found during T129) — 2026-11-30 — print journal `print_journal.jsonl` (start/end of every part, fsync'ed) for both loaders; Ctrl+C stops the running part; the restart treats a part without a known end as printed up to its end and continues behind it (gap possible, never double). Open lab question: does `ProgramLineNumber` survive `PROGRAM STOP`? — commits: `d4d71ba`, `a6809ad`
