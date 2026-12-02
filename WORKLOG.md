@@ -3666,3 +3666,19 @@ Format and rules: see "Work log (mandatory)" in CLAUDE.md.
 - **Tests:** `python -m pytest` (conda env `NanoFactorySystem`, Python 3.11): 827 passed, 16 skipped, 3 failed — the 3 known failures (`test_main_png` environment, golden programs `binary_grating_ifov_63x` / `rectangle2d_ifov_20x`, T207). The test against `dhmconnect.testing.InProcessService` is skipped there (dhmconnect needs Python ≥ 3.12); it passed in the Python 3.14 venv with dhmconnect (`tqdm` installed there for the import).
 - **Commits:** `ac761cc` feat(dhm): add the DHM service adapter and a fake service [T84], `1b280eb` docs(dhm): describe the service mode and its tests [T84], plus this docs(todo) commit.
 - **Follow-ups:** T86 (overlap after `frames_acquired`, groups, full `CaptureContext` with material and indices, calibration through the service); open decision: NFS environment on Python ≥ 3.12 so that `dhmconnect` can be installed; the done-when names `add_dhm_product()`, the per-capture `ProductSet` API is `add_dhm_result()` (used).
+
+### 2026-12-02 19:06 CET — [T85] Measurement recipes and capture-position plan generator
+- **Status:** done
+- **Changes:**
+  - `nanofactorysystem/measurement/__init__.py`, `recipe.py`, `plan.py` (new): `DhmRecipe`, `RecipeSet`, `legacy_n_frames`; `plan_group`, `PlanSettings`, `background_group`, `coverage`, `positions_xy`, `dhm_fov_um`, `default_jitter_um`.
+  - `nanofactorysystem/experiment.py`: `Experiment(dhm_recipes=)`; `measure()` resolves the recipe (`off` skips the DHM capture, `n_frames` replaces the count); the service capture sends `DhmRecipe.to_message()`.
+  - `nanofactorysystem/experiment_spec.py`: `ExperimentSpec.dhm_recipes` (JSON section `captures`), passed to `Experiment`.
+  - `nanofactorysystem/storage/experiment_store.py`: `write_dhm_recipes` / `read_dhm_recipes` (`/metadata/dhm_recipes`).
+  - `test/measurement/test_plan.py`, `test/measurement/test_recipe.py` (new).
+  - `CLAUDE.md`, `test/README.md`: documentation.
+  - `mains/Experiments/default_experiment.py`: `dhm_recipes=None` with explanation.
+  - `TODO.md`: T85 in Done. `WORKLOG.md`: this entry.
+  - Outside the repository: `_system/OPERATION_CHANGES.md` / `.de.md` (T85 entry).
+- **Tests:** `python -m pytest` (conda env `NanoFactorySystem`): 842 passed, 17 skipped, 4 failed on the T85 + T106 working tree — the 3 known failures (T207, `test_main_png` environment) and `test_default_experiment_shows_every_spec_field` (new spec field missing in the default experiment; fixed in `0fc150c`, `test_main_entry.py` 8 passed); the plan is valid against the DHMConnect `GroupSpec` schema (run in the Python 3.14 venv with dhmconnect, 8 passed).
+- **Commits:** `2121e71` feat(measurement): add DHM recipes and the capture-position planner [T85], `0fc150c` docs(mains): show dhm_recipes in the default experiment [T85], plus this docs(todo) commit.
+- **Follow-ups:** T86 executes the plans (open_group → measure per position → close_group) and stores the `GroupSpec` with `add_layer_product(group_spec=)`; the start values (min_positions 9, coverage 4, step 10 % FOV, border band 6.5 µm, jitter ±1 / ±3 µm) are replaced after the M4 study; recipes are not yet tied to T78 (settings per structure).

@@ -178,26 +178,6 @@ session 2026-11-17/18, master plan v0.4). Still deferred and relevant here:
 
 ### Phase 7 — DHM service integration
 
-- [ ] T85: Measurement recipes and capture-position plan generator [phase: 7]
-  - Priority: high
-  - Size: L
-  - Depends on: T78, T83
-  - Done when:
-    - a `DhmRecipe` with the fields of `DHM_SERVICE_INTEGRATION.md` §5 exists at experiment level with an
-      override per structure and per phase (before, layer, after); today's counts 10 / 20 / 1 stay the
-      defaults of the legacy mode;
-    - **one plan generator** (pure function) turns footprint, field of view, `min_positions`, overlap,
-      offset and jitter into a `GroupSpec` (ordered position list + per-position frames / shift pattern
-      / exposure + stitching parameters + seed): small structure ≥ 9 positions around the centre; large
-      structure a ring of tiles with ≈ 50 % substrate, then inwards, extra positions until
-      `min_coverage`; background groups at the same raster positions (SI3); `single_shot` allowed;
-    - start values (configurable, replaced after the M4 study): `min_positions` 9,
-      `frames_per_position` 10, `min_coverage` 4, step for small structures ≈ 10 % of the field of view
-      (≈ 9 µm at 63x), overlap ≥ 2 × border band + 10 µm, jitter ± 1 µm (63x) / ± 3 µm (20x), seed per
-      capture stored;
-    - recipe, `GroupSpec` and seed are stored; unknown recipe keys are passed to the service untouched;
-      tests check coverage, ring anchoring and reproducibility from the seed.
-
 - [ ] T86: Experiment flow with the service [phase: 7]
   - Priority: high
   - Size: L
@@ -892,6 +872,7 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
 <!-- Claude Code adds: - [x] T<n>: title — YYYY-MM-DD — 1–2 sentences on what changed — commits: `<sha>`, … -->
 - [x] T82: Role protocol `DhmMeasurement` and legacy adapter — 2026-12-02 — `backends.protocols.DhmMeasurement` (`configure`, `calibrate`, `acquire_background`, `measure`, `result`, `close`); `devices.dhm_measurement.LegacyDhmAdapter` around `Dhm` as `System.dhm_measurement`; `Experiment.opl_scan` and the DHM capture use only the role; golden command logs and stored data unchanged. — commits: `6a24226`
 - [x] T84: Service adapter and fake service — 2026-12-02 — `devices.dhm_measurement.ServiceDhmAdapter` on `dhmconnect.client` (lazy import), section `dhm_service` (default off; `dhm` stays legacy), dummy-backend seam `dhm_service_client()` → `backends/dummy/dhm_service.FakeDhmServiceClient` (internal fake; `dhmconnect.testing.InProcessService` is used by a test where dhmconnect is installed, not in the Python 3.11 env); synchronous service capture in `Experiment.measure()` stored with `add_dhm_result()` (the per-capture `ProductSet` API) and acknowledged; service-mode dry run passes. — commits: `ac761cc`, `1b280eb`
+- [x] T85: Measurement recipes and capture-position plan generator — 2026-12-02 — `nanofactorysystem/measurement/`: `DhmRecipe` (design §5 fields, unknown keys sent untouched, legacy counts 10 / 10 / 20 and 1 / 1 / 11 by default) and `RecipeSet` (overrides per phase, structure, structure + phase; `Experiment(dhm_recipes=)`, `ExperimentSpec.dhm_recipes`, stored in `/metadata/dhm_recipes`); pure plan generator `plan_group` → `GroupSpec` 1.0 (rings for small structures, ring of tiles on the bounding box + inner + extra until `min_coverage` for large ones, seeded jitter, single shot, background group; valid against the DHMConnect schema). The `GroupSpec` (with its seed) is stored with the group by `add_layer_product(group_spec=)` once T86 executes plans; recipes are independent of T78. — commits: `2121e71`, `0fc150c`
 - [x] T190: `fresnel_lens` derives the zone height from wavelength and index contrast (D11 of the review of 2026-12-02) — 2026-12-02 — `fresnel_zone_height()`, `HeightFunctions.fresnel_lens_from_index()`, `FresnelLens(n_structure=, n_surround=)` derives the height; the old signature warns above 1 % deviation when the indices are given; test: 2π step at 29 zone boundaries within 1e-6 rad; golden files unchanged. — commits: `9033dc4`
 - [x] T179: Continue a stopped layer behind its stop also with the library loader (found during T178) — 2026-12-02 — already implemented with T129 (`97c6f16`): `ProgramRunError` carries part and last line, `_print_layers_with_library` continues behind the stop in the run and on restart; tests `test_library_loader_continues_a_layer_that_ends_early_in_the_same_run`, `test_library_loader_restart_continues_behind_the_stop`; closed in the todo review of 2026-12-02. — commits: `97c6f16`
 - [x] T205: The interface search always ends on a hit (maintainer request 2026-12-02, safety) — 2026-12-02 — `Locator` exposes the resolved range once more and reports it only after a hit; a miss / ambiguous result reopens the search (range / beta²), after `confirmRetries` (default 3) `LayerDetectionError`; result keys `confirmed`, `confirmExposure`, `confirmRetries`. The coarse `Scanner` reports no position, so the rule lives in the locator; no golden log contains a layer detection. Lab check: `_system/LAB_PC_CHECKS.md` A9.1. — commits: `f38982a`
