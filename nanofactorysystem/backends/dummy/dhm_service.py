@@ -143,6 +143,7 @@ class FakeDhmServiceClient:
             job = self._new_job("measure", {})
             self.products[job.job_id] = self._product(job.job_id, context_id, capture, recipe)
             job.summary["bytes"] = sum(b.nbytes for b in self.products[job.job_id][1].values())
+        job.context_id, job.capture_id = context_id, capture_id
         if capture_id:
             self.by_capture[capture_id] = job.job_id
         return job
@@ -172,11 +173,27 @@ class FakeDhmServiceClient:
                 acked.append(job_id)
         return {"acked": acked}
 
+    def orphans(self, experiment_uuid: Optional[str] = None) -> dict:
+        """ Delivered, unacknowledged products per experiment (like the service's result store). """
+        experiments: dict[str, list[dict]] = {}
+        for job_id, (product, buffers) in self.products.items():
+            job = self.jobs[job_id]
+            if job.state != "DELIVERED":
+                continue
+            uuid = self.contexts[product["context_id"]]["experiment_uuid"]
+            if experiment_uuid is None or uuid == experiment_uuid:
+                experiments.setdefault(uuid, []).append({
+                    "job_id": job_id, "kind": job.kind, "context_id": product["context_id"],
+                    "experiment_uuid": uuid, "capture_id": product["capture"].get("capture_id", ""),
+                    "group_id": None, "state": "DELIVERED", "created_utc": product["created_utc"],
+                    "nbytes": sum(b.nbytes for b in buffers.values()), "path": f"fake/{job_id}"})
+        return experiments
+
     def sync(self, context_id: str) -> list[dict]:
         """ Measurement jobs of a context that are not acknowledged. """
-        return [self.job_status(job_id) | {"capture_id": product["capture"].get("capture_id", "")}
-                for job_id, (product, _) in self.products.items()
-                if product["context_id"] == context_id and self.jobs[job_id].state != "ACKED"]
+        return [self.job_status(job.job_id) | {"capture_id": job.capture_id}
+                for job in self.jobs.values()
+                if getattr(job, "context_id", None) == context_id and job.state != "ACKED"]
 
     # products
     def _product(self, job_id: str, context_id: str, capture: Mapping, recipe: Mapping):

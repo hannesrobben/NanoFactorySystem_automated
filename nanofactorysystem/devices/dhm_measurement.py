@@ -306,10 +306,7 @@ class ServiceDhmAdapter:
         if handle.state in ("FAILED", "ABORTED"):
             self.pending.pop(handle.job_id, None)
             raise RuntimeError(f"DHM job {handle.job_id} {handle.state}: {handle.error}")
-        header, buffers = self.client.result(handle.job_id)
-        product = header.get("product_set", header)
-        order = [d["name"] for d in (product.get("reconstruction") or {}).get("buffers", [])] or list(buffers)
-        return product, [(name, buffers[name]) for name in order if name in buffers]
+        return self.fetch_result(handle.job_id)
 
     def acknowledge(self, job_id: str) -> None:
         """ Tell the DHM-PC that the result is stored here. """
@@ -317,10 +314,25 @@ class ServiceDhmAdapter:
         self.pending.pop(job_id, None)
 
     def sync(self, experiment_uuid: str) -> list[dict]:
-        """ Jobs of the open context that are not acknowledged (restart, design §7). """
+        """ Jobs of the experiment's context that are not acknowledged (restart, design §7). """
         if self.context_id is None:
             self.open_experiment(experiment_uuid)
         return self.client.sync(self.context_id)
+
+    def orphans(self, experiment_uuid: str) -> list[dict]:
+        """ Products of the experiment that were delivered but never acknowledged (SI4, T106).
+
+        Read from the service's result store, so they survive a restart of
+        the service; nothing is deleted.
+        """
+        return list(self.client.orphans(experiment_uuid).get(experiment_uuid, []))
+
+    def fetch_result(self, job_id: str):
+        """ ``(ProductSet header, [(name, array), ...])`` of a job by id (recovery, T106). """
+        header, buffers = self.client.result(job_id)
+        product = header.get("product_set", header)
+        order = [d["name"] for d in (product.get("reconstruction") or {}).get("buffers", [])] or list(buffers)
+        return product, [(name, buffers[name]) for name in order if name in buffers]
 
     def parameters(self) -> dict[str, Any]:
         """ Connection and service information (for ``data/dhm.json``). """
