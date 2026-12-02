@@ -16,6 +16,7 @@ from scidatacontainer import Container
 from .backends import BackendLike, resolve_backend
 from .config import sysConfig, popargs, ConfigDefaults
 from .devices import Camera, Dhm, A3200
+from .devices.dhm_measurement import LegacyDhmAdapter
 from .parameter import Parameter
 from .tools import Transform
 
@@ -97,8 +98,11 @@ class System(Parameter):
             if not self.dhm.opened:
                 self.log.error("Can't connect to holographic microscope!")
                 raise RuntimeError("Can't connect to holographic microscope!")
+            # Measurement role used by Experiment (T82); the service adapter follows in T84
+            self.dhm_measurement = LegacyDhmAdapter(self.dhm, self.log)
         else:
             self.dhm = None
+            self.dhm_measurement = None
 
         # Initialize the Aerotech A3200 controller
         args = popargs(kwargs, ("attenuator", "controller"))

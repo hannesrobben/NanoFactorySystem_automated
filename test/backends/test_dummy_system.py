@@ -70,6 +70,7 @@ def test_system_roles(test_config, dummy_backend):
         assert isinstance(system.controller.attenuator, protocols.AttenuatorRole)
         assert isinstance(system.camera, protocols.CameraRole)
         assert isinstance(system.dhm, protocols.DhmRole)
+        assert isinstance(system.dhm_measurement, protocols.DhmMeasurement)
 
 
 def test_close_finishes_when_the_home_move_fails(test_config, dummy_backend, caplog):

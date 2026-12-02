@@ -3636,3 +3636,16 @@ Format and rules: see "Work log (mandatory)" in CLAUDE.md.
 - **Tests:** `python -m pytest test/test_aerobasic`: all new tests pass; the two golden failures are the pre-existing T207 ones (unchanged)
 - **Commits:** `9033dc4` fix(drawings): derive the Fresnel zone height from wavelength and index [T190]
 - **Follow-ups:** T208; exact (non-paraxial) profile stays F43
+
+### 2026-12-02 16:36 CET — [T82] Role protocol DhmMeasurement and legacy adapter
+- **Status:** done
+- **Changes:**
+  - `nanofactorysystem/backends/protocols.py`: role protocol `DhmMeasurement`.
+  - `nanofactorysystem/devices/dhm_measurement.py` (new): `LegacyDhmAdapter`, `LegacyDhmJob`.
+  - `nanofactorysystem/system.py`: `System.dhm_measurement` (adapter or None).
+  - `nanofactorysystem/experiment.py`: `opl_scan` and the DHM capture call the role; unused `optImageMedian` import removed.
+  - `test/backends/test_dhm_measurement.py` (new): 4 tests; `test/backends/test_dummy_system.py`: role check.
+  - `TODO.md`: T82 in Done. `WORKLOG.md`: this entry.
+- **Tests:** `python -m pytest` (conda env `NanoFactorySystem`): 816 passed, 15 skipped, 3 failed — the 3 known failures (`test_main_png` environment, golden programs `binary_grating_ifov_63x` / `rectangle2d_ifov_20x`, T207); golden command logs pass; new tests 4 passed.
+- **Commits:** `6a24226` refactor(dhm): let Experiment measure through the DhmMeasurement role [T82], plus this docs(todo) commit.
+- **Follow-ups:** T84 adds `ServiceDhmAdapter` on `dhmconnect.client` behind the same role. No operation change (legacy behaviour identical).
