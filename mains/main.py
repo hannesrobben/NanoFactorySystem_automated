@@ -42,7 +42,6 @@ never inside Seafile/OneDrive/Dropbox).
 import argparse
 import dataclasses
 import datetime
-import sys
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Optional
@@ -347,13 +346,12 @@ def task_overview(session: Session) -> list[dict]:
 
 
 def task_analyse(session: Session) -> Optional[Path]:
-    """ Read an experiment file, store an analysis result and unpack it (analysis/ tools). """
+    """ Read an experiment file, store an analysis result and unpack it (``nanofactorysystem.storage``). """
 
     folder = ANALYSE_FOLDER or session.last_experiment
     if folder is None:
         raise ValueError("Set ANALYSE_FOLDER to an experiment folder.")
-    sys.path.insert(0, str(REPOSITORY / "analysis"))
-    from experiment_analysis import ExperimentFile, unpack_experiment
+    from nanofactorysystem.storage import ExperimentFile, unpack_experiment
 
     experiment = ExperimentFile(folder)
     print(experiment.summary_table())

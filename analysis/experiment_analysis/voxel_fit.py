@@ -500,7 +500,7 @@ def store_fit(experiment, fits: dict[str, Union[FitResult, str]], points: VoxelP
         HDF5 path of the result.
     """
 
-    from .access import ExperimentFile
+    from nanofactorysystem.storage.experiment_file import ExperimentFile
 
     exp = experiment if isinstance(experiment, ExperimentFile) else ExperimentFile(experiment)
     report: dict[str, Any] = {k: (f.to_json() if isinstance(f, FitResult) else {"error": f}) for k, f in fits.items()}

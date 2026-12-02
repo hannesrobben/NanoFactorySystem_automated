@@ -24,7 +24,6 @@ What is exercised (check the points in CHECKLIST after the run):
   ``mains/restart_experiment.py`` (T50)
 """
 import dataclasses
-import sys
 from pathlib import Path
 from typing import Optional
 
@@ -135,9 +134,8 @@ def slicer_spec(center: Point2D = SLICER_CENTER) -> ExperimentSpec:
 def unpack(folder: Path) -> Optional[Path]:
     """ Unpack ``experiment.h5`` of an experiment into ``<folder>/unpacked`` with the analysis tools (T66). """
 
-    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "analysis"))
     try:
-        from experiment_analysis import unpack_experiment
+        from nanofactorysystem.storage import unpack_experiment
     except ImportError as error:
         print(f"Analysis tools not found, {folder} is not unpacked: {error}")
         return None
