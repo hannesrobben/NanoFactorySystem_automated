@@ -47,8 +47,11 @@ class DhmRecipe:
     """ Recipe of one DHM capture (fields and defaults of design §5).
 
     ``n_frames = None`` means the legacy count of the structure kind and phase
-    (:func:`legacy_n_frames`). ``group`` is the ``GroupSpec`` of the plan
-    generator, or None for one capture at the structure center.
+    (:func:`legacy_n_frames`). ``group`` holds the settings of the plan
+    generator (``fov_um`` and ``size_um`` required, ``PlanSettings`` fields,
+    ``seed``, ``single_shot``; T86), or None for one capture per position.
+    ``wait_for_evaluation = true`` (unknown key, kept in ``extra`` and sent)
+    makes the print wait for the result of each capture (SI2, OM2).
     """
 
     mode: str = "legacy_raw"

@@ -57,28 +57,27 @@ def test_legacy_mode_lists_ignored_fields():
 
 
 @pytest.mark.slow
-def test_recipes_in_a_dry_run(test_config, dummy_backend, no_sleep, tmp_path):
+def test_recipes_in_a_dry_run(test_config, dummy_backend, no_sleep, tmp_path, dhm_registry, dhm_service_args):
     """ A spec with recipes: the set is stored, `off` skips captures, `n_frames` replaces the count. """
     import matplotlib
     matplotlib.use("Agg")
     from nanofactorysystem.aerobasic.programs.drawings.lines import Rectangle3D
     from nanofactorysystem.devices.coordinate_system import Point2D, Point3D
-    from nanofactorysystem.experiment_spec import ExperimentSpec, StructureSpec, default_sys_args, run_experiment
+    from nanofactorysystem.experiment_spec import ExperimentSpec, StructureSpec, run_experiment
     from nanofactorysystem.storage import ExperimentStore
 
     recipes = RecipeSet(default=DhmRecipe(mode="products", n_frames=2), phases={"layer": {"mode": "off"}},
                         structures={"rect": {"wait_for_evaluation": False}})
-    sys_args = default_sys_args()
-    sys_args["dhm_service"] = {"usage": True, "fakeShape": [4, 4], "pollInterval": 0.0}
     spec = ExperimentSpec(
         name="recipe_test", objective="Zeiss 20x", center=Point2D(1310, 19500), grid=(1, 1), skip_corner=True,
-        sys_args=sys_args, dhm_recipes=recipes.to_dict(),
+        sys_args=dhm_service_args(fakeShape=[4, 4]), dhm_recipes=recipes.to_dict(), materials={"resin": "ResinDHM"},
         structures=[StructureSpec("rect", Rectangle3D(Point3D(0, 0, -1), 20, 20, 2, hatch_size=2.0,
                                                       slice_size=1.0, velocity=1000, acceleration=500))])
     assert ExperimentSpec.from_json(spec.to_json()).dhm_recipes == recipes.to_dict()
     folder = run_experiment(spec, user="Test", resin_edges=[[5720, 22330], [-3333, 22420], [1660, 17212],
                                                             [1200, 27190]],
-                            path=tmp_path / "out", backend=dummy_backend, plane=dummy_backend.world.sample.plane())
+                            path=tmp_path / "out", backend=dummy_backend, plane=dummy_backend.world.sample.plane(),
+                            material_registry=dhm_registry)
     store = ExperimentStore.open(folder)
     assert RecipeSet.from_dict(store.read_dhm_recipes()) == recipes
     captures = [c for c in store.read().captures if c.kind == "dhm"]
