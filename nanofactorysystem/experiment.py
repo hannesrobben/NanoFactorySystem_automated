@@ -63,6 +63,7 @@ from nanofactorysystem.storage.substrate_store import (SubstrateRecord, Substrat
 from nanofactorysystem.storage import schema
 from nanofactorysystem.layout import draw_layout, experiment_layout
 from nanofactorysystem.storage.experiment_store import STRUCTURE_PROGRAM_MODES
+from nanofactorysystem.dhm_recovery import recover_dhm_orphans
 from nanofactorysystem.measurement import DhmRecipe, RecipeSet
 from nanofactorysystem.voxel.materials import MaterialRegistry, material_names, unregistered_snapshot
 from nanofactorysystem.utils.visualization import read_file, plot_movements
@@ -2533,6 +2534,7 @@ class Experiment(object):
         structures = [s for s in record.structures if s.type != "DIRECT" and s.name in configs]
         if not structures:
             raise ValueError("No programs: the experiment has no built structures to restart.")
+        self.recover_dhm_results(reason="restart")
         self.structure_configs = [configs[s.name] for s in structures]
         if self.overview_capture and self.store.read_overview("before") is None:
             self.capture_overview("before")
@@ -2833,6 +2835,26 @@ class Experiment(object):
 
     _SERVICE_PHASES = {"before": "before_print", "layer": "in_situ", "after": "after_print"}
 
+    def recover_dhm_results(self, reason: str = "restart"):
+        """ Store and acknowledge DHM results an earlier run did not acknowledge (T106, SI4).
+
+        Runs once per session, on :meth:`restart_experiment` or on the first
+        connection to the DHM service; does nothing in the legacy mode.
+
+        Returns
+        -------
+        RecoveryReport or None
+            None if the DHM service is not used or the recovery already ran.
+        """
+
+        dhm = self.system.dhm_measurement
+        if dhm is None or dhm.mode == "legacy_raw" or getattr(self, "_dhm_recovered", False):
+            return None
+        self._dhm_recovered = True
+        if dhm.context_id is None:
+            dhm.open_experiment(self.qr_text, self.experiment_label)
+        return recover_dhm_orphans(self.store, dhm, self.qr_text, reason=reason, logger=self.log)
+
     def _measure_with_service(self, dhm, capture: CaptureRecord, n_frames: int,
                               recipe: Optional[DhmRecipe] = None) -> dict:
         """ One DHM capture through the DHM service, synchronously (T84).
@@ -2857,6 +2879,7 @@ class Experiment(object):
 
         if dhm.context_id is None:
             dhm.open_experiment(self.qr_text, self.experiment_label)
+            self.recover_dhm_results(reason="reconnect")
         actual = capture.actual_um or {}
         commanded = capture.commanded_um
         recipe = (recipe or DhmRecipe(mode=dhm.mode)).to_message(int(n_frames))
