@@ -1770,8 +1770,8 @@ class Experiment(object):
         Mosaic
         """
 
-        camera = self.system.camera
-        width, height = int(camera.device["Width"]), int(camera.device["Height"])
+        camera = self.system.camera_service
+        width, height = int(camera.get("Width")), int(camera.get("Height"))
         pixel_matrix = np.array(self.system.transform.P2D, dtype=float)
         lower, upper = self.overview_area()
         positions = grid_positions(lower, upper, field_of_view_um(pixel_matrix, width, height), overlap)
@@ -1781,7 +1781,7 @@ class Experiment(object):
         for x, y in positions:
             self.a3200.api.LINEAR(A=0.0, B=0.0, F=20)
             self.a3200.api.LINEAR(X=x / 1000, Y=y / 1000, F=20)
-            images.append(np.asarray(camera.getimage()))
+            images.append(np.asarray(camera.snapshot(requested_by="overview").image))
         mosaic = stitch(images, positions, pixel_matrix, self.overview_pixel_um)
         metadata = {"origin_um": np.asarray(mosaic.origin_um), "pixel_matrix_um": mosaic.pixel_matrix_um,
                     "positions_um": np.asarray(positions), "area_um": np.array([lower, upper]),
@@ -2906,7 +2906,7 @@ class Experiment(object):
             # Take camera image (only on request, camera_capture)
             if self.camera_capture:
                 capture = record("camera", 1)
-                camera_container = self.system.camera.container(loc=actual)
+                camera_container = self.system.camera_service.container(loc=actual, requested_by="measure")
                 self.store.add_capture(capture, camera_container["meas/image.png"],
                                        device=camera_container["data/camera.json"])
                 camera_container["data/capture.json"] = capture.to_dict()

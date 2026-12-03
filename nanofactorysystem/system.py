@@ -88,6 +88,9 @@ class System(Parameter):
         if not self.camera.opened:
             self.log.error("Can't connect to camera!")
             raise RuntimeError("Can't connect to camera!")
+        # The single owner of the camera driver (T93); direct mode (no thread) until a feed starts
+        from .camera.service import CameraService
+        self.camera_service = CameraService(self.camera, logger=self.log)
 
         # Initialize the LyncéeTec DHM
         args = popargs(kwargs, "dhm")
@@ -166,6 +169,7 @@ class System(Parameter):
             self.dhm.close()
         elif self.dhm_measurement is not None:
             self.dhm_measurement.close()
+        self.camera_service.close()  # stops a running feed before the camera is closed (T93)
         self.camera["AcquisitionMode"] = "Continuous"
         program_dir = self.backend.program_dir()
         log_dir = self.log_dir if self.log_dir is not None else program_dir
@@ -290,14 +294,14 @@ class System(Parameter):
 
         """ Get a camera image and return an image container. """
 
-        return self.camera.container(loc=self.current_pos())
+        return self.camera_service.container(loc=self.current_pos(), requested_by="system")
 
     def optexpose(self, level=127):
 
         """ Set exposure time for given mean value of the image content.
         """
 
-        return self.camera.optexpose(level)
+        return self.camera_service.optimise_exposure(level)
 
     def polyline(self, line, power, speed, dia):
 
