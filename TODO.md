@@ -576,6 +576,16 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
       the parameter set once per `config_hash` (T79) and refuses to measure with an unknown configuration;
     - dummy test on the fake service.
 
+- [ ] T211: Let a DHM recipe ask for the stability map (found during DHMConnect DL-A3c) [phase: B]
+  - Priority: low
+  - Size: S
+  - Depends on: DHMConnect DL-A3c (done 2026-12-03, `MeasurementRecipe` 1.1)
+  - Background: `MeasurementRecipe` 1.1 accepts the output `"stability"` (|⟨U⟩| / ⟨|U|⟩ per pixel, float32, OffAxisHolo
+    K24); `DhmRecipe.products` only knows `phase`, `intensity`, `field`, so nanofactorysystem cannot ask for it.
+  - Done when: `DhmRecipe.products` accepts `stability` (→ output `"stability"`), the message carries
+    `schema_version` 1.1 only when it is used (or always, after re-vendoring the DHMConnect examples), the stored
+    product keeps the buffer, and a dummy test on the fake service checks it.
+
 - [ ] T207: Golden IFOV programs differ in the last digit of the `$AO[0].A` power value between Python environments (found during T205) [phase: B]
   - Priority: low
   - Size: S
