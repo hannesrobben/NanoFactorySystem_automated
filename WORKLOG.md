@@ -3849,3 +3849,15 @@ Format and rules: see "Work log (mandatory)" in CLAUDE.md.
 - **Tests:** full `python -m pytest`: 934 passed, 18 skipped, 3 failed (known: `test_main_png`, golden `binary_grating_ifov_63x`, `rectangle2d_ifov_20x`, T207); the camera service tests passed 3 times in a row (threads).
 - **Commits:** `2254011` feat(camera): add a camera service as the single owner of the driver [T93], `8fb7431` docs(camera): describe the camera service [T93], plus this docs(todo) commit.
 - **Follow-ups:** lab check A9.8 (mvIMPACT from a second thread is not tested without the device). No operation change: the feed is off unless started; T95 adds `Experiment(camera_feed=)`, T94 the recordings. `Frame.time_utc` uses the real clock (the design's virtual clock of the dummy backend is not wired; the `clock=` argument allows it).
+
+### 2026-12-03 07:28 CET — [T95] Live feed interface
+- **Status:** done (lab check A9.9 open)
+- **Changes:**
+  - `nanofactorysystem/experiment.py`: `camera_feed` argument (`FeedSettings`, dict or True), `_feed_settings`, property `Experiment.camera` (the system's camera service).
+  - `test/test_live_feed.py` (new): 3 tests (frames during a dry-run print, no thread without feed, argument forms).
+  - `CLAUDE.md`, `test/README.md`.
+  - `TODO.md`: T95 to Done. `WORKLOG.md`: this entry.
+  - `_system/OPERATION_CHANGES.md`, `.de.md` (outside Git): entry T93 / T95; `_system/LAB_PC_CHECKS.md`, `.de.md`: new row A9.9.
+- **Tests:** full `python -m pytest`: 937 passed, 18 skipped, 3 failed (known, T207); feed tests passed 3 times in a row.
+- **Commits:** `afc7c2c` feat(experiment): start a live camera feed with camera_feed= [T95], `80cce3a` docs(camera): document the camera_feed option [T95], plus this docs(todo) commit.
+- **Follow-ups:** `camera_feed` is not stored with the experiment and not part of `ExperimentSpec` (a viewing choice per session); T94 (recording) builds on the subscription.
