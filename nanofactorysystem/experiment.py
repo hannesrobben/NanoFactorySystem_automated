@@ -779,7 +779,7 @@ class Experiment(object):
     def _write_summary(self) -> dict:
         """ Write the experiment summary into the file and as ``experiment_summary.json``; return it. """
 
-        data = summary(self.store.read(include_captures=False))
+        data = summary(self.store.read(include_captures=False), self.store.dhm_coverage())
         self.store.write_summary(data)
         write_json(self.path / SUMMARY_NAME, data)
         return data
@@ -787,7 +787,7 @@ class Experiment(object):
     def log_summary(self) -> None:
         """ Write the experiment summary as table to the log. """
 
-        self.log.info("Experiment summary:\n" + format_table(summary(self.store.read())))
+        self.log.info("Experiment summary:\n" + format_table(summary(self.store.read(), self.store.dhm_coverage())))
 
     def _save_exp_dict(self):
         """ Write the JSON copies (experiment dictionary, structures) from the experiment file. """
@@ -2883,6 +2883,12 @@ class Experiment(object):
             flow = self._service_flow(dhm)
             flow.collect(wait=False)
             if not flow.ready(recipe.unavailable, structure):
+                # recorded for the coverage in the summary (T209)
+                self.store.record_dhm_skip(
+                    structure=structure, phase=phase, layer_id=int(layer_id),
+                    captures=0 if recipe.group else len(offsets),
+                    groups=(1 if recipe.group else 0) + self._background_groups(structure, phase, recipe),
+                    reason=flow.lost_reason or "DHM service unreachable")
                 dhm = flow = None
         if flow is not None:
             move, group_record = self._group_helpers(structure, phase, layer_id, dhm_image_count)
@@ -3034,6 +3040,14 @@ class Experiment(object):
                                   layer_recipe=layer_recipe, move=move, record=record)
         else:
             flow.background(structure=structure, position_um=move(*center_um), n_frames=n_frames)
+
+    def _background_groups(self, structure: str, phase: str, recipe: DhmRecipe) -> int:
+        """ 1 if :meth:`_dhm_background` would take a background group for this capture, else 0 (T209). """
+
+        if phase != "before" or (recipe.background or {}).get("policy") != "per_structure":
+            return 0
+        layer_recipe = recipe if self.dhm_recipes is None else self.dhm_recipes.resolve(structure, "layer")
+        return int(bool(layer_recipe.group) and layer_recipe.mode != "off")
 
     def _dhm_used(self) -> bool:
         """ True if any capture of the planned structures uses the DHM (a recipe other than ``off``). """
