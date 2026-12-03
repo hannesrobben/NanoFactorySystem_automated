@@ -391,9 +391,19 @@ class DrawableObject(abc.ABC):
         arguments, _ = self._collect_init_args()
         return arguments
 
+    @classmethod
+    def _json_parameters(cls) -> list[str]:
+        """ Names of the constructor parameters stored by :meth:`to_json` (default: the named ones of ``__init__``).
+
+        A class whose ``__init__`` forwards ``**kwargs`` to a base class
+        extends this list with the parameters of that base (T208).
+        """
+
+        return _init_parameters(cls)
+
     def _collect_init_args(self) -> tuple[dict[str, Any], list[str]]:
         arguments, missing = {}, []
-        for name in _init_parameters(type(self)):
+        for name in self._json_parameters():
             if name in self._json_skip:
                 missing.append(name)
                 continue
@@ -501,13 +511,34 @@ def decode_json_value(value) -> Any:
     return {k: decode_json_value(v) for k, v in value.items()}
 
 
+def _required_parameters(cls) -> list[str]:
+    """ Parameters without default of ``cls.__init__`` and, while it forwards ``**kwargs``, of its bases. """
+
+    required = []
+    for klass in cls.__mro__:
+        if "__init__" not in vars(klass):
+            continue
+        parameters = inspect.signature(klass.__init__).parameters.values()
+        required += [p.name for p in parameters if p.name != "self" and p.default is p.empty
+                     and p.kind not in (p.VAR_POSITIONAL, p.VAR_KEYWORD) and p.name not in required]
+        if not any(p.kind == p.VAR_KEYWORD for p in parameters):
+            break
+    return required
+
+
+#: Module of the height-function structures (their JSON form before T208 did not name it)
+HEIGHT_FUNCTION_MODULE = "nanofactorysystem.aerobasic.programs.drawings.height_function_structures.structures"
+
+
 def structure_from_json(data: dict[str, Any]) -> "DrawableObject":
     """ Rebuild a structure from :meth:`DrawableObject.to_json`.
 
     Parameters
     ----------
     data : dict
-        JSON form of the structure (with ``__module__``, written since T56).
+        JSON form of the structure (with ``__module__``, written since T56;
+        height-function structures since T208, older ones are recognised by
+        their ``tiles`` and fail with the list of arguments that were not stored).
 
     Returns
     -------
@@ -520,13 +551,15 @@ def structure_from_json(data: dict[str, Any]) -> "DrawableObject":
         missing.
     """
 
+    if "__module__" not in data and "tiles" in data:
+        # height-function structures written before T208 had no __module__ (and only the subclass arguments)
+        data = {**data, "__module__": HEIGHT_FUNCTION_MODULE}
     if "__module__" not in data:
         raise ValueError(f"Cannot rebuild {data.get('__class__')}: the JSON form has no __module__ (written "
                          f"before T56).")
     cls = _import(f"{data['__module__']}.{data['__class__']}")
     arguments = {name: decode_json_value(value) for name, value in data["__init__"].items()}
-    required = [p.name for p in inspect.signature(cls.__init__).parameters.values()
-                if p.name != "self" and p.default is p.empty and p.kind not in (p.VAR_POSITIONAL, p.VAR_KEYWORD)]
+    required = _required_parameters(cls)
     lacking = [name for name in required if name not in arguments]
     if lacking:
         raise ValueError(f"Cannot rebuild {cls.__name__}: the arguments {lacking} were not stored.")

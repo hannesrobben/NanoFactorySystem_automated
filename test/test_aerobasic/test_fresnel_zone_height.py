@@ -52,10 +52,12 @@ def test_structure_derives_the_height_and_round_trips():
     lens = FresnelLens(Point3D(0, 0, 0), 50, 50, FOCAL_UM, WAVELENGTH_UM, n_structure=N_STRUCTURE,
                        n_surround=N_SURROUND, **process)
     assert lens.height == pytest.approx(WAVELENGTH_UM / 0.52)
-    # the indices are part of the stored constructor arguments (the JSON form of height-function structures
-    # cannot be rebuilt yet: T208)
+    # the indices are part of the stored constructor arguments; the JSON form rebuilds the lens (T208)
     args = lens._init_args()
     assert args["n_structure"] == N_STRUCTURE and args["n_surround"] == N_SURROUND
     assert args["height"] == pytest.approx(lens.height)
+    from nanofactorysystem.aerobasic.programs.drawings.base import structure_from_json
+    rebuilt = structure_from_json(lens.to_json())
+    assert (rebuilt.height, rebuilt.n_structure, rebuilt.n_surround) == (lens.height, N_STRUCTURE, N_SURROUND)
     with pytest.raises(ValueError, match="height or both"):
         FresnelLens(Point3D(0, 0, 0), 50, 50, FOCAL_UM, WAVELENGTH_UM, **process)
