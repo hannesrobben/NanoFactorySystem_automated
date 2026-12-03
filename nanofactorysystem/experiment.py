@@ -135,6 +135,21 @@ class ProgramSource(Enum):
         return cls[text.upper()] if text.upper() in cls.__members__ else cls(text.lower())
 
 
+
+def _feed_settings(camera_feed):
+    """ ``FeedSettings`` from the ``camera_feed`` argument of :class:`Experiment` (None: no feed, T95). """
+
+    if camera_feed is None or camera_feed is False:
+        return None
+    from nanofactorysystem.camera.service import FeedSettings
+    if camera_feed is True:
+        return FeedSettings()
+    if isinstance(camera_feed, FeedSettings):
+        return camera_feed
+    if isinstance(camera_feed, dict):
+        return FeedSettings(**camera_feed)
+    raise TypeError(f"camera_feed must be FeedSettings, a dict or a bool, not {type(camera_feed).__name__}")
+
 class Experiment(object):
     def __init__(self,
                  path: Optional[Path],
@@ -178,6 +193,7 @@ class Experiment(object):
                  allow_synced_root: bool = False,
                  tilt_warning_um: float = 1.0,
                  camera_capture: bool = False,
+                 camera_feed=None,
                  program_source: ProgramSource | str = ProgramSource.DRAWING,
                  materials: Optional[dict[str, str]] = None,
                  material_registry=None,
@@ -246,6 +262,12 @@ class Experiment(object):
             Take camera images before, during and after printing (in
             ``measure()``). Off by default; it is an experiment choice and
             therefore an argument here, not a camera setting in ``sys_args``.
+        camera_feed : FeedSettings, dict or bool, optional
+            Start the live camera feed (T95, ``docs/design/CAMERA_LIVE.md`` §6) as soon as the system is
+            open: a ``camera.service.FeedSettings``, its fields as dict, or True for the defaults (5 fps,
+            exposure following the measurement exposure). Consumers subscribe with
+            ``experiment.camera.subscribe(max_fps=…)``; the feed stops when the experiment closes. Default
+            None: no camera thread runs, nothing changes.
         program_source : ProgramSource or str
             Where the programs of the structures come from; stored with the
             experiment.
@@ -485,6 +507,9 @@ class Experiment(object):
         self.log.info("Initialize system object...")
         self.system = System(user, objective, logger, backend=backend, **self.sys_args)
         self.system.log_dir = self.path  # A3200.log belongs to the experiment
+        feed = _feed_settings(camera_feed)
+        if feed is not None:
+            self.system.camera_service.start_feed(feed)
 
         # Set default laser power
         self.system.controller.power(default_power)
@@ -538,6 +563,12 @@ class Experiment(object):
 
     def __enter__(self):
         return self
+
+    @property
+    def camera(self):
+        """ The camera service of the system (``System.camera_service``, T93): ``subscribe``, ``latest``, … """
+
+        return self.system.camera_service
 
     def __exit__(self, errtype, value, traceback):
         try:
