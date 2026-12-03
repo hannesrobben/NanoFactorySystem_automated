@@ -3834,3 +3834,18 @@ Format and rules: see "Work log (mandatory)" in CLAUDE.md.
 - **Tests:** full `python -m pytest`: 923 passed, 18 skipped, 3 failed (known: `test_main_png`, golden `binary_grating_ifov_63x`, `rectangle2d_ifov_20x`, T207).
 - **Commits:** `68a2650` feat(layout): add one layout tree for substrate, experiment and fields [T184], `1f9e66f` docs(layout): describe the layout tree [T184], plus this docs(todo) commit.
 - **Follow-ups:** no operation change (areas and stored files identical). T185 (relative `sample` export) can build on the tree once T183 is decided. `FieldLayout` is not yet attached to experiments automatically (`ExperimentLayout.fields` is filled by the caller with `field_layout`).
+
+### 2026-12-03 07:17 CET — [T93] Camera service with one owner
+- **Status:** done (lab check A9.8 open)
+- **Changes:**
+  - `nanofactorysystem/camera/service.py` (new): `CameraService` (direct / threaded mode, `container`, `snapshot`, `optimise_exposure`, `apply`, `get`, `start_feed`, `stop_feed`, `latest`, `subscribe`, `close`), `Frame`, `FeedSettings`, `Subscription`.
+  - `nanofactorysystem/system.py`: `camera_service` created after the camera; `getimage()`, `optexpose()` and `close()` go through it.
+  - `nanofactorysystem/experiment.py`: `measure()` (camera_capture) and the overview take their images through the service.
+  - `nanofactorysystem/devices/camera.py`: `container(img=)` uses an image grabbed before.
+  - `test/devices/test_camera_service.py` (new): 11 tests (real thread on the dummy camera).
+  - `CLAUDE.md`, `docs/design/CAMERA_LIVE.md` (implementation note §3), `test/README.md`.
+  - `TODO.md`: T93 to Done. `WORKLOG.md`: this entry.
+  - `_system/LAB_PC_CHECKS.md`, `.de.md` (outside Git): new row A9.8.
+- **Tests:** full `python -m pytest`: 934 passed, 18 skipped, 3 failed (known: `test_main_png`, golden `binary_grating_ifov_63x`, `rectangle2d_ifov_20x`, T207); the camera service tests passed 3 times in a row (threads).
+- **Commits:** `2254011` feat(camera): add a camera service as the single owner of the driver [T93], `8fb7431` docs(camera): describe the camera service [T93], plus this docs(todo) commit.
+- **Follow-ups:** lab check A9.8 (mvIMPACT from a second thread is not tested without the device). No operation change: the feed is off unless started; T95 adds `Experiment(camera_feed=)`, T94 the recordings. `Frame.time_utc` uses the real clock (the design's virtual clock of the dummy backend is not wired; the `clock=` argument allows it).
