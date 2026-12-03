@@ -3888,3 +3888,15 @@ Format and rules: see "Work log (mandatory)" in CLAUDE.md.
 - **Tests:** targeted (rule of 2026-12-03): `test/storage` + `test/test_experiment.py` 140 passed, 1 skipped; `test/integration/test_dry_run_dhm_service.py` 7 passed. No full run (change limited to storage / summary).
 - **Commits:** `3d3277c` feat(storage): count the DHM coverage per structure in the summary [T209], `7655306` feat(experiment): record skipped DHM captures and write the coverage [T209], `41e08c5` test(storage): check the DHM coverage counts and the lost-service dry run [T209], `3d8887d` docs(storage): describe /dhm_skips and the DHM coverage of the summary [T209], plus this docs(todo) commit.
 - **Follow-ups:** with `unavailable = "abort"` the print stops, so the structures not printed yet have no planned captures (the coverage counts what was planned up to the stop). The summary is written after each structure, so a skip in the last structure appears at its end.
+
+### 2026-12-03 11:18 CET — [T208] Rebuild height-function structures from their JSON form
+- **Status:** done
+- **Changes:**
+  - `nanofactorysystem/aerobasic/programs/drawings/base.py`: hook `DrawableObject._json_parameters()`, `_required_parameters()` (required arguments along a `**kwargs` chain), `HEIGHT_FUNCTION_MODULE`; `structure_from_json` accepts the pre-T208 height-function form and names the arguments that were not stored.
+  - `nanofactorysystem/aerobasic/programs/drawings/height_function_structures/structures.py`: `to_json()` on the base form (keys `number tiles`, `tiles` kept), `_json_parameters()` adds the forwarded base arguments, `_json_attributes` of `BinaryGrating` (duty cycle as given) and `CustomHeightFunctionStructure` (z range), `fov_size` kept as tuple.
+  - `test/test_aerobasic/test_height_function_json.py` (new): 10 tests. `test/test_aerobasic/test_fresnel_zone_height.py`: lens round trip. `test/README.md`.
+  - `TODO.md`: T208 to Done. `WORKLOG.md`: this entry.
+  - `_system/OPERATION_CHANGES.md`, `.de.md` (outside Git): entry T208.
+- **Tests:** targeted: `test/test_aerobasic`, `test/test_experiment_spec_json.py`, `test/storage/test_summary.py` 131 passed, 2 failed (known golden failures T207); `test/integration/test_experiment_chain.py`, `test_ported_scripts.py`, `test/test_layout_tree.py`, `test/test_ui_meta.py` 84 passed.
+- **Commits:** `f80193f` fix(drawings): rebuild height-function structures from their JSON form [T208], `bad897c` test(drawings): round trip of every height-function structure [T208], plus this docs(todo) commit.
+- **Follow-ups:** experiment files written before T208 still cannot rebuild their gratings / lenses (the hatching, slicing and motion arguments were never stored); a callable `aperture` or custom height function stays `__missing__` (as for every structure).
