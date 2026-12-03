@@ -3821,3 +3821,16 @@ Format and rules: see "Work log (mandatory)" in CLAUDE.md.
 - **Tests:** full `python -m pytest` (conda env NanoFactorySystem): 902 passed, 18 skipped, 3 failed (known: `test_main_png`, golden `binary_grating_ifov_63x`, `rectangle2d_ifov_20x`, T207); 14 setup errors in that run came from `-p no:logging` (no `caplog` fixture) and pass when rerun without it (`--lf`: 14 passed, the same 3 known failures).
 - **Commits:** `622b2da` feat(core): add progress and cancel to long core calls [T187], `8da2e6c` docs(core): document progress and cancel of long calls [T187], plus this docs(todo) commit.
 - **Follow-ups:** no operation change for the operator (new optional arguments for the GUI only); the GUIs (L10, F15) wire them to worker threads.
+
+### 2026-12-03 07:03 CET — [T184] One layout model for substrate, experiment and structures
+- **Status:** done
+- **Changes:**
+  - `nanofactorysystem/layout.py`: `Rect`, `Marker`, `FieldLayout`, `FieldCellLayout`, `SubstrateLayout`, `grid_size`, `layout_from_record`, `plan_substrate_layout`, `field_layout`; `ExperimentLayout.size_um`, `fields`, `rect`, `markers`, `occupied`; `experiment_layout` built on `layout_from_record`.
+  - `nanofactorysystem/substrate_plan.py`: `Area.from_rect` / `rect` (overlap and inside through `Rect`); `experiment_area` from `spec_layout(...).occupied(marker_clearance(spec))`.
+  - `nanofactorysystem/storage/substrate_store.py`: `layout_area_um` from `layout_from_record(...).occupied(...)`.
+  - `test/test_layout_tree.py` (new): 7 tests (former formulas kept in the test, bit-identical on all example specs and both marker cases; stored areas; spec vs stored; markers; `Rect`; substrate plan; field adapter).
+  - `CLAUDE.md`: `layout.py` bullet. `test/README.md`: new row.
+  - `TODO.md`: T184 to Done. `WORKLOG.md`: this entry.
+- **Tests:** full `python -m pytest`: 923 passed, 18 skipped, 3 failed (known: `test_main_png`, golden `binary_grating_ifov_63x`, `rectangle2d_ifov_20x`, T207).
+- **Commits:** `68a2650` feat(layout): add one layout tree for substrate, experiment and fields [T184], `1f9e66f` docs(layout): describe the layout tree [T184], plus this docs(todo) commit.
+- **Follow-ups:** no operation change (areas and stored files identical). T185 (relative `sample` export) can build on the tree once T183 is decided. `FieldLayout` is not yet attached to experiments automatically (`ExperimentLayout.fields` is filled by the caller with `field_layout`).

@@ -154,15 +154,28 @@ class Area:
     lower: tuple[float, float]
     upper: tuple[float, float]
 
+    @classmethod
+    def from_rect(cls, name: str, rect) -> "Area":
+        """ Named area from a :class:`nanofactorysystem.layout.Rect` (T184). """
+
+        return cls(name, tuple(rect.lower), tuple(rect.upper))
+
+    @property
+    def rect(self):
+        """ The rectangle as :class:`nanofactorysystem.layout.Rect` (the one rectangle type, T184). """
+
+        from .layout import Rect
+        return Rect(tuple(self.lower), tuple(self.upper))
+
     def overlaps(self, other: "Area") -> bool:
         """ True if the interiors of both rectangles intersect. """
 
-        return all(self.lower[i] < other.upper[i] and other.lower[i] < self.upper[i] for i in range(2))
+        return self.rect.overlaps(other.rect)
 
     def inside(self, lower, upper) -> bool:
         """ True if the rectangle lies within ``lower``–``upper``. """
 
-        return all(lower[i] <= self.lower[i] and self.upper[i] <= upper[i] for i in range(2))
+        return self.rect.inside(lower, upper)
 
 
 def marker_clearance(spec: ExperimentSpec) -> float:
@@ -182,17 +195,14 @@ def experiment_area(spec: ExperimentSpec) -> Area:
     """ Area an experiment occupies on the substrate: its rectangle (grid plus margin) and markers.
 
     Uses the same geometry as :class:`~nanofactorysystem.experiment.Experiment`
-    (``rows = grid[0]`` along y, ``cols = grid[1]`` along x).
+    (``rows = grid[0]`` along y, ``cols = grid[1]`` along x); derived from the layout tree
+    (:func:`nanofactorysystem.layout.spec_layout`, :meth:`~nanofactorysystem.layout.ExperimentLayout.occupied`, T184).
     """
 
+    from .layout import spec_layout
+
     resolved = spec.resolved()
-    rows, cols = resolved.grid
-    step = resolved.structure_size_um + resolved.padding_um
-    half = np.array([cols * step - resolved.padding_um + 2 * resolved.margin_um,
-                     rows * step - resolved.padding_um + 2 * resolved.margin_um]) / 2
-    half = half + marker_clearance(resolved)
-    center = np.array(resolved.center.as_tuple(), dtype=float)
-    return Area(resolved.name, tuple(map(float, center - half)), tuple(map(float, center + half)))
+    return Area.from_rect(resolved.name, spec_layout(resolved).occupied(marker_clearance(resolved)))
 
 
 def existing_areas(root: Path, label: str, logger: Optional[logging.Logger] = None) -> list[Area]:

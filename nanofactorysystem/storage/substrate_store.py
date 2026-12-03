@@ -674,14 +674,13 @@ def layout_area_um(layout, clearance_um: float) -> list[list[float]]:
     -------
     list
         ``[[x0, y0], [x1, y1]]`` in µm.
+
+    Derived from the layout tree (:func:`nanofactorysystem.layout.layout_from_record`, T184).
     """
 
-    import numpy as np
+    from ..layout import layout_from_record
 
-    rectangle = np.asarray(layout.rectangle_um, dtype=float)
-    clearance = clearance_um if layout.corners or layout.qrcode_um is not None else 0.0
-    return [[float(v) for v in rectangle.min(axis=0) - clearance],
-            [float(v) for v in rectangle.max(axis=0) + clearance]]
+    return layout_from_record(layout).occupied(clearance_um).to_json()
 
 
 @dataclass

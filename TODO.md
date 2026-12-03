@@ -369,23 +369,6 @@ distance comes from the experiment focus (T107) or the parameter set and is stor
       is never reprinted automatically, the structure counts as `stopped`, `resume_stopped=True` resumes
       with a warning (P2); a pause longer than `max_pause_s` warns (P3).
 
-- [ ] T184: One layout model for substrate, experiment and structures (GUI-E5, D10 of the review of 2026-12-02) [phase: 10]
-  - Priority: medium
-  - Size: L
-  - Depends on: T80
-  - Axis rule (2026-12-02): the tree is built **on top of** the existing functions in today's stage µm
-    coordinates; nothing is moved, mirrored or rotated, and the existing functions stay the reference until the
-    maintainer decides otherwise.
-  - Done when:
-    - `nanofactorysystem/layout.py` (T80) offers a pure data tree `SubstrateLayout` → `ExperimentLayout` →
-      `CellLayout` / `FieldLayout` → `Marker` with **one** rectangle type, in today's stage coordinates;
-    - one translation function per source: plan (`ExperimentSpec` / `SubstrateSpec`), stored (`substrate.json` /
-      `experiment.h5`), running (`Experiment`); `substrate_plan.Area`, `experiment_area(spec)` and
-      `storage.substrate_store.layout_area_um` are derived from it instead of computing the same area twice;
-    - `testprint.field.ParameterField` is read into the tree through one adapter; its own convention is not changed;
-    - golden files and stored layouts (`substrate_layout.json`) unchanged, or changed with the maintainer's approval
-      and the reason in WORKLOG.md; tests compare the old and the new areas on all example specs.
-
 - [ ] T185: Export relative coordinates in the `sample` frame (GUI-E11) [phase: 10]
   - Priority: medium
   - Size: S
@@ -836,6 +819,7 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
 - [x] T82: Role protocol `DhmMeasurement` and legacy adapter — 2026-12-02 — `backends.protocols.DhmMeasurement` (`configure`, `calibrate`, `acquire_background`, `measure`, `result`, `close`); `devices.dhm_measurement.LegacyDhmAdapter` around `Dhm` as `System.dhm_measurement`; `Experiment.opl_scan` and the DHM capture use only the role; golden command logs and stored data unchanged. — commits: `6a24226`
 - [x] T84: Service adapter and fake service — 2026-12-02 — `devices.dhm_measurement.ServiceDhmAdapter` on `dhmconnect.client` (lazy import), section `dhm_service` (default off; `dhm` stays legacy), dummy-backend seam `dhm_service_client()` → `backends/dummy/dhm_service.FakeDhmServiceClient` (internal fake; `dhmconnect.testing.InProcessService` is used by a test where dhmconnect is installed, not in the Python 3.11 env); synchronous service capture in `Experiment.measure()` stored with `add_dhm_result()` (the per-capture `ProductSet` API) and acknowledged; service-mode dry run passes. — commits: `ac761cc`, `1b280eb`
 - [x] T85: Measurement recipes and capture-position plan generator — 2026-12-02 — `nanofactorysystem/measurement/`: `DhmRecipe` (design §5 fields, unknown keys sent untouched, legacy counts 10 / 10 / 20 and 1 / 1 / 11 by default) and `RecipeSet` (overrides per phase, structure, structure + phase; `Experiment(dhm_recipes=)`, `ExperimentSpec.dhm_recipes`, stored in `/metadata/dhm_recipes`); pure plan generator `plan_group` → `GroupSpec` 1.0 (rings for small structures, ring of tiles on the bounding box + inner + extra until `min_coverage` for large ones, seeded jitter, single shot, background group; valid against the DHMConnect schema). The `GroupSpec` (with its seed) is stored with the group by `add_layer_product(group_spec=)` once T86 executes plans; recipes are independent of T78. — commits: `2121e71`, `0fc150c`
+- [x] T184: One layout model for substrate, experiment and structures (GUI-E5) — 2026-12-03 — `layout.py`: tree `SubstrateLayout` → `ExperimentLayout` → `CellLayout` / `FieldLayout` → `Marker` with one `Rect`, in today's stage µm (nothing moved or mirrored); translations plan (`spec_layout`, `plan_substrate_layout`), stored (`layout_from_record`), running (`experiment_layout`), `ParameterField` adapter `field_layout`; `experiment_area`, `Area` and `layout_area_um` derived from `ExperimentLayout.occupied`, bit-identical to the former formulas on all example specs (test); golden files and stored layouts unchanged. — commits: `68a2650`, `1f9e66f`
 - [x] T187: Progress and cancel callbacks in long core calls — 2026-12-02 — `nanofactorysystem/progress.py` (`progress(fraction, message)`, `CancelToken` / `threading.Event` / callable, `OperationCancelled`, `Progress` helper); `slice_geometry`, `Experiment.build_programs`, `optimize_lines` / `optimize_file`, `overview.stitch` and `storage.unpack_experiment` take optional `progress=` and `cancel=`; a cancel leaves no partial output files (ground truth, new files below `structures/`, optimiser output, unpack folder); dummy tests in `test/test_progress.py` and `test/storage/test_unpack_progress.py`; without both arguments nothing changes. — commits: `622b2da`, `8da2e6c`
 - [x] T186: Typed settings with UI metadata (GUI-E4) — 2026-12-02 — `nanofactorysystem/ui_meta.py` (keys label, unit, min, max, step, decimals, help, section, advanced, choices; `ui_field`, `field_ui`) on `ExperimentSpec`, `StructureSpec`, `CornerSpec`, `SubstrateSpec`, `SlicingParameters`, `LaserParameters`, `DhmRecipe`; typed fronts in `settings_fronts.py` (`SystemSettings` for `sys_args` incl. camera, `SlicerOptions` for `StructureSpec.slicer`; None = not set, exact round trip); `test/test_ui_meta.py` checks unit suffixes, ranges vs. validation and the round trip of the example specs; no behaviour change, golden files unchanged. — commits: `9705fbf`, `057bf9d`
 - [x] T188: `ExperimentFile` in the installed package — 2026-12-02 — `ExperimentFile`, `unpack_experiment` and the converters moved to `nanofactorysystem.storage` (`experiment_file`, `unpack`, `convert`, exported from `nanofactorysystem.storage`); `analysis/experiment_analysis` re-exports them and its old module names are aliases of the moved modules; `mains/main.py` imports from the package; MIRA told in MI-96 (MIRA branch `docs/mi-96-experiment-file-import`, commit `ebd126d`). — commits: `ca62b51`, `7875474`
