@@ -3861,3 +3861,15 @@ Format and rules: see "Work log (mandatory)" in CLAUDE.md.
 - **Tests:** full `python -m pytest`: 937 passed, 18 skipped, 3 failed (known, T207); feed tests passed 3 times in a row.
 - **Commits:** `afc7c2c` feat(experiment): start a live camera feed with camera_feed= [T95], `80cce3a` docs(camera): document the camera_feed option [T95], plus this docs(todo) commit.
 - **Follow-ups:** `camera_feed` is not stored with the experiment and not part of `ExperimentSpec` (a viewing choice per session); T94 (recording) builds on the subscription.
+
+### 2026-12-03 07:41 CET — [T189] Camera calibration with orientation, mirror and camera identity
+- **Status:** done (lab check A9.10 open)
+- **Changes:**
+  - `nanofactorysystem/camera/calibration.py` (new): `CameraCalibration`, `CameraCalibrationError`, `fit_camera_calibration`, `calibrate_camera`, `camera_identity`, `check_identity`, `feature_centroid`.
+  - `test/devices/test_camera_calibration.py` (new): 10 tests (synthetic rotated / mirrored camera, noise and limit, errors, identity, JSON, centroid, routine on the dummy system).
+  - `CLAUDE.md`, `test/README.md`.
+  - `TODO.md`: T189 to Done. `WORKLOG.md`: this entry.
+  - `_system/OPERATION_CHANGES.md`, `.de.md`, `_system/LAB_PC_CHECKS.md`, `.de.md` (outside Git): entry T189, row A9.10.
+- **Tests:** full `python -m pytest`: 947 passed, 18 skipped, 3 failed (known, T207).
+- **Commits:** `b2408a9` feat(camera): add camera calibration with orientation and identity [T189], `317da1b` docs(camera): document the camera calibration [T189], plus this docs(todo) commit.
+- **Follow-ups:** with few positions the worst residual does not reliably name a wrong point (least squares spreads it); the limit `max_rms_um` has no default until the lab check gives typical values. The routine does not write `cameraPitch`; applying a new calibration is the maintainer's decision.

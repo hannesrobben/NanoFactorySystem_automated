@@ -318,25 +318,6 @@ distance comes from the experiment focus (T107) or the parameter set and is stor
       downscale factor for the stored mosaic.
   - Note: the maintainer wants a video of each structure while it prints (2026-11-16, with T70 M6).
 
-- [ ] T189: Camera calibration with orientation, mirror and camera identity (GUI-E11, review of 2026-12-02) [phase: 9]
-  - Priority: medium
-  - Size: M
-  - Depends on: T93
-  - Axis rule (2026-12-02): `P2D` and the way it is applied stay unchanged; this todo only records, checks and
-    reports the calibration.
-  - Background: the camera image is not oriented like the stage axes (GUI-E11). The orientation is a calibration,
-    not a convention: `Transform.P2D` is already a full 2×2 matrix (µm per pixel) and can hold rotation and mirror,
-    but it carries no camera identity and no fit quality. The colleague's software stores the camera identity with
-    each calibration and refuses a calibration of another camera (`Code/Output_Software/60_Physik_Vergleich.md` P10).
-  - Done when:
-    - a calibration routine fits `P2D` and an offset from at least three stage positions of one feature and stores
-      it with camera serial, model, pixel format, binning, ROI, the RMS residual and the decomposition into scale per
-      axis, rotation and mirror flag (as documented values);
-    - a residual above a configurable limit or a different camera identity raises an error that names the next
-      action; overview stitching (`overview.stitch`) keeps using `P2D` exactly as today, the layout overlay (T196)
-      uses the same `P2D`;
-    - dummy tests with a synthetic rotated and mirrored camera.
-
 ### Phase 10 — Core ready for a GUI
 
 - [ ] T97: Run control and progress events [phase: 10]
@@ -802,6 +783,7 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
 - [x] T82: Role protocol `DhmMeasurement` and legacy adapter — 2026-12-02 — `backends.protocols.DhmMeasurement` (`configure`, `calibrate`, `acquire_background`, `measure`, `result`, `close`); `devices.dhm_measurement.LegacyDhmAdapter` around `Dhm` as `System.dhm_measurement`; `Experiment.opl_scan` and the DHM capture use only the role; golden command logs and stored data unchanged. — commits: `6a24226`
 - [x] T84: Service adapter and fake service — 2026-12-02 — `devices.dhm_measurement.ServiceDhmAdapter` on `dhmconnect.client` (lazy import), section `dhm_service` (default off; `dhm` stays legacy), dummy-backend seam `dhm_service_client()` → `backends/dummy/dhm_service.FakeDhmServiceClient` (internal fake; `dhmconnect.testing.InProcessService` is used by a test where dhmconnect is installed, not in the Python 3.11 env); synchronous service capture in `Experiment.measure()` stored with `add_dhm_result()` (the per-capture `ProductSet` API) and acknowledged; service-mode dry run passes. — commits: `ac761cc`, `1b280eb`
 - [x] T85: Measurement recipes and capture-position plan generator — 2026-12-02 — `nanofactorysystem/measurement/`: `DhmRecipe` (design §5 fields, unknown keys sent untouched, legacy counts 10 / 10 / 20 and 1 / 1 / 11 by default) and `RecipeSet` (overrides per phase, structure, structure + phase; `Experiment(dhm_recipes=)`, `ExperimentSpec.dhm_recipes`, stored in `/metadata/dhm_recipes`); pure plan generator `plan_group` → `GroupSpec` 1.0 (rings for small structures, ring of tiles on the bounding box + inner + extra until `min_coverage` for large ones, seeded jitter, single shot, background group; valid against the DHMConnect schema). The `GroupSpec` (with its seed) is stored with the group by `add_layer_product(group_spec=)` once T86 executes plans; recipes are independent of T78. — commits: `2121e71`, `0fc150c`
+- [x] T189: Camera calibration with orientation, mirror and camera identity (GUI-E11) — 2026-12-03 — `camera/calibration.py`: `calibrate_camera(system)` fits `P2D` and the feature position from ≥ 3 stage positions and stores it with camera identity, RMS, residuals and the decomposition (scale per axis, rotation, shear, mirror); a residual above `max_rms_um` or another camera / ROI raises `CameraCalibrationError` naming the next action; `P2D`, its use and `overview.stitch` unchanged; dummy tests with a synthetic rotated and mirrored camera. Lab check A9.10 open. — commits: `b2408a9`, `317da1b`
 - [x] T95: Live feed interface — 2026-12-03 — `Experiment(camera_feed=FeedSettings | dict | True)` starts the camera service feed (T93) when the system opens; `experiment.camera.subscribe(max_fps=…)` gives frames with timestamps while the experiment prints; the feed stops when the experiment closes; a headless dry-run test receives frames during the print. Lab check A9.9 open. — commits: `afc7c2c`, `80cce3a`
 - [x] T93: Camera service with one owner — 2026-12-03 — `camera/service.CameraService` (`System.camera_service`): direct mode by default with exactly the former device calls; `start_feed(FeedSettings)` starts one camera thread that serves snapshots, exposure optimisation and settings between feed frames with the measurement settings; drop-oldest subscriptions; a failing driver stops only the feed; `getimage()`, `optexpose()`, `measure()` and the overview go through it; 11 tests with a real thread on the dummy camera. Lab check `_system/LAB_PC_CHECKS.md` A9.8 (real camera in the thread) is open. — commits: `2254011`, `8fb7431`
 - [x] T184: One layout model for substrate, experiment and structures (GUI-E5) — 2026-12-03 — `layout.py`: tree `SubstrateLayout` → `ExperimentLayout` → `CellLayout` / `FieldLayout` → `Marker` with one `Rect`, in today's stage µm (nothing moved or mirrored); translations plan (`spec_layout`, `plan_substrate_layout`), stored (`layout_from_record`), running (`experiment_layout`), `ParameterField` adapter `field_layout`; `experiment_area`, `Area` and `layout_area_um` derived from `ExperimentLayout.occupied`, bit-identical to the former formulas on all example specs (test); golden files and stored layouts unchanged. — commits: `68a2650`, `1f9e66f`
