@@ -251,3 +251,48 @@ def test_connection_errors_are_told_apart():
     assert is_connection_error(ConnectionError()) and is_connection_error(TimeoutError())
     assert is_connection_error(DhmUnavailable()) and not is_connection_error(DhmRemoteError())
     assert not is_connection_error(RuntimeError("DHM job failed"))
+
+
+# ------------------------------------------------------------------ T209 coverage
+
+
+def test_coverage_counts_captures_groups_and_skips(setup):
+    from nanofactorysystem.storage.summary import format_table, summary
+    store, client, _, flow, _ = setup
+    flow.ready()
+    flow.capture(_capture(1, 0), 2, DhmRecipe(mode="products"))
+    group_id, _ = run_group(flow, group_recipe())
+    flow.collect(wait=True)
+    client.unavailable = True
+    assert flow.capture(_capture(2, 0), 2, DhmRecipe(mode="products")) is None
+    assert flow.ready("continue", "pillar_03") is False
+    store.record_dhm_skip(structure="pillar_03", phase="layer", layer_id=3, captures=2, groups=0,
+                          reason=flow.lost_reason)
+
+    coverage = store.dhm_coverage()
+
+    item = coverage["pillar_03"]
+    assert item["captures"] == {"planned": 4, "acknowledged": 1, "stored": 0, "pending": 0, "failed": 1,
+                                "missing": 2}
+    assert item["groups"] == {"planned": 1, "acknowledged": 1, "stored": 0, "pending": 0, "failed": 0,
+                              "missing": 0}
+    assert item["first_loss"].startswith("DHM service lost")  # the failed capture came before the skip
+    data = summary(store.read(include_captures=False), coverage)
+    assert data["dhm_coverage"] == coverage
+    store.write_summary(data)
+    assert store.read_summary()["dhm_coverage"] == coverage
+    line = format_table(data).splitlines()[-1]
+    assert line.startswith("DHM pillar_03: captures 1/4 acknowledged (1 failed, 2 missing); groups 1/1 acknowledged")
+    assert "first loss: DHM service lost" in line
+
+
+def test_coverage_leaves_out_legacy_captures(tmp_path):
+    import numpy as np
+    from nanofactorysystem.storage.summary import summary
+    store = ExperimentStore.create(tmp_path / "exp", _record())
+    store.begin_session("new")
+    store.add_structure(_structure())
+    store.add_capture(_capture(1, 0), np.zeros((2, 4, 4), dtype=np.uint8), device={})
+    assert store.dhm_coverage() == {}
+    assert "dhm_coverage" not in summary(store.read(include_captures=False), store.dhm_coverage())
+    store.end_session("test")
