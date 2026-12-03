@@ -6,6 +6,14 @@ columns along x, the grid centred on the experiment centre). :func:`spec_layout`
 :func:`experiment_layout` takes it from a running ``Experiment`` (corner markers with their actual centres).
 :func:`draw_layout` draws a layout into an axes and :func:`layout_figure` returns a ``Figure`` that never opens a
 window; ``Experiment.plot_experiment()`` and ``substrate_plan.plot_substrate()`` use them.
+
+Layout tree (T184, GUI-E5): :class:`SubstrateLayout` → :class:`ExperimentLayout` → :class:`CellLayout` /
+:class:`FieldLayout` → :class:`Marker`, with **one** rectangle type :class:`Rect`, all in today's absolute stage
+µm (x, y) — nothing is moved, mirrored or rotated (axis rule of 2026-12-02, ``docs/design/COORDINATE_FRAMES.md``).
+One translation function per source: plan (:func:`spec_layout`, :func:`plan_substrate_layout`), stored
+(:func:`layout_from_record`), running (:func:`experiment_layout`); :func:`field_layout` reads a
+``testprint.field.ParameterField`` into the tree. ``substrate_plan.experiment_area``, ``substrate_plan.Area`` and
+``storage.substrate_store.layout_area_um`` are derived from it (:meth:`ExperimentLayout.occupied`).
 """
 from __future__ import annotations
 
@@ -14,8 +22,108 @@ from typing import Optional
 
 import numpy as np
 
-__all__ = ["CellLayout", "MarkerLayout", "ExperimentLayout", "grid_geometry", "spec_layout", "experiment_layout",
-           "draw_layout", "layout_figure"]
+__all__ = ["Rect", "Marker", "CellLayout", "MarkerLayout", "FieldLayout", "FieldCellLayout", "ExperimentLayout",
+           "SubstrateLayout", "grid_geometry", "spec_layout", "experiment_layout", "layout_from_record",
+           "plan_substrate_layout", "field_layout", "draw_layout", "layout_figure"]
+
+
+@dataclass(frozen=True)
+class Rect:
+    """ Axis-parallel rectangle in absolute stage µm, the one rectangle type of the layout tree.
+
+    Parameters
+    ----------
+    lower : tuple of float
+        ``(x, y)`` of the corner with the smaller coordinates.
+    upper : tuple of float
+        ``(x, y)`` of the corner with the larger coordinates.
+
+    Notes
+    -----
+    "Top" is the smaller y, as everywhere in the experiment layout (``COORDINATE_FRAMES.md``).
+    """
+
+    lower: tuple[float, float]
+    upper: tuple[float, float]
+
+    @classmethod
+    def around(cls, center_um, half_um) -> "Rect":
+        """ Rectangle ``center ± half`` (half sizes ``(x, y)``). """
+
+        cx, cy = (float(v) for v in center_um)
+        hx, hy = (float(v) for v in half_um)
+        return cls((cx - hx, cy - hy), (cx + hx, cy + hy))
+
+    @classmethod
+    def from_points(cls, points_um) -> "Rect":
+        """ Bounding rectangle of points ``(n, 2)`` as ``(x, y)``. """
+
+        p = np.asarray(points_um, dtype=float).reshape(-1, 2)
+        return cls(tuple(float(v) for v in p.min(axis=0)), tuple(float(v) for v in p.max(axis=0)))
+
+    def widened(self, margin_um: float) -> "Rect":
+        """ The rectangle grown by ``margin_um`` on every side. """
+
+        m = float(margin_um)
+        return Rect((self.lower[0] - m, self.lower[1] - m), (self.upper[0] + m, self.upper[1] + m))
+
+    @property
+    def size_um(self) -> tuple[float, float]:
+        """ ``(width, height)``. """
+
+        return self.upper[0] - self.lower[0], self.upper[1] - self.lower[1]
+
+    @property
+    def center_um(self) -> tuple[float, float]:
+        return (self.lower[0] + self.upper[0]) / 2, (self.lower[1] + self.upper[1]) / 2
+
+    def corners(self) -> list[tuple[float, float]]:
+        """ Corners TL, TR, BR, BL (top = smaller y), the order of ``ExperimentLayout.rectangle_um``. """
+
+        (x0, y0), (x1, y1) = self.lower, self.upper
+        return [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+
+    def overlaps(self, other: "Rect") -> bool:
+        """ True if the interiors of both rectangles intersect. """
+
+        return all(self.lower[i] < other.upper[i] and other.lower[i] < self.upper[i] for i in range(2))
+
+    def inside(self, lower, upper) -> bool:
+        """ True if the rectangle lies within ``lower``–``upper``. """
+
+        return all(lower[i] <= self.lower[i] and self.upper[i] <= upper[i] for i in range(2))
+
+    def to_json(self) -> list[list[float]]:
+        """ ``[[x0, y0], [x1, y1]]`` (the form of ``area_um`` in ``substrate.json``). """
+
+        return [[float(v) for v in self.lower], [float(v) for v in self.upper]]
+
+
+@dataclass
+class Marker:
+    """ A marker of an experiment in the layout tree: a corner (TL, TR, BR, BL) or the QR code.
+
+    Attributes
+    ----------
+    kind : {"corner", "qrcode"}
+    position : str
+        ``"TL"`` … ``"BL"`` for corners, ``"QR"`` for the QR code.
+    center_um : tuple of float
+        Centre in absolute stage µm.
+    reference_um : tuple of float
+        Reference point (the rectangle corner, or the QR centre).
+    double : bool
+        The double corner (the experiment's reference corner).
+    text : str
+        QR code text.
+    """
+
+    kind: str
+    position: str
+    center_um: tuple[float, float]
+    reference_um: tuple[float, float]
+    double: bool = False
+    text: str = ""
 
 
 @dataclass
@@ -70,11 +178,108 @@ class ExperimentLayout:
     qrcode_um: Optional[tuple[float, float]] = None
     qrcode_text: str = ""
     plane_fit_points_um: list[tuple[float, float]] = field(default_factory=list)
+    size_um: Optional[tuple[float, float]] = None
+    fields: list["FieldLayout"] = field(default_factory=list)
 
     def to_json(self) -> dict:
         """ Plain JSON form (lists and numbers). """
 
         return asdict(self)
+
+    @property
+    def rect(self) -> Rect:
+        """ The experiment rectangle (grid plus margin). """
+
+        if self.size_um is not None:
+            return Rect.around(self.center_um, (self.size_um[0] / 2, self.size_um[1] / 2))
+        return Rect.from_points(self.rectangle_um)
+
+    @property
+    def has_markers(self) -> bool:
+        return bool(self.corners) or self.qrcode_um is not None
+
+    @property
+    def markers(self) -> list[Marker]:
+        """ Corner markers and QR code as :class:`Marker` (empty with ``skip_corner``). """
+
+        markers = [Marker("corner", c.position, tuple(c.center_um), tuple(c.reference_um), c.double)
+                   for c in self.corners]
+        if self.qrcode_um is not None:
+            markers.append(Marker("qrcode", "QR", tuple(self.qrcode_um), tuple(self.qrcode_um), False,
+                                  self.qrcode_text))
+        return markers
+
+    def occupied(self, clearance_um: float) -> Rect:
+        """ Area the experiment occupies: the rectangle, widened by ``clearance_um`` if it has markers.
+
+        ``clearance_um`` is how far corner markers and QR code reach beyond the rectangle
+        (``substrate_plan.marker_clearance(spec)`` for a plan, half the QR width for a stored experiment).
+        A layout from a spec (``size_um`` set) computes ``centre ± (half size + clearance)``, a stored or running
+        one ``min/max of the rectangle ∓ clearance`` — the arithmetic of the former ``experiment_area`` and
+        ``layout_area_um``, so the numbers stay bit-identical.
+        """
+
+        clearance = float(clearance_um) if self.has_markers else 0.0
+        if self.size_um is not None:
+            return Rect.around(self.center_um, (self.size_um[0] / 2 + clearance, self.size_um[1] / 2 + clearance))
+        return Rect.from_points(self.rectangle_um).widened(clearance)
+
+
+@dataclass
+class FieldCellLayout:
+    """ One cell of a parameter field, placed in absolute stage µm.
+
+    ``row`` / ``col`` keep the field's own convention (row 0 = lowest y, ``testprint.field``).
+    """
+
+    cell_id: str
+    row: int
+    col: int
+    center_um: tuple[float, float]
+    bounds: Optional[Rect] = None
+
+
+@dataclass
+class FieldLayout:
+    """ A parameter field (``testprint.field.ParameterField``) placed in absolute stage µm. """
+
+    name: str
+    field_id: int
+    rect: Rect
+    cells: list[FieldCellLayout] = field(default_factory=list)
+
+
+@dataclass
+class SubstrateLayout:
+    """ All experiments of one substrate in absolute stage µm.
+
+    Attributes
+    ----------
+    label : str
+        Substrate label.
+    experiments : list of ExperimentLayout
+    resin_edges_um : list of tuple, optional
+        Edge points of the resin drop.
+    """
+
+    label: str
+    experiments: list[ExperimentLayout] = field(default_factory=list)
+    resin_edges_um: list[tuple[float, float]] = field(default_factory=list)
+
+    def overlapping(self, clearance_um: float = 0.0) -> list[tuple[str, str]]:
+        """ Pairs of experiment names whose occupied areas overlap. """
+
+        areas = [(e.name, e.occupied(clearance_um)) for e in self.experiments]
+        return [(a, b) for i, (a, ra) in enumerate(areas) for b, rb in areas[i + 1:] if ra.overlaps(rb)]
+
+
+def grid_size(grid: tuple[int, int], structure_size_um: float, padding_um: float,
+              margin_um: float) -> tuple[float, float]:
+    """ ``(width, height)`` of an experiment rectangle (grid plus margin; ``grid[1]`` columns along x). """
+
+    rows, cols = int(grid[0]), int(grid[1])
+    step = structure_size_um + padding_um
+    return cols * step - padding_um + 2 * margin_um, rows * step - padding_um + 2 * margin_um
 
 
 def grid_geometry(center_um, grid: tuple[int, int], structure_size_um: float, padding_um: float,
@@ -91,8 +296,7 @@ def grid_geometry(center_um, grid: tuple[int, int], structure_size_um: float, pa
     """
 
     rows, cols = int(grid[0]), int(grid[1])
-    width = cols * (structure_size_um + padding_um) - padding_um + 2 * margin_um
-    height = rows * (structure_size_um + padding_um) - padding_um + 2 * margin_um
+    width, height = grid_size(grid, structure_size_um, padding_um, margin_um)
     cx, cy = float(center_um[0]), float(center_um[1])
     tl = (cx - width / 2, cy - height / 2)
     rectangle = [tl, (cx + width / 2, cy - height / 2), (cx + width / 2, cy + height / 2), (cx - width / 2, cy + height / 2)]
@@ -172,8 +376,65 @@ def spec_layout(spec) -> ExperimentLayout:
         qrcode = ((rectangle[0][0] + rectangle[1][0]) / 2, rectangle[0][1])
     points = sample_points(resolved.plane_fit_mode, np.asarray(rectangle[0]), resolved.margin_um, resolved.padding_um,
                            resolved.structure_size_um, tuple(resolved.grid))
+    size = grid_size(resolved.grid, resolved.structure_size_um, resolved.padding_um, resolved.margin_um)
     return ExperimentLayout(resolved.name, center, rectangle, cells, corners, qrcode, "",
-                            [tuple(map(float, p)) for p in points])
+                            [tuple(map(float, p)) for p in points], size_um=size)
+
+
+def layout_from_record(record, name: str = "", structure_size_um: Optional[float] = None) -> ExperimentLayout:
+    """ Layout of a stored experiment from its ``LayoutRecord`` (``experiment.h5`` / ``ExperimentStore.read()``).
+
+    Parameters
+    ----------
+    record : LayoutRecord
+    name : str
+        Experiment label.
+    structure_size_um : float, optional
+        Edge length of the cells (0 when unknown).
+
+    Returns
+    -------
+    ExperimentLayout
+        Cells without structure names; centre = centre of the rectangle.
+    """
+
+    rectangle = [tuple(map(float, p)) for p in np.asarray(record.rectangle_um, dtype=float)]
+    centers = [tuple(map(float, p)) for p in np.asarray(record.grid_positions_um, dtype=float).reshape(-1, 2)]
+    size = float(structure_size_um or 0.0)
+    cells = [CellLayout(i, c, size) for i, c in enumerate(centers)]
+    corners = [MarkerLayout(c.position, tuple(map(float, c.reference_um)), tuple(map(float, c.center_um)), c.double)
+               for c in record.corners]
+    qrcode = tuple(map(float, record.qrcode_um)) if record.qrcode_um is not None else None
+    center = Rect.from_points(rectangle).center_um if rectangle else (0.0, 0.0)
+    return ExperimentLayout(name, center, rectangle, cells, corners, qrcode, record.qrcode_text)
+
+
+def plan_substrate_layout(substrate, experiments) -> SubstrateLayout:
+    """ Layout tree of a substrate plan (``SubstrateSpec`` plus ``SubstrateExperiment`` list or specs). """
+
+    specs = [getattr(e, "spec", e) for e in experiments]
+    edges = [tuple(map(float, p)) for p in (getattr(substrate, "resin_edges", None) or [])]
+    return SubstrateLayout(str(getattr(substrate, "label", "")), [spec_layout(s) for s in specs], edges)
+
+
+def field_layout(parameter_field, center_um) -> FieldLayout:
+    """ Read a ``testprint.field.ParameterField`` into the tree (T184 adapter).
+
+    The field's coordinates (centred on the field, row 0 = lowest y) are only translated to ``center_um``, as the
+    printed ``ParameterFieldStructure`` does; the field's own convention is not changed.
+    """
+
+    cx, cy = (float(v) for v in center_um)
+    half = float(parameter_field.size_um) / 2
+    cells = []
+    for cell in parameter_field.cells:
+        bounds = None
+        if cell.groups:
+            x0, y0, x1, y1 = cell.bounds_um()
+            bounds = Rect((x0 + cx, y0 + cy), (x1 + cx, y1 + cy))
+        cells.append(FieldCellLayout(cell.cell_id, int(cell.row), int(cell.col),
+                                     (float(cell.center_um[0]) + cx, float(cell.center_um[1]) + cy), bounds))
+    return FieldLayout(parameter_field.name, int(parameter_field.field_id), Rect.around((cx, cy), (half, half)), cells)
 
 
 def experiment_layout(experiment) -> ExperimentLayout:
@@ -188,18 +449,14 @@ def experiment_layout(experiment) -> ExperimentLayout:
     ExperimentLayout
     """
 
-    record = experiment._layout()
-    rectangle = [tuple(map(float, p)) for p in record.rectangle_um]
-    centers = [tuple(map(float, p)) for p in record.grid_positions_um]
-    names = _experiment_cell_names(experiment.structures, len(centers))
-    cells = [CellLayout(i, c, float(experiment.structure_size), names[i]) for i, c in enumerate(centers)]
-    corners = [MarkerLayout(c.position, tuple(map(float, c.reference_um)), tuple(map(float, c.center_um)), c.double)
-               for c in record.corners]
-    qrcode = tuple(map(float, record.qrcode_um)) if record.qrcode_um is not None else None
-    center = tuple(map(float, np.asarray(experiment.absolute_grid_center)[:2]))
-    return ExperimentLayout(getattr(experiment, "experiment_label", "") or "", center, rectangle, cells, corners,
-                            qrcode, record.qrcode_text,
-                            [tuple(map(float, p)) for p in experiment.sample_points_for_plane_fitting()])
+    layout = layout_from_record(experiment._layout(), getattr(experiment, "experiment_label", "") or "",
+                                float(experiment.structure_size))
+    names = _experiment_cell_names(experiment.structures, len(layout.cells))
+    for cell, cell_names in zip(layout.cells, names):
+        cell.structures = cell_names
+    layout.center_um = tuple(map(float, np.asarray(experiment.absolute_grid_center)[:2]))
+    layout.plane_fit_points_um = [tuple(map(float, p)) for p in experiment.sample_points_for_plane_fitting()]
+    return layout
 
 
 def draw_layout(ax, layout: ExperimentLayout, *, color: str = "green", label_cells: bool = True,
