@@ -206,6 +206,11 @@ distance comes from the experiment focus (T107) or the parameter set and is stor
       print (background, never during the print) to a configurable target (data root or archive /
       network drive); SHA-256 checked; progress and result stored in `experiment.h5`;
     - a dummy test transfers from the fake service.
+  - Note (2026-12-03, DHMConnect DL-B12): the service side exists. `DhmServiceClient.download_experiment(uuid, dest,
+    include_tiles=False, progress=...)` copies the files after `close_context` (resumable, SHA-256 per file, waits
+    while the service measures) and returns the file list with hashes; events `transfer_progress`. Test service:
+    `dhmconnect.testing.InProcessService(transfer=True)` (raw archive in `raw_archive_dir`). Details:
+    DHMConnect `docs/TRANSFER.md`.
 
 ### Phase 8 — Operating modes and calibration
 
