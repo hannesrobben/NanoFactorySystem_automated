@@ -179,10 +179,14 @@ class Camera(Parameter):
 
     def container(self, loc=None, config=None, **kwargs) -> ImageContainer:
 
-        """ Return current camera image as ImageContainer. """
+        """ Return current camera image as ImageContainer.
+
+        An image grabbed before (``img=``, e.g. by the camera service thread, T93) is used instead of a new one.
+        """
 
         # Grab camera image
-        kwargs["img"] = self.getimage()
+        if kwargs.get("img") is None:
+            kwargs["img"] = self.getimage()
 
         # Camera parameters
         kwargs["params"] = self.parameters()
