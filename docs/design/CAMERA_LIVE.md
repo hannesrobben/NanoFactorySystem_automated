@@ -89,6 +89,11 @@ does not stop the print, and later snapshots raise as today.
 **Thread safety of the other devices:** the camera thread never calls the controller or the DHM. Positions
 for snapshots are read by the requesting (main) thread as today.
 
+**Implemented (T93, 2026-12-03):** `nanofactorysystem/camera/service.py` as specified above, with `container(loc)` (the
+`ImageContainer` of `System.getimage()`) and `get(key)` (property reads, e.g. the overview's image size) in addition;
+`Frame.exposure_us` is None for direct-mode images taken before an exposure was set through the service. Experiment
+options to start the feed belong to T95 / T94. Lab check: `_system/LAB_PC_CHECKS.md` A9.8.
+
 ## 4. Mapping frames to the print
 
 Feed frames carry no stage position (the controller is only used by the main thread). The mapping comes
