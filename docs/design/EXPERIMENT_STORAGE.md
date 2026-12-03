@@ -443,6 +443,12 @@ files (the index is a cache) and the state `planned` / `running` / `done` / `abo
 | `n_layers`, `printed_layers` | structure, progress |
 | `status` | `pending`/`printed`/`failed` |
 
+With the DHM service (T209, SI1) the summary also holds `dhm_coverage`: structure name → `captures` and
+`groups`, each with the counts `planned`, `acknowledged`, `stored`, `pending`, `failed`, `missing` (single captures
+only; group members are counted as their group; skipped captures from `/dhm_skips` are `missing`), and
+`first_loss`, the reason of the earliest failed, missing or skipped capture or group. The log table gets one
+`DHM <structure>: …` line per structure. Without service captures the key is absent.
+
 `ExperimentStore.summary_table()` formats it for the log (fixed-width text table).
 
 ## 11. API sketch
@@ -673,6 +679,7 @@ A `LayerProduct` that is recovered after a restart (SI4) is stored the same way 
 |---|---|
 | `/calibration/dhm/<kind>/<id>` | `kind` = `exposure`, `opl_scan`, `background`: attributes `parameters_json`, `result_json`, `time`, `session`, `job_id`; backgrounds as metadata only (frames stay on the DHM-PC unless `keep_raw` asks otherwise). `/opl_scan` (§5.3) keeps the latest OPL result. |
 | `/dhm_orphans/<job_id>` | **references only** (SI4): attributes `result_id`, `message_type`, `structure`, `layer_id`, `time`, `host`, `path`, `sha256`, `size_bytes`, `reason`. A `LayerProduct` among the orphans is fetched and stored in full under `/dhm_groups` instead (`recovered = true`). |
+| `/dhm_skips/<nnnn>` | captures and groups that were planned but not taken because the DHM was off after a lost service (recipe `unavailable = "continue"`, SI1, T209): attributes `structure`, `phase`, `layer_id`, `captures`, `groups` (numbers), `reason`, `time`, `session`. Counted as `missing` in the DHM coverage of the summary. |
 
 ### 15.6 JSON copies and unpack tool
 
