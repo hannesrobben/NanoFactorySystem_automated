@@ -87,6 +87,9 @@ def _get_json_attrs(obj) -> dict:
 #: Storage forms of the whole-structure program (T124)
 STRUCTURE_PROGRAM_MODES = ("compressed", "reference")
 
+#: Counts of :meth:`ExperimentStore.dhm_coverage` (T209)
+COVERAGE_COUNTS = ("planned", "acknowledged", "stored", "pending", "failed", "missing")
+
 
 def _replace_text(group: h5py.Group, name: str, text: str) -> h5py.Dataset:
     if name in group:
@@ -1236,6 +1239,97 @@ class ExperimentStore:
             return {group_id: {"job_id": _attr(g, "job_id", ""), "job_state": _attr(g, "job_state", "stored"),
                                "has_product": "product" in g}
                     for group_id, g in sorted(f["dhm_groups"].items())}
+
+    def record_dhm_skip(self, *, structure: str, phase: str, layer_id: int, captures: int, groups: int,
+                        reason: str) -> None:
+        """ Record DHM captures / groups that were planned but not taken (service unreachable, SI1, T209).
+
+        With the recipe field ``unavailable = "continue"`` a lost service
+        switches the DHM off for the rest of a structure; the skipped
+        captures are never reserved, so they are recorded here for the
+        coverage in the summary (``/dhm_skips/<nnnn>``).
+
+        Parameters
+        ----------
+        structure, phase : str
+        layer_id : int
+        captures, groups : int
+            Number of single captures and of groups that were skipped.
+        reason : str
+            Why the DHM was off.
+        """
+
+        with self._write() as f:
+            parent = _group(f, "dhm_skips")
+            _set_attrs(parent.create_group(f"{len(parent):04d}"),
+                       {"structure": structure, "phase": phase, "layer_id": int(layer_id),
+                        "captures": int(captures), "groups": int(groups), "reason": reason,
+                        "time": utc_timestamp(), "session": self.session})
+
+    def dhm_coverage(self) -> dict[str, dict]:
+        """ Count the DHM captures and groups of the service path per structure (one file open, T209).
+
+        Single captures (not members of a group) and groups are counted by
+        job state; captures skipped while the service was unreachable
+        (:meth:`record_dhm_skip`) count as ``missing``. Legacy captures are
+        not counted (they are stored at once).
+
+        Returns
+        -------
+        dict
+            Structure name → ``{"captures": counts, "groups": counts,
+            "first_loss": str}``; counts are ``planned``, ``acknowledged``,
+            ``stored`` (not acknowledged yet), ``pending`` (reserved, sent,
+            acquired), ``failed`` and ``missing``. ``first_loss`` is the reason
+            of the earliest failed, missing or skipped capture or group (empty if
+            none). Structures without service captures are left out.
+        """
+
+        def counts() -> dict:
+            return dict.fromkeys(COVERAGE_COUNTS, 0)
+
+        def entry(structure: str) -> dict:
+            return coverage.setdefault(structure, {"captures": counts(), "groups": counts(), "losses": []})
+
+        def add(item: dict, state: str, number: int = 1) -> None:
+            key = {"reserved": "pending", "sent": "pending", "acquired": "pending"}.get(state, state)
+            item[key] += number
+            item["planned"] += number
+
+        coverage: dict[str, dict] = {}
+        capture_times: dict[str, str] = {}
+        with self._read() as f:
+            if "capture_index" in f:
+                for capture_id, path in sorted(f["capture_index"].attrs.items()):
+                    group = f[_text(path)]
+                    capture_times[capture_id] = _attr(group, "time", "")
+                    if _attr(group, "kind") != "dhm" or _attr(group, "adapter", "legacy") == "legacy":
+                        continue
+                    if _attr(group, "group_id", ""):
+                        continue  # a member: its group is counted
+                    state = _attr(group, "job_state", "stored")
+                    item = entry(_attr(group, "structure"))
+                    add(item["captures"], state)
+                    if state in ("failed", "missing"):
+                        item["losses"].append((capture_times[capture_id], _attr(group, "error", "") or state))
+            for group_id, group in sorted(f["dhm_groups"].items()) if "dhm_groups" in f else []:
+                state = _attr(group, "job_state", "stored")
+                item = entry(_attr(group, "structure"))
+                add(item["groups"], state)
+                if state in ("failed", "missing"):
+                    members = [_text(m) for m in group["members"][()]] if "members" in group else []
+                    time = min((capture_times.get(m, "") for m in members), default="")
+                    item["losses"].append((time, _attr(group, "error", "") or state))
+            for _, skip in sorted(f["dhm_skips"].items()) if "dhm_skips" in f else []:
+                item = entry(_attr(skip, "structure"))
+                for kind in ("captures", "groups"):
+                    if int(_attr(skip, kind, 0)):
+                        add(item[kind], "missing", int(_attr(skip, kind, 0)))
+                item["losses"].append((_attr(skip, "time", ""), f"skipped: {_attr(skip, 'reason', '')}"))
+        for item in coverage.values():
+            losses = item.pop("losses")
+            item["first_loss"] = min(losses, key=lambda loss: loss[0])[1] if losses else ""
+        return coverage
 
     def read_layer_product(self, group_id: str) -> tuple[dict, dict[str, np.ndarray], dict]:
         """ Return header, buffers and group attributes (incl. ``members``) of a stored group. """

@@ -3873,3 +3873,18 @@ Format and rules: see "Work log (mandatory)" in CLAUDE.md.
 - **Tests:** full `python -m pytest`: 947 passed, 18 skipped, 3 failed (known, T207).
 - **Commits:** `b2408a9` feat(camera): add camera calibration with orientation and identity [T189], `317da1b` docs(camera): document the camera calibration [T189], plus this docs(todo) commit.
 - **Follow-ups:** with few positions the worst residual does not reliably name a wrong point (least squares spreads it); the limit `max_rms_um` has no default until the lab check gives typical values. The routine does not write `cameraPitch`; applying a new calibration is the maintainer's decision.
+
+### 2026-12-03 11:15 CET — [T209] DHM coverage in the experiment summary
+- **Status:** done (lab confirmation with A9.6)
+- **Changes:**
+  - `nanofactorysystem/storage/experiment_store.py`: `record_dhm_skip()` (`/dhm_skips/<nnnn>`), `dhm_coverage()` (counts per structure by job state, first loss), `COVERAGE_COUNTS`.
+  - `nanofactorysystem/storage/summary.py`: `summary(record, dhm_coverage=None)` stores `dhm_coverage` when not empty; `format_table()` adds one `DHM <structure>` line.
+  - `nanofactorysystem/experiment.py`: `measure()` records skipped captures / groups when the DHM is off after a lost service; `_background_groups()`; `_write_summary()` and `log_summary()` pass the coverage.
+  - `test/storage/test_dhm_service_flow.py`: 2 tests (counts with acknowledged / failed / skipped, legacy captures not counted).
+  - `test/integration/test_dry_run_dhm_service.py`: coverage checked in the `continue` dry run.
+  - `docs/design/EXPERIMENT_STORAGE.md` (§10, §15.5), `CLAUDE.md`.
+  - `TODO.md`: T209 to Done. `WORKLOG.md`: this entry.
+  - `_system/OPERATION_CHANGES.md`, `.de.md` (outside Git): entry T209; `_system/LAB_PC_CHECKS.md`, `.de.md`: expected result of A9.6 extended.
+- **Tests:** targeted (rule of 2026-12-03): `test/storage` + `test/test_experiment.py` 140 passed, 1 skipped; `test/integration/test_dry_run_dhm_service.py` 7 passed. No full run (change limited to storage / summary).
+- **Commits:** `3d3277c` feat(storage): count the DHM coverage per structure in the summary [T209], `7655306` feat(experiment): record skipped DHM captures and write the coverage [T209], `41e08c5` test(storage): check the DHM coverage counts and the lost-service dry run [T209], `3d8887d` docs(storage): describe /dhm_skips and the DHM coverage of the summary [T209], plus this docs(todo) commit.
+- **Follow-ups:** with `unavailable = "abort"` the print stops, so the structures not printed yet have no planned captures (the coverage counts what was planned up to the stop). The summary is written after each structure, so a skip in the last structure appears at its end.

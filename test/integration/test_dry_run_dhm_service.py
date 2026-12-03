@@ -6,6 +6,8 @@ Every capture is reserved, measured, stored as ``ProductSet`` and acknowledged.
 Since T86 the ``CaptureContext`` carries the resin snapshot and its indices, so
 the resin must be in the material registry and the wavelength configured.
 """
+import json
+
 import numpy as np
 import pytest
 
@@ -159,6 +161,15 @@ def test_lost_service_continue_prints_without_dhm(test_config, dummy_backend, no
     assert store.read_status() == "finished"
     states = [j["job_state"] for j in store.capture_jobs().values()]
     assert states.count("failed") == 1 and states.count("acknowledged") == 2 and len(states) == 3
+    # T209: the summary counts the captures skipped for the rest of the structure as missing
+    record = store.read(include_captures=False)
+    n_planned = 2 + record.structure("rect").n_layers  # before, every layer, after
+    coverage = store.read_summary()["dhm_coverage"]["rect"]
+    assert coverage["captures"] == {"planned": n_planned, "acknowledged": 2, "stored": 0, "pending": 0,
+                                    "failed": 1, "missing": n_planned - 3}
+    assert coverage["groups"]["planned"] == 0 and coverage["first_loss"].startswith("DHM service lost")
+    summary_json = json.loads((folder / "experiment_summary.json").read_text())
+    assert summary_json["dhm_coverage"]["rect"] == coverage
 
 
 @pytest.mark.slow

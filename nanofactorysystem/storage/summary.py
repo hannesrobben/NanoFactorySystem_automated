@@ -135,12 +135,15 @@ def _dhm_config(record: ExperimentRecord) -> Optional[dict]:
             "pixel_source": latest.get("pixel_source", ""), "service_version": latest.get("service_version", "")}
 
 
-def summary(record: ExperimentRecord) -> dict[str, Any]:
+def summary(record: ExperimentRecord, dhm_coverage: Optional[dict] = None) -> dict[str, Any]:
     """ Return the summary of an experiment.
 
     Parameters
     ----------
     record : ExperimentRecord
+    dhm_coverage : dict, optional
+        DHM coverage per structure (``ExperimentStore.dhm_coverage()``, T209,
+        decision SI1); stored as ``dhm_coverage`` when not empty.
 
     Returns
     -------
@@ -152,7 +155,8 @@ def summary(record: ExperimentRecord) -> dict[str, Any]:
         printing time, T28), ``dhm_config`` (DHM configuration of the latest
         session, T79: ``adapter``, ``parameter_set_id``, ``config_hash``,
         ``pixel_um``, ``pixel_source``, ``service_version``; only present when
-        the file has a DHM record) and ``structures``, one row per user structure (corners
+        the file has a DHM record), ``dhm_coverage`` (only when given and not
+        empty) and ``structures``, one row per user structure (corners
         and QR code excluded) with the keys in :data:`COLUMNS`.
     """
 
@@ -200,7 +204,26 @@ def summary(record: ExperimentRecord) -> dict[str, Any]:
     dhm_config = _dhm_config(record)
     if dhm_config:  # only with a DHM record, so the stored summary of older experiments stays the same
         data["dhm_config"] = dhm_config
+    if dhm_coverage:  # only with service captures, so summaries without them stay the same
+        data["dhm_coverage"] = dhm_coverage
     return data
+
+
+def _coverage_line(name: str, item: dict) -> str:
+    """ One log line with the DHM coverage of a structure (T209). """
+
+    def part(label: str, counts: dict) -> str:
+        if not counts.get("planned"):
+            return ""
+        text = f"{label} {counts['acknowledged']}/{counts['planned']} acknowledged"
+        extra = [f"{counts[key]} {key}" for key in ("stored", "pending", "failed", "missing") if counts.get(key)]
+        return text + (f" ({', '.join(extra)})" if extra else "")
+
+    parts = [p for p in (part("captures", item["captures"]), part("groups", item["groups"])) if p]
+    line = f"DHM {name}: " + "; ".join(parts)
+    if item.get("first_loss"):
+        line += f"; first loss: {item['first_loss']}"
+    return line
 
 
 def format_table(data: dict[str, Any]) -> str:
@@ -242,4 +265,5 @@ def format_table(data: dict[str, Any]) -> str:
     lines += ["  ".join(value.ljust(w) for value, w in zip(row, widths)) for row in rows]
     if not rows:
         lines.append("(no user structures)")
+    lines += [_coverage_line(name, item) for name, item in (data.get("dhm_coverage") or {}).items()]
     return "\n".join(lines)
