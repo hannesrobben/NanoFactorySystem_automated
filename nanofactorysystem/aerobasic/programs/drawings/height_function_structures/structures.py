@@ -14,6 +14,7 @@ Author: Hannes Robben
 Date: 2025
 """
 import datetime
+import inspect
 from abc import abstractmethod
 from typing import Callable, Iterator, List, Tuple, Optional, Dict, Any, Union
 import warnings
@@ -78,7 +79,7 @@ class HeightFunctionStructure(DrawableObject):
         self.hatch_angle_deg = hatch_angle_deg
         self.alternating_hatch = alternating_hatch
         self.hatch_angle_increment = hatch_angle_increment
-        self.fov_size = fov_size
+        self.fov_size = tuple(fov_size)  # a list (JSON form) is accepted too
         self.usable_fov_fraction = usable_fov_fraction
         self.grid_resolution = grid_resolution
 
@@ -322,14 +323,32 @@ class HeightFunctionStructure(DrawableObject):
 
         return self._layer_to_tile_mapping.get(layer_id)
 
+    @classmethod
+    def _json_parameters(cls) -> List[str]:
+        """ Own constructor parameters plus those of this base class that a subclass forwards with ``**kwargs``. """
+
+        names = super()._json_parameters()
+        forwards = any(p.kind == p.VAR_KEYWORD for p in inspect.signature(cls.__init__).parameters.values())
+        if forwards and cls is not HeightFunctionStructure:
+            names += [name for name in HeightFunctionStructure._json_parameters() if name not in names]
+        return names
+
     def to_json(self) -> Dict[str, Any]:
-        return {
-            "__class__": self.__class__.__name__,
-            "center_point": self.center_point.as_tuple(),
-            "__init__": self._init_args(),
-            "number tiles": self.n_tiles,
-            "tiles": self.tile_manager.to_json()
-        }
+        """ JSON form: the one of :class:`DrawableObject` (rebuilt by ``structure_from_json``, T208) plus the tiles.
+
+        Returns
+        -------
+        dict
+            ``__class__``, ``__module__``, ``center_point``, ``__init__`` (all
+            constructor arguments incl. hatching, slicing and motion),
+            ``__missing__`` if an argument cannot be stored (a callable
+            ``aperture`` or height function), ``number tiles`` and ``tiles``.
+        """
+
+        data = super().to_json()
+        data["number tiles"] = self.n_tiles
+        data["tiles"] = self.tile_manager.to_json()
+        return data
 
     def __repr__(self) -> str:
         return f"{self.__class__.__name__}(size={self.width}×{self.length}, tiles={self.n_tiles})"
@@ -364,6 +383,8 @@ class SinusoidalGrating(HeightFunctionStructure):
 
 class BinaryGrating(HeightFunctionStructure):
     """Binary (step) grating structure."""
+
+    _json_attributes = {"duty_cycle": "_duty_cycle_input"}  # duty_cycle is stored normalised
 
     def __init__(self, center, width, length, period, height,
                  duty_cycle=0.5, grating_angle_deg=0.0, phase_deg=0.0,
@@ -493,6 +514,8 @@ class FresnelLens(HeightFunctionStructure):
 
 class CustomHeightFunctionStructure(HeightFunctionStructure):
     """Structure with user-defined height function."""
+
+    _json_attributes = {"height_function": "_height_function", "z_min": "_z_min", "z_max": "_z_max"}
 
     def __init__(self, center, width, length, height_function, z_min, z_max, **kwargs):
         super().__init__(center, width, length, **kwargs)
