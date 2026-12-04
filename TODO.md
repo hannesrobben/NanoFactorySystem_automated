@@ -43,7 +43,7 @@ with an evaluation after every layer capture; a camera live feed; a core that a 
 | 9 | Camera live feed | T102, T93, T94, T95 | T102 before T93 (hard prerequisite, `CAMERA_LIVE.md`) |
 | 10 | Core ready for a GUI | T96, T97 | – |
 | 11 | Standard test prints (PTD-01), **priority** (decision D7 of `TEST_PRINT_PTD01.md`) | T136–T161, T163 (done; T148/T149 open), T162 (in progress, T164), T164 | T148 before T149 |
-| B | Backlog (from T19 `todo_notes.md`, lab checks, follow-ups) | T67, T69, T109, T111, T112, T114, T165, T166, T167 | – |
+| B | Backlog (from T19 `todo_notes.md`, lab checks, follow-ups) | T67, T69, T109, T111, T112, T114, T165, T166, T167, T183 | – |
 
 Phases 6, 9 and 10 are independent of each other. Phase 7 can start with T82, T83 and T85 before
 `dhmconnect` exists. Phase 8 needs T83 and T85. Phase 11 is independent of phases 7–10 (it builds only on
@@ -535,6 +535,22 @@ found on the way are future todos (F18–F30, F36), not part of these todos.
     - the maintainer ran it; every checklist point is recorded in WORKLOG.md as working or as a new todo
       `(found during T167)`; T69 is closed with it.
 
+- [ ] T183: `Rectangle2D` swaps x and y and draws its lines along the hatching axis (found during T184) [phase: B]
+  - Priority: medium
+  - Size: S
+  - Depends on: –
+  - Background: in `aerobasic/programs/drawings/lines.py` `Rectangle2D.iterate_layers`, `HatchingDirection.X`
+    builds `XLines` (lines along X) but passes `bottom_left.X + i·hatch` as their `y` and starts the lines at
+    `bottom_left.Y`; `Y` builds `YLines` with the same swap. A rectangle whose center is not on the diagonal
+    x = y is drawn at the wrong place, and the meaning of `HatchingDirection` is the opposite of the IFOV
+    structures and `HeightMap_IFOV` (there `X` = lines along y, stepped along x). `Rectangle3D` and the
+    structures built on it (`DOE.py`, `gratings.py`, `height_function_structures_fixed.py`) inherit it.
+  - Done when:
+    - `Rectangle2D` draws its lines inside its own bounds for any center (test with a center off the diagonal);
+    - `HatchingDirection` means the step direction in `Rectangle2D` as in the IFOV structures (documented at the
+      enum), or the maintainer decided to keep the stage convention and the enum docstring names both;
+    - golden programs that change are re-recorded with the reason in WORKLOG.md.
+
 ## In Progress
 <!-- Claude Code moves a todo here when starting work. -->
 
@@ -596,6 +612,7 @@ found on the way are future todos (F18–F30, F36), not part of these todos.
 
 ## Done
 <!-- Claude Code adds: - [x] T<n>: title — YYYY-MM-DD — 1–2 sentences on what changed — commits: `<sha>`, … -->
+- [x] T184: Print PNG height maps with the fast moves on y only (maintainer request 2026-12-04) — 2026-12-04 — `main_PNG.py` has the setting `HATCHING_DIRECTION` (default `HatchingDirection.X`: lines along y, x only steps) and `ALTERNATING_HATCH` is off by default, so no layer puts its fast moves on the X axis; test checks every raster line. — commits: `f12f9f6`
 - [x] T182: A restart after a crash or Ctrl+C printed the running layer from its start (found during T129) — 2026-11-30 — print journal `print_journal.jsonl` (start/end of every part, fsync'ed) for both loaders; Ctrl+C stops the running part; the restart treats a part without a known end as printed up to its end and continues behind it (gap possible, never double). Open lab question: does `ProgramLineNumber` survive `PROGRAM STOP`? — commits: `d4d71ba`, `a6809ad`
 - [x] T181: `early_end_probe.py` left its program added and failed while task 1 still ran (found during T153) — 2026-11-30 — Ctrl+C stops and removes the probe, a probe does not start while task 1 runs, `--from-line` behind the end of a part is a clear error, `--from-fraction`, `controller_health.py --remove-program NAME`. — commits: `f83f13e`, `dcb3167`
 - [x] T129: Load layer programs through the A3200 C library instead of `PROGRAM LOAD` over ASCII (found during T125) — 2026-11-30 — lab session 3b passed (runner 4 × 100k, P5 3 × 200k lines of layer 68 on task 1 to the last line, gaps 0.31–0.36 s); the library loader is the default (`program_loader="ascii"` and `restart_experiment.py --loader ascii` stay), with the T178 continuation behind a stop. — commits: `7a53769`, `97c6f16`, `b758059`

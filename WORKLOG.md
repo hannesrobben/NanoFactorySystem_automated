@@ -3528,3 +3528,14 @@ Format and rules: see "Work log (mandatory)" in CLAUDE.md.
 - **Tests:** `python -m pytest test/test_print_journal.py test/devices/test_program_loader.py test/test_experiment.py test/devices/test_health.py test/devices/test_run_report.py`: all passed; the full suite was still running when the maintainer asked to push (result in the next entry or the chat)
 - **Commits:** `d4d71ba` feat(experiment): journal every started part so a restart never prints twice [T182], `a6809ad` docs: describe the print journal and its tests [T182], plus the docs(todo) commit of this entry
 - **Follow-ups:** lab: does `ProgramLineNumber` keep its value after `PROGRAM STOP` (then Ctrl+C can continue at the exact line)?
+
+### 2026-12-04 21:44 CET — [T184] PNG height maps with the fast moves on y only
+- **Status:** done
+- **Changes:**
+  - `mains/main_PNG.py`: setting `HATCHING_DIRECTION` (default `HatchingDirection.X`: lines along y, stepped along x), `ALTERNATING_HATCH` default `False` (the alternation put the fast moves of every second layer on x); maintainer request because of problems with the X axis
+  - `test/integration/test_main_png.py`: new test, every raster line of every layer (socket and structure) runs along y with the defaults
+  - `test/README.md`: entry of `test_main_png.py` extended
+  - `TODO.md`: T184 to Done, new T183 in Open (phase B, phase table updated)
+- **Tests:** `python -m pytest test/integration/test_main_png.py`: 8 passed; the full suite was not run (only the script and its test changed)
+- **Commits:** `f12f9f6` feat(mains): print PNG height maps with the fast moves on y only [T184], plus the docs(todo) commit of this entry
+- **Follow-ups:** T183 (found during T184): `Rectangle2D` swaps x and y and uses the opposite meaning of `HatchingDirection`
