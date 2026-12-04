@@ -3939,3 +3939,12 @@ Format and rules: see "Work log (mandatory)" in CLAUDE.md.
 - **Tests:** `pytest test/test_experiment.py test/test_recording.py test/test_live_feed.py`: 71 passed; `test/integration`: all passed except `test_main_png` (environment, the package is not installed in the conda env; unrelated).
 - **Commits:** `4903334` feat(camera): record the camera feed into MP4 or HDF5 files [T94], `10f5608` feat(experiment): record the print per structure or experiment [T94], `1d139d6` docs(camera): describe the recording implementation [T94], plus this docs(todo) commit.
 - **Follow-ups:** lab check: does `avc1` work on the Work-PC (QuickSync), file size per minute at 5 fps (to fix `max_size_mb` / `min_free_mb`, C4). The setting per structure waits for T78.
+
+### 2026-12-04 21:56 CET — [T212] The PNG script test fails where the package is not installed
+- **Status:** done
+- **Changes:**
+  - `test/integration/test_main_png.py`: the child process gets the repository root in `PYTHONPATH`.
+  - `TODO.md`: T212 (found during T105) directly in Done. `WORKLOG.md`: this entry.
+- **Tests:** `pytest test/integration/test_main_png.py` in the conda environment: 7 passed. Full suite before the fix: 972 passed, 18 skipped, 3 failed (this test and the two golden programs of T207).
+- **Commits:** `6e28a74` fix(test): make the PNG script test independent of the installation [T212], plus this docs(todo) commit.
+- **Follow-ups:** the two golden failures stay with T207 (decision: rounding of the power value or a tolerance).

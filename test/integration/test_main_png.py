@@ -72,9 +72,14 @@ def test_preview_only_needs_no_hardware(main_png):
 
 def test_script_imports_main_from_any_working_directory(tmp_path):
     # The script puts mains/ on sys.path itself (ModuleNotFoundError: No module named 'main' before)
+    import os
     import subprocess
+    # the package itself must be importable in the child process, also when it is not installed in the
+    # environment that runs the tests (pytest puts the repository on sys.path only for its own process)
+    env = dict(os.environ)
+    env["PYTHONPATH"] = os.pathsep.join(filter(None, [str(MAINS.parent), env.get("PYTHONPATH", "")]))
     result = subprocess.run([sys.executable, str(MAINS / "main_PNG.py"), "--help"], cwd=tmp_path,
-                            capture_output=True, text=True, timeout=300)
+                            capture_output=True, text=True, timeout=300, env=env)
     assert result.returncode == 0, result.stderr
     assert "--dry-run" in result.stdout
 
