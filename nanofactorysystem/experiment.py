@@ -4,6 +4,7 @@
 # This program is free software under the terms of the MIT license.      #
 ##########################################################################
 import copy
+import contextlib
 import datetime
 import gc
 import json
@@ -136,6 +137,21 @@ class ProgramSource(Enum):
 
 
 
+def _recording_settings(recording):
+    """ ``RecordingSettings`` from the ``recording`` argument of :class:`Experiment` (None: no recording, T94). """
+
+    if recording is None or recording is False:
+        return None
+    from nanofactorysystem.camera.recording import RecordingSettings
+    if recording is True:
+        return RecordingSettings()
+    if isinstance(recording, RecordingSettings):
+        return recording
+    if isinstance(recording, dict):
+        return RecordingSettings(**recording)
+    raise TypeError(f"recording must be RecordingSettings, a dict or a bool, not {type(recording).__name__}")
+
+
 def _feed_settings(camera_feed):
     """ ``FeedSettings`` from the ``camera_feed`` argument of :class:`Experiment` (None: no feed, T95). """
 
@@ -194,6 +210,8 @@ class Experiment(object):
                  tilt_warning_um: float = 1.0,
                  camera_capture: bool = False,
                  camera_feed=None,
+                 recording=None,
+                 overview_downscale: int = 1,
                  program_source: ProgramSource | str = ProgramSource.DRAWING,
                  materials: Optional[dict[str, str]] = None,
                  material_registry=None,
@@ -268,6 +286,14 @@ class Experiment(object):
             exposure following the measurement exposure). Consumers subscribe with
             ``experiment.camera.subscribe(max_fps=…)``; the feed stops when the experiment closes. Default
             None: no camera thread runs, nothing changes.
+        recording : RecordingSettings, dict or bool, optional
+            Record the print from the camera feed (T94): a ``camera.recording.RecordingSettings``, its fields
+            as dict, or True for the defaults (one MP4 per structure, codec ``mp4v``). Files go to
+            ``recordings/`` next to the experiment file; ``/recordings/<name>`` maps every frame to the
+            structure and layer printed at that time. Starts the camera feed with its defaults if
+            ``camera_feed`` is not given. Default None: nothing is recorded.
+        overview_downscale : int
+            Keep every n-th pixel of the stored overview mosaic (``capture_overview``, T94); default 1.
         program_source : ProgramSource or str
             Where the programs of the structures come from; stored with the
             experiment.
@@ -451,6 +477,10 @@ class Experiment(object):
         self._check_center(drop_direction)
         self.layer_overhead_s = float(layer_overhead_s)
         self.overview_capture = bool(overview_capture)
+        self.recording = _recording_settings(recording)
+        if int(overview_downscale) < 1:
+            raise ValueError("overview_downscale must be >= 1")
+        self.overview_downscale = int(overview_downscale)
         self.overview_single_images = bool(overview_single_images)
         self.overview_pixel_um = float(overview_pixel_um)
         self.fov_dimensions = fov_dim
@@ -508,6 +538,8 @@ class Experiment(object):
         self.system = System(user, objective, logger, backend=backend, **self.sys_args)
         self.system.log_dir = self.path  # A3200.log belongs to the experiment
         feed = _feed_settings(camera_feed)
+        if feed is None and self.recording is not None:
+            feed = _feed_settings(True)  # a recording needs the feed (T94)
         if feed is not None:
             self.system.camera_service.start_feed(feed)
 
@@ -1814,14 +1846,19 @@ class Experiment(object):
             self.a3200.api.LINEAR(X=x / 1000, Y=y / 1000, F=20)
             images.append(np.asarray(camera.snapshot(requested_by="overview").image))
         mosaic = stitch(images, positions, pixel_matrix, self.overview_pixel_um)
-        metadata = {"origin_um": np.asarray(mosaic.origin_um), "pixel_matrix_um": mosaic.pixel_matrix_um,
+        stored, mosaic_matrix = mosaic.image, np.asarray(mosaic.pixel_matrix_um, dtype=float)
+        if self.overview_downscale > 1:  # T94: keep every n-th pixel of the stored mosaic
+            step = self.overview_downscale
+            stored, mosaic_matrix = stored[::step, ::step], mosaic_matrix * step
+        metadata = {"origin_um": np.asarray(mosaic.origin_um), "pixel_matrix_um": mosaic_matrix,
+                    "downscale": self.overview_downscale,
                     "positions_um": np.asarray(positions), "area_um": np.array([lower, upper]),
                     "camera_pixel_matrix_um": pixel_matrix, "overlap": float(overlap),
                     "corners_included": not self.skip_corner}
-        self.store.write_overview(phase, mosaic.image, metadata,
+        self.store.write_overview(phase, stored, metadata,
                                   np.stack(images) if self.overview_single_images else None)
-        cv.imwrite(str(self.path / f"overview_{phase}.png"), mosaic.image)
-        self.log.info(f"Overview {phase}: {mosaic.image.shape[1]} x {mosaic.image.shape[0]} px stored")
+        cv.imwrite(str(self.path / f"overview_{phase}.png"), stored)
+        self.log.info(f"Overview {phase}: {stored.shape[1]} x {stored.shape[0]} px stored")
         return mosaic
 
     def _write_time_estimate(self) -> TimeEstimate:
@@ -2433,7 +2470,7 @@ class Experiment(object):
                 config["program_file"] = str(self._absolute(config["program_file"]))
         return configs
 
-    def print_structure(self,
+    def _print_structure(self,
                         pgm_files_list: list[Path],
                         x: float,  # um
                         y: float,  # um
@@ -2569,7 +2606,7 @@ class Experiment(object):
         self._save_exp_dict()
         self._write_summary()
 
-    def print_experiment(self):
+    def _print_experiment(self):
         if self.structure_configs is None:
             raise ValueError("No programs!")
         self._check_dhm_before_print()
@@ -2595,7 +2632,7 @@ class Experiment(object):
         self.log.info("Experiment summary:\n" + format_table(self._write_summary()))
         self.log_duration()
 
-    def restart_experiment(self):
+    def _restart_experiment(self):
         """ Print what an aborted run of this experiment left over.
 
         The resume point comes from the experiment file: structures that
@@ -2662,6 +2699,73 @@ class Experiment(object):
             self.transfer_dhm_raw_data()  # D7 publication: after the print, never during it (T105)
         self._save_exp_dict()
         self.log.info("Experiment summary:\n" + format_table(self._write_summary()))
+
+    # ------------------------------------------------------------------ printing with recording (T94)
+    def print_structure(self, pgm_files_list: list[Path], x: float, y: float, name: str, power: float,
+                        dhm_image_count: int = 0, restart: bool = False,
+                        resume_from: Optional[dict[int, int]] = None):
+        with self._recording("structure", name):
+            return self._print_structure(pgm_files_list, x, y, name, power, dhm_image_count=dhm_image_count,
+                                         restart=restart, resume_from=resume_from)
+
+    print_structure.__doc__ = _print_structure.__doc__
+
+    def print_experiment(self):
+        """ Print every built structure (with ``recording`` scope ``experiment``: one recording of all, T94). """
+
+        with self._recording("experiment", "experiment"):
+            return self._print_experiment()
+
+    def restart_experiment(self):
+        with self._recording("experiment", "experiment_restart"):
+            return self._restart_experiment()
+
+    restart_experiment.__doc__ = _restart_experiment.__doc__
+
+    @contextlib.contextmanager
+    def _recording(self, scope: str, name: str):
+        """ Record the camera feed while the body runs, if ``recording`` asks for this scope (T94).
+
+        The file is closed and the frame table stored also when the body raises (an aborted print); a
+        recording that cannot be written is logged and never stops the print.
+        """
+
+        if self.recording is None or self.recording.scope != scope:
+            yield None
+            return
+        from nanofactorysystem.camera.recording import Recorder, assign_layers, segments
+
+        stem = f"{name}_s{self.store.session}"  # design §5: <structure or "experiment">_s<session>
+        recorder = Recorder(self.camera, self.path / "recordings" / stem, self.recording, logger=self.log)
+        try:
+            recorder.start()
+        except Exception as error:  # noqa: BLE001 - the print goes on without a recording
+            self.log.error(f"Recording {stem} not started: {error}")
+            yield None
+            return
+        aborted = False
+        try:
+            yield recorder
+        except BaseException:
+            aborted = True
+            raise
+        finally:
+            try:
+                result = recorder.stop(aborted=aborted)
+                structures, layers = assign_layers(result.time_utc,
+                                                   self.store.read(include_captures=False).progress)
+                self.store.write_recording(stem, {
+                    "file": self._relative(result.path), "container": result.container, "codec": result.codec,
+                    "scope": scope, "structure": name if scope == "structure" else "", "frames": result.n_frames,
+                    "dropped": result.dropped, "started": result.started, "ended": result.stopped,
+                    "end_reason": result.end_reason, "fps_requested": result.fps_requested,
+                    "fps_actual": result.fps_actual, "width": result.width, "height": result.height,
+                    "exposure_us": result.exposure_us, "warnings": result.warnings,
+                }, {"frame_index": result.frame_index, "monotonic_s": result.monotonic_s,
+                    "time_utc": result.time_utc, "structure": structures, "layer_id": layers},
+                    segments(structures, layers))
+            except Exception as error:  # noqa: BLE001 - never hide the print's own outcome
+                self.log.error(f"Recording {stem} could not be finished: {error}")
 
     def _restart_stops(self, name: str, events: list[dict], layer_files: list[Path]) -> dict[int, int]:
         """ Where each failed layer that the restart prints stands: layer id → 0-based layer line (T178).
