@@ -208,6 +208,18 @@ frame: index, used, reject reason, metric columns); per product dataset the trac
 `/dhm_groups/<group_id>/product` in the same layout. Schema 1.3 (minor addition, T83); legacy captures are
 unchanged.
 
+### 9.1 Raw-data transfer for publication (T105, D7)
+
+A recipe with `publication = true` (any structure and phase, mode not `off`) makes the experiment copy all raw data
+of the experiment from the DHM-PC **after the print**: at the end of `print_experiment()` / `restart_experiment()`
+(status `finished`), `Experiment.transfer_dhm_raw_data()` waits for the open results, closes the service context
+(the service refuses a transfer while the context is open, so it never runs during the print) and calls
+`ServiceDhmAdapter.download_experiment` → `dhmconnect` `download_experiment` (DL-B12: resumable, SHA-256 per file,
+waits while the service measures). Config section `dhm_service`: `publicationTarget` (folder; default
+`<experiment>/dhm_raw`), `publicationTiles` (also the tile products, default false), `transferTimeout` (s, default
+none). The record goes to `/dhm_transfer/<id>` (`EXPERIMENT_STORAGE.md` §15.5). A failed transfer is stored and
+logged, never raised: the print succeeded, and `transfer_dhm_raw_data()` resumes it later.
+
 ## 10. Decisions
 
 The table below is the proposal of the draft (2026-11-16); §10.1 records what was decided.
@@ -253,6 +265,7 @@ The table below is the proposal of the draft (2026-11-16); §10.1 records what w
 | T85 Recipes and planner | §5, `group` field |
 | T86 Experiment flow with the service | §6, §7, §8, SI1, SI2 |
 | T87 Lab check | §11 against the real service |
+| T105 Raw-data transfer (publication) | §9.1 |
 | T79 Configuration record | `DhmInfo` from `configure()` |
 
 ## 13. Approval

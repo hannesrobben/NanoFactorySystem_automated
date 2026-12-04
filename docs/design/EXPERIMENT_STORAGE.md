@@ -679,6 +679,7 @@ A `LayerProduct` that is recovered after a restart (SI4) is stored the same way 
 |---|---|
 | `/calibration/dhm/<kind>/<id>` | `kind` = `exposure`, `opl_scan`, `background`: attributes `parameters_json`, `result_json`, `time`, `session`, `job_id`; backgrounds as metadata only (frames stay on the DHM-PC unless `keep_raw` asks otherwise). `/opl_scan` (§5.3) keeps the latest OPL result. |
 | `/dhm_orphans/<job_id>` | **references only** (SI4): attributes `result_id`, `message_type`, `structure`, `layer_id`, `time`, `host`, `path`, `sha256`, `size_bytes`, `reason`. A `LayerProduct` among the orphans is fetched and stored in full under `/dhm_groups` instead (`recovered = true`). |
+| `/dhm_transfer/<id>` | raw-data transfer for publication (T105, D7): attributes `status` (`running`, `done`, `failed`), `target` (relative to the experiment folder when inside), `include_tiles`, `started`, `finished`, `error`, `service_transfer_id`, `n_files`, `bytes`, `session`; `files_json` (per file `kind`, `path`, `bytes`, `sha256`, `local_path`), `lists_json` (`downloaded`, `skipped`). One group per transfer run; a resumed transfer writes a new one. |
 | `/dhm_skips/<nnnn>` | captures and groups that were planned but not taken because the DHM was off after a lost service (recipe `unavailable = "continue"`, SI1, T209): attributes `structure`, `phase`, `layer_id`, `captures`, `groups` (numbers), `reason`, `time`, `session`. Counted as `missing` in the DHM coverage of the summary. |
 
 ### 15.6 JSON copies and unpack tool
