@@ -110,7 +110,7 @@ Unknown keys are kept and passed to the service untouched, so new modes on the D
 | `keep_raw` | `none`, `rejected`, `selected`, `all` | `all` in V1.0 (D7; also training data); the service downgrades to `selected` at 95 % fill level with a clear message |
 | `publication` | keep all raw data and transfer them to the Work-PC after the print (background, never during the print) | `false` |
 | `raw_transfer` | raw frames sent here (`true`) or only referenced (`raw_ref`) | `false` for `products`, `true` for `products_and_raw` |
-| `products` | subset of `phase`, `intensity`, `field` | `["phase", "intensity"]` |
+| `products` | subset of `phase`, `intensity`, `field`, `stability` (|⟨U⟩| / ⟨|U|⟩ per pixel, OffAxisHolo K24; the message is `MeasurementRecipe` 1.1 only when it is asked for, T211) | `["phase", "intensity"]` |
 | `exposure` | `{"policy": "fixed" \| "calibrated" \| "auto", "time_us": …}` | `calibrated` (value of the last exposure calibration) |
 | `background` | `{"policy": "per_structure" \| "per_session" \| "manual", "max_age_s": 3600}` | `per_structure` (SI3, §8); `max_age_s` only warns |
 | `z_hint` | `{"source": "parameter_set" \| "structure_top" \| "fixed", "z_um": …}` | `parameter_set` (§6) |
