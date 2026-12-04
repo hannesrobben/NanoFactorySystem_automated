@@ -86,3 +86,29 @@ def test_recipes_in_a_dry_run(test_config, dummy_backend, no_sleep, tmp_path, dh
         job = store.read_capture_job(capture.capture_id)
         assert capture.image_count == 2 and job["recipe"]["n_frames"] == 2
         assert job["recipe"]["message_type"] == "MeasurementRecipe" and job["recipe"]["wait_for_evaluation"] is False
+
+
+def test_stability_product_needs_recipe_1_1():
+    """T211: the product ``stability`` maps to the output of MeasurementRecipe 1.1 (DHMConnect DL-A3c)."""
+    plain = DhmRecipe(mode="products").to_message(3)
+    assert plain["schema_version"] == "1.0" and "stability" not in plain["outputs"]
+    message = DhmRecipe(mode="products", products=["phase", "intensity", "stability"]).to_message(3)
+    assert message["schema_version"] == "1.1"
+    assert message["outputs"] == ["phase", "intensity_rel", "stability"]
+    recipe = DhmRecipe.from_dict({"mode": "products", "products": ["stability"]})
+    assert DhmRecipe.from_dict(recipe.to_dict()) == recipe
+    with pytest.raises(ValueError, match="stability"):
+        DhmRecipe(products=["coherence"])
+
+
+def test_stability_reaches_the_service_message_and_the_stored_product(tmp_path):
+    from nanofactorysystem.backends.dummy.dhm_service import FakeDhmServiceClient
+
+    client = FakeDhmServiceClient(shape=(4, 4))
+    context = client.open_context("exp-t211")["context_id"]
+    message = DhmRecipe(mode="products", products=["phase", "stability"]).to_message(2)
+    job = client.measure(context, {"capture_id": "c1"}, message)
+    header, buffers = client.result(job.job_id)
+    assert buffers["stability"].dtype == "float32" and buffers["stability"].shape == (4, 4)
+    names = [b["name"] for b in header["product_set"]["reconstruction"]["buffers"]]
+    assert "stability" in names

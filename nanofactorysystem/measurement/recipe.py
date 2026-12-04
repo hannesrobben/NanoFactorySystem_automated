@@ -29,7 +29,9 @@ PHASES = ("before", "layer", "after")
 LEGACY_N_FRAMES = {"grid": {"before": 10, "layer": 10, "after": 20},
                    "marker": {"before": 1, "layer": 1, "after": 11}}
 
-_PRODUCTS_TO_OUTPUTS = {"phase": "phase", "intensity": "intensity_rel", "field": "field"}
+_PRODUCTS_TO_OUTPUTS = {"phase": "phase", "intensity": "intensity_rel", "field": "field", "stability": "stability"}
+#: Products that need ``MeasurementRecipe`` 1.1 (DHMConnect DL-A3c); without them the message stays 1.0.
+_PRODUCTS_SINCE_1_1 = {"stability"}
 
 
 def legacy_n_frames(kind: str, phase: str) -> int:
@@ -94,7 +96,7 @@ class DhmRecipe:
             raise ValueError(f"n_frames must be at least 1, not {self.n_frames}")
         unknown = set(self.products) - set(_PRODUCTS_TO_OUTPUTS)
         if unknown:
-            raise ValueError(f"unknown products {sorted(unknown)} (phase, intensity, field)")
+            raise ValueError(f"unknown products {sorted(unknown)} (phase, intensity, field, stability)")
         if self.unavailable not in ("abort", "continue"):
             raise ValueError(f"unavailable must be 'abort' or 'continue', not {self.unavailable!r}")
 
@@ -123,16 +125,19 @@ class DhmRecipe:
         return int(self.n_frames) if self.n_frames is not None else legacy_n_frames(kind, phase)
 
     def to_message(self, n_frames: int) -> dict:
-        """ The contract ``MeasurementRecipe`` 1.0 for the service.
+        """ The contract ``MeasurementRecipe`` for the service (1.0; 1.1 when it asks for ``stability``).
 
         Field names of the contract: ``products`` → ``outputs`` (``intensity``
         → ``intensity_rel``), ``exposure.time_us`` → ``exposure_us``, ``post`` →
-        ``postprocess``. Unknown keys of ``extra`` are added untouched.
+        ``postprocess``. Unknown keys of ``extra`` are added untouched. The product
+        ``stability`` (|<U>| / <|U|> per pixel, OffAxisHolo K24) needs version 1.1
+        (T211); messages without it keep 1.0, so older services still accept them.
         """
         exposure = dict(self.exposure)
         time_us = exposure.pop("time_us", None)
         message = {
-            "message_type": "MeasurementRecipe", "schema_version": "1.0",
+            "message_type": "MeasurementRecipe",
+            "schema_version": "1.1" if _PRODUCTS_SINCE_1_1 & set(self.products) else "1.0",
             "n_frames": int(n_frames), "shift_pattern": None,
             "exposure": {**exposure, "exposure_us": time_us},
             "selection": copy.deepcopy(self.selection), "metrics": bool(self.metrics),
