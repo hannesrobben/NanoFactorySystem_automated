@@ -80,7 +80,13 @@ SUBSTRATE_DEPTH_UM = 1.0  # the socket starts this far inside the substrate (adh
 ADAPTIVE_SLICING = (
     False  # True: every distinct height of the image is hit exactly (multi-level DOEs)
 )
-ALTERNATING_HATCH = True  # turn the raster lines by 90° from layer to layer
+HATCHING_DIRECTION = HatchingDirection.X
+# Step direction of the raster lines (socket and structure): X = lines along y, stepped along x
+# (the fast exposure moves run on y, x only steps by the line distance); Y = lines along x,
+# stepped along y.
+ALTERNATING_HATCH = False
+# True: turn the raster lines by 90° from layer to layer (every second layer then has its fast
+# moves on the other axis); False: every layer uses HATCHING_DIRECTION
 CENTER: Optional[Point2D] = Point2D(
     0, 19000  # absolute stage position (µm); None: center of the resin drop
 )
@@ -123,7 +129,7 @@ def structure() -> HeightMap_IFOV:
         adaptive_slicing=ADAPTIVE_SLICING,
         power=POWER_MW,
         objective=settings.OBJECTIVE,
-        hatching_direction=HatchingDirection.Y,
+        hatching_direction=HATCHING_DIRECTION,
         alternating_hatch=ALTERNATING_HATCH,
     )
 
