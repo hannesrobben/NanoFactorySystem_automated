@@ -1347,6 +1347,44 @@ class ExperimentStore:
         with self._read() as f:
             return sorted(f["dhm_groups"]) if "dhm_groups" in f else []
 
+    def write_dhm_transfer(self, transfer_id: str, record: dict) -> None:
+        """ Store the state or result of a raw-data transfer (``/dhm_transfer/<transfer_id>``, T105).
+
+        Written once when the transfer starts (``status`` ``running``) and again at its end
+        (``done`` or ``failed``); later writes replace the attributes.
+
+        Parameters
+        ----------
+        transfer_id : str
+        record : dict
+            ``status``, ``target``, ``include_tiles``, ``started``, ``finished``, ``n_files``, ``bytes``,
+            ``downloaded``, ``skipped``, ``error``; ``files`` (list of ``path``, ``bytes``, ``sha256``,
+            ``local_path``) is stored as JSON.
+        """
+
+        values = dict(record)
+        files = values.pop("files", [])
+        with self._write() as f:
+            group = _group(f, "dhm_transfer").require_group(transfer_id)
+            _set_attrs(group, {k: ("" if v is None else v) for k, v in values.items()
+                               if not isinstance(v, (list, dict))})
+            group.attrs["session"] = self._session or ""
+            group.attrs["files_json"] = _json(files)
+            group.attrs["lists_json"] = _json({k: v for k, v in values.items() if isinstance(v, (list, dict))})
+
+    def read_dhm_transfers(self) -> dict[str, dict]:
+        """ Return the raw-data transfers by transfer id (T105). """
+
+        with self._read() as f:
+            if "dhm_transfer" not in f:
+                return {}
+            found = {}
+            for transfer_id, group in sorted(f["dhm_transfer"].items()):
+                values = _get_json_attrs(group)
+                values.update(values.pop("lists", {}))
+                found[transfer_id] = values
+            return found
+
     def add_dhm_orphan(self, job_id: str, reference: dict) -> None:
         """ Record a result of an unknown capture as reference only (``/dhm_orphans/<job_id>``, SI4).
 

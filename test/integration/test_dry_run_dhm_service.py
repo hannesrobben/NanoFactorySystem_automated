@@ -228,3 +228,57 @@ def test_restart_after_a_lost_service(test_config, dummy_backend, no_sleep, tmp_
     states = [j["job_state"] for j in store.capture_jobs().values()]
     assert states.count("failed") == 1 and states.count("acknowledged") == len(states) - 1 >= 3
     assert sum(name == "open_context" for name, _ in client.calls) >= 2  # context reopened by the restart
+
+
+# ------------------------------------------------------------------ T105
+
+
+@pytest.mark.slow
+def test_publication_transfers_the_raw_data_after_the_print(test_config, dummy_backend, no_sleep, tmp_path,
+                                                            dhm_registry, dhm_service_args):
+    import matplotlib
+    matplotlib.use("Agg")
+    from nanofactorysystem.measurement import DhmRecipe, RecipeSet
+    target = tmp_path / "archive"
+    recipes = RecipeSet(default=DhmRecipe(publication=True))
+    folder = run(service_spec(dhm_service_args(publicationTarget=str(target)), recipes), dummy_backend, tmp_path,
+                 dhm_registry)
+
+    calls = [name for name, _ in dummy_backend.dhm_service.calls]
+    assert calls.index("close_context") < calls.index("download_experiment")  # never during the print
+    assert calls[-1] == "download_experiment"
+    store = ExperimentStore.open(folder)
+    (transfer,) = store.read_dhm_transfers().values()
+    assert transfer["status"] == "done" and transfer["target"] == str(target.resolve())
+    captures = [c for c in store.read().captures if c.kind == "dhm"]
+    assert transfer["n_files"] == len(captures) == len(transfer["downloaded"])
+    import hashlib
+    for entry in transfer["files"]:
+        data = (target / entry["path"]).read_bytes()
+        assert hashlib.sha256(data).hexdigest() == entry["sha256"] and len(data) == entry["bytes"]
+    assert store.read().status == "finished"
+
+
+@pytest.mark.slow
+def test_without_publication_nothing_is_transferred(test_config, dummy_backend, no_sleep, tmp_path, dhm_registry,
+                                                    dhm_service_args):
+    import matplotlib
+    matplotlib.use("Agg")
+    folder = run(service_spec(dhm_service_args()), dummy_backend, tmp_path, dhm_registry)
+    assert "download_experiment" not in [name for name, _ in dummy_backend.dhm_service.calls]
+    assert ExperimentStore.open(folder).read_dhm_transfers() == {}
+
+
+def test_a_failed_transfer_is_stored_not_raised(tmp_path):
+    from nanofactorysystem.backends.dummy.dhm_service import FakeDhmServiceClient
+    from nanofactorysystem.devices.dhm_measurement import ServiceDhmAdapter
+
+    client = FakeDhmServiceClient()
+    adapter = ServiceDhmAdapter(client, {"wavelengthNm": 674.994}, adapter_name="fake")
+    with pytest.raises(RuntimeError):
+        adapter.download_experiment(tmp_path)  # no context opened
+    adapter.open_experiment("exp-t105")
+    with pytest.raises(RuntimeError, match="not_allowed_in_state"):
+        client.download_experiment("exp-t105", tmp_path)  # the context is still open
+    assert adapter.close_experiment() == {"unacknowledged": 0}
+    assert adapter.download_experiment(tmp_path)["files"] == []
