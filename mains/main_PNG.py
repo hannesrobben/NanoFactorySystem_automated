@@ -88,7 +88,7 @@ ALTERNATING_HATCH = False
 # True: turn the raster lines by 90° from layer to layer (every second layer then has its fast
 # moves on the other axis); False: every layer uses HATCHING_DIRECTION
 CENTER: Optional[Point2D] = Point2D(
-    0, 19000  # absolute stage position (µm); None: center of the resin drop
+    0, 25000  # absolute stage position (µm); None: center of the resin drop
 )
 CAMERA_CAPTURE = False  # camera image after every layer
 OVERVIEW_CAPTURE = True  # stitched camera mosaic of the area before and after printing
@@ -100,7 +100,7 @@ SHOW_PLOTS = (
     False  # preview and layout windows (must be closed to continue); False: none,
 )
 # experiment.png is written into the folder anyway
-SUBSTRATE_LABEL: Optional[str] = "DOE_circle_V2"
+SUBSTRATE_LABEL: Optional[str] = "DOE_circle_V3"
 # Substrate (folder below dataRoot of the user in ~/nanofactory.json) the experiment is entered
 # into: created if new, otherwise the experiment is added and checked for overlap with the
 # experiments already on it; substrate_layout.json/.png are updated.
