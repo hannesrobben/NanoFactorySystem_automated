@@ -3539,3 +3539,12 @@ Format and rules: see "Work log (mandatory)" in CLAUDE.md.
 - **Tests:** `python -m pytest test/integration/test_main_png.py`: 8 passed; the full suite was not run (only the script and its test changed)
 - **Commits:** `f12f9f6` feat(mains): print PNG height maps with the fast moves on y only [T184], plus the docs(todo) commit of this entry
 - **Follow-ups:** T183 (found during T184): `Rectangle2D` swaps x and y and uses the opposite meaning of `HatchingDirection`
+
+### 2026-12-04 22:26 CET — [T185] Set the zMax safety limit in main_PNG.py
+- **Status:** done
+- **Changes:**
+  - `mains/main_PNG.py`: setting `Z_MAX_UM` (default `None`: objective default, Zeiss 63x 25480 µm), passed to `ExperimentSpec` as `z_max_um`; maintainer request because the PNG print stopped at zMax
+  - `TODO.md`: T185 to Done
+- **Tests:** `python main_PNG.py --help` and a parse check of the script; no pytest run (only a script setting whose default keeps the old behaviour)
+- **Commits:** `8237686` feat(mains): let main_PNG.py set the zMax safety limit [T185], plus the docs(todo) commit of this entry
+- **Follow-ups:** none

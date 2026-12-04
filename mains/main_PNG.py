@@ -90,6 +90,10 @@ ALTERNATING_HATCH = False
 CENTER: Optional[Point2D] = Point2D(
     0, 25000  # absolute stage position (µm); None: center of the resin drop
 )
+Z_MAX_UM: Optional[float] = None
+# Highest absolute z (µm) the controller may move to (safety limit zMax); None: the objective
+# default from experiment_spec.OBJECTIVE_DEFAULTS (Zeiss 20x: 24550, Zeiss 63x: 25480).
+# Raise it carefully: too high a value lets the objective touch the sample.
 CAMERA_CAPTURE = False  # camera image after every layer
 OVERVIEW_CAPTURE = True  # stitched camera mosaic of the area before and after printing
 MARGIN_AROUND_UM = 1000.0  # free space around the image inside the experiment area
@@ -169,6 +173,7 @@ def experiment_spec(height_map: HeightMap_IFOV) -> ExperimentSpec:
         structure_size_um=max(width, length) + MARGIN_AROUND_UM,
         setup="IFOV_on",
         plane_fit_mode=PlaneFitMode.CORNERS,
+        z_max_um=Z_MAX_UM,
         dhm_usage=False,
         camera_capture=CAMERA_CAPTURE,
         overview_capture=OVERVIEW_CAPTURE,
