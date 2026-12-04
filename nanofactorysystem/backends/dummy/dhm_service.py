@@ -352,6 +352,8 @@ class FakeDhmServiceClient:
         parameter_set = self.parameter_set or {}
         phase = self.rng.normal(0.0, 0.1, self.shape).astype("<f4")
         buffers = {"phase_rad": phase, "intensity_rel": np.ones(self.shape, "<f4")}
+        if "stability" in (recipe.get("outputs") or ()):  # MeasurementRecipe 1.1 (T211)
+            buffers["stability"] = np.full(self.shape, 0.9, "<f4")
         n_frames = int(recipe.get("n_frames", 1) or 1)
         now = _utc()
         pixel = parameter_set.get("objective", {}).get("pixel_um", [float("nan"), float("nan")])

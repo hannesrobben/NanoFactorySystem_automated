@@ -296,3 +296,15 @@ def test_coverage_leaves_out_legacy_captures(tmp_path):
     assert store.dhm_coverage() == {}
     assert "dhm_coverage" not in summary(store.read(include_captures=False), store.dhm_coverage())
     store.end_session("test")
+
+
+def test_stability_map_is_stored_with_the_product(setup):
+    """T211: a recipe with the product ``stability`` keeps the map in the experiment file."""
+    store, client, _, flow, _ = setup
+    flow.ready()
+    capture_id = flow.capture(_capture(4, 0), 2, DhmRecipe(mode="products", products=["phase", "stability"]))
+    flow.collect(wait=True)
+    header, buffers = store.read_dhm_result(capture_id)
+    assert buffers["stability"].shape == (4, 4) and float(buffers["stability"].max()) <= 1.0
+    sent = store.read_capture_job(capture_id)["recipe"]
+    assert "stability" in sent["outputs"] and sent["schema_version"] == "1.1"
