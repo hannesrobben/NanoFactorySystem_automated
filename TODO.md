@@ -197,21 +197,6 @@ The approved field list with defaults is `docs/design/DHM_SERVICE_INTEGRATION.md
 distance comes from the experiment focus (T107) or the parameter set and is stored with its
 `propagation_index` (G4).
 
-- [ ] T105: Transfer of raw data to the Work-PC for publication experiments (D7) [phase: 7]
-  - Priority: medium
-  - Size: M
-  - Depends on: T86, DL-B12
-  - Done when:
-    - with `publication: true` all raw data of the experiment are transferred from the DHM-PC after the
-      print (background, never during the print) to a configurable target (data root or archive /
-      network drive); SHA-256 checked; progress and result stored in `experiment.h5`;
-    - a dummy test transfers from the fake service.
-  - Note (2026-12-03, DHMConnect DL-B12): the service side exists. `DhmServiceClient.download_experiment(uuid, dest,
-    include_tiles=False, progress=...)` copies the files after `close_context` (resumable, SHA-256 per file, waits
-    while the service measures) and returns the file list with hashes; events `transfer_progress`. Test service:
-    `dhmconnect.testing.InProcessService(transfer=True)` (raw archive in `raw_archive_dir`). Details:
-    DHMConnect `docs/TRANSFER.md`.
-
 ### Phase 8 — Operating modes and calibration
 
 - [ ] T88: Operating mode in specification and storage [phase: 8]
@@ -778,6 +763,7 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
 
 
 ## Done
+- [x] T105: Transfer of raw data to the Work-PC for publication experiments (D7) — 2026-12-04 — a recipe with `publication` makes `print_experiment` / `restart_experiment` call `Experiment.transfer_dhm_raw_data()` after the print: open results collected, service context closed, files downloaded with `dhmconnect` (DL-B12, resumable, SHA-256) to `dhm_service.publicationTarget` (default `<experiment>/dhm_raw`); record in `/dhm_transfer/<id>`; a failure is stored, never raised; dummy test on the fake service — commits: `7ad0a89`, `ad7e5bf`.
 <!-- Claude Code adds: - [x] T<n>: title — YYYY-MM-DD — 1–2 sentences on what changed — commits: `<sha>`, … -->
 - [x] T82: Role protocol `DhmMeasurement` and legacy adapter — 2026-12-02 — `backends.protocols.DhmMeasurement` (`configure`, `calibrate`, `acquire_background`, `measure`, `result`, `close`); `devices.dhm_measurement.LegacyDhmAdapter` around `Dhm` as `System.dhm_measurement`; `Experiment.opl_scan` and the DHM capture use only the role; golden command logs and stored data unchanged. — commits: `6a24226`
 - [x] T84: Service adapter and fake service — 2026-12-02 — `devices.dhm_measurement.ServiceDhmAdapter` on `dhmconnect.client` (lazy import), section `dhm_service` (default off; `dhm` stays legacy), dummy-backend seam `dhm_service_client()` → `backends/dummy/dhm_service.FakeDhmServiceClient` (internal fake; `dhmconnect.testing.InProcessService` is used by a test where dhmconnect is installed, not in the Python 3.11 env); synchronous service capture in `Experiment.measure()` stored with `add_dhm_result()` (the per-capture `ProductSet` API) and acknowledged; service-mode dry run passes. — commits: `ac761cc`, `1b280eb`
