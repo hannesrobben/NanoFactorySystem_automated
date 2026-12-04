@@ -294,6 +294,11 @@ distance comes from the experiment focus (T107) or the parameter set and is stor
   - Note (2026-11-19, MIRA MI-11 / MI-41): the model, the file format (`StageImageCalibration` 1.0, proposed
     in `mira/geometry.py`, contract todo DHMConnect DL-A11) and the fit exist in MIRA:
     `mira.calibration_marks.detect_cross` / `detect_square` / `fit_cross_raster` → `mira.geometry.save_calibration`.
+  - Note (2026-12-04, DHMConnect DL-B4a / DL-B17): the DHM service loads the calibration files from its
+    configuration (`StageCalibrations`, newest `dhm` file whose `objective` equals the parameter set's
+    `objective.name`) and uses them for the reference mask; `offset_um` means "sample point at the image centre
+    minus stage position" (contract 1.1, wording only; files written as 1.0 stay valid). Copy the fitted file to
+    the service's calibration directory on the DHM-PC.
 
 - [ ] T107: Focus determination from the corner markers (G4) [phase: 8]
   - Priority: high
