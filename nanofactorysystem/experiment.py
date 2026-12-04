@@ -2589,6 +2589,8 @@ class Experiment(object):
         if self.overview_capture:
             self.capture_overview("after")
         self.store.set_status(schema.STATUS_FINISHED)
+        if self._publication_requested():
+            self.transfer_dhm_raw_data()  # D7 publication: after the print, never during it (T105)
         self._save_exp_dict()
         self.log.info("Experiment summary:\n" + format_table(self._write_summary()))
         self.log_duration()
@@ -2656,6 +2658,8 @@ class Experiment(object):
         if self.overview_capture:
             self.capture_overview("after")
         self.store.set_status(schema.STATUS_FINISHED)
+        if self._publication_requested():
+            self.transfer_dhm_raw_data()  # D7 publication: after the print, never during it (T105)
         self._save_exp_dict()
         self.log.info("Experiment summary:\n" + format_table(self._write_summary()))
 
@@ -2984,6 +2988,87 @@ class Experiment(object):
                 physics=lambda: capture_physics(self.store.read_materials(), dhm.config.get("wavelengthNm")),
                 on_open=lambda: self.recover_dhm_results(reason=self._dhm_recovery_reason), logger=self.log)
         return self._dhm_flow
+
+    def _publication_requested(self) -> bool:
+        """ True if a DHM recipe of the planned structures asks for publication (D7, T105). """
+
+        dhm = self.system.dhm_measurement
+        if dhm is None or dhm.mode == "legacy_raw" or self.dhm_recipes is None:
+            return False
+        names = [None] + [c["name"] for c in (self.structure_configs or [])]
+        recipes = (self.dhm_recipes.resolve(name, phase) for name in names for phase in ("before", "layer", "after"))
+        return any(recipe.mode != "off" and recipe.publication for recipe in recipes)
+
+    def _relative(self, path: Path) -> str:
+        """ ``path`` relative to the experiment folder when it lies inside, else absolute. """
+
+        path = Path(path).resolve()
+        try:
+            return path.relative_to(self.path.resolve()).as_posix()
+        except ValueError:
+            return str(path)
+
+    def transfer_dhm_raw_data(self, target=None, include_tiles: Optional[bool] = None) -> dict:
+        """ Copy all raw data of this experiment from the DHM-PC after the print (D7 publication, T105).
+
+        Waits for the open DHM results, closes the experiment's service context (the service refuses the
+        transfer while it is open, so it never runs during a print) and downloads the files with
+        :meth:`ServiceDhmAdapter.download_experiment` (resumable, SHA-256 checked, waits while the service
+        measures). The state and the result go into ``/dhm_transfer/<id>`` of the experiment file; a failure is
+        logged and stored, never raised (the print itself succeeded). Call it again to resume a broken transfer.
+
+        Parameters
+        ----------
+        target : str or Path, optional
+            Folder of the raw data; default ``dhm_service.publicationTarget``, else ``<experiment>/dhm_raw``.
+        include_tiles : bool, optional
+            Also copy the tile products; default ``dhm_service.publicationTiles``.
+
+        Returns
+        -------
+        dict
+            The stored record (``status`` ``done`` or ``failed``).
+
+        Raises
+        ------
+        ValueError
+            The experiment does not use the DHM service.
+        """
+
+        dhm = self.system.dhm_measurement
+        if dhm is None or dhm.mode == "legacy_raw":
+            raise ValueError("the raw-data transfer needs the DHM service mode (dhm_service.usage)")
+        self._collect_dhm_results(wait=True)
+        target = Path(target or dhm.config.get("publicationTarget") or self.path / "dhm_raw")
+        include = bool(dhm.config.get("publicationTiles") if include_tiles is None else include_tiles)
+        transfer_id = "transfer_" + datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
+        record = {"status": "running", "target": self._relative(target), "include_tiles": include,
+                  "started": utc_timestamp(), "finished": None, "error": None}
+        self.store.write_dhm_transfer(transfer_id, record)
+        self.log.info(f"Raw-data transfer (publication) to {target} started")
+
+        def progress(state: dict) -> None:
+            if state.get("done_bytes") == state.get("file_bytes"):
+                self.log.info(f"Raw-data transfer: {state['path']} complete")
+
+        try:
+            target.mkdir(parents=True, exist_ok=True)
+            dhm.close_experiment()
+            result = dhm.download_experiment(target, include_tiles=include, progress=progress)
+        except Exception as error:  # noqa: BLE001 - the print succeeded; the transfer can be repeated
+            record.update(status="failed", finished=utc_timestamp(), error=f"{type(error).__name__}: {error}")
+            self.store.write_dhm_transfer(transfer_id, record)
+            self.log.error(f"Raw-data transfer failed (repeat with transfer_dhm_raw_data()): {error}")
+            return record
+        files = [{**f, "local_path": self._relative(target / f["path"])} for f in result.get("files", [])]
+        record.update(status="done", finished=utc_timestamp(), service_transfer_id=result.get("transfer_id", ""),
+                      n_files=len(files), bytes=int(sum(int(f.get("bytes", 0)) for f in files)),
+                      downloaded=list(result.get("downloaded", [])), skipped=list(result.get("skipped", [])),
+                      files=files)
+        self.store.write_dhm_transfer(transfer_id, record)
+        self.log.info(f"Raw-data transfer done: {len(files)} files, {record['bytes']} bytes, "
+                      f"{len(record['skipped'])} already present")
+        return record
 
     def _collect_dhm_results(self, wait: bool, closing: bool = False) -> None:
         """ Store and acknowledge the finished DHM service results (T86).

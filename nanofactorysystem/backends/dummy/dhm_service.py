@@ -22,6 +22,7 @@ import copy
 import hashlib
 import json
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any, Iterable, Mapping, Optional
 
 import numpy as np
@@ -129,6 +130,50 @@ class FakeDhmServiceClient:
         context_id = f"ctx-{len(self.contexts) + 1:04d}"
         self.contexts[context_id] = {"experiment_uuid": experiment_uuid, "label": label, "info": dict(info or {})}
         return {"context_id": context_id, "reopened": False}
+
+    def close_context(self, context_id: str) -> dict:
+        """ Close a context (its products stay). """
+        self._check()
+        self.calls.append(("close_context", {"context_id": context_id}))
+        self.contexts[context_id]["closed"] = True
+        unacked = [j for j in self.jobs.values() if getattr(j, "context_id", None) == context_id
+                   and j.state != "ACKED"]
+        return {"unacknowledged": len(unacked)}
+
+    def download_experiment(self, experiment_uuid: str, dest, *, include_tiles: bool = False, progress=None,
+                            timeout_s: Optional[float] = None, **_: Any) -> dict:
+        """ Write one fake raw file per measured capture of the experiment into ``dest`` (DL-B12 shape).
+
+        Refused (``RuntimeError`` ``not_allowed_in_state``) while a context of the experiment is open.
+        """
+        self._check()
+        self.calls.append(("download_experiment", {"experiment_uuid": experiment_uuid,
+                                                   "include_tiles": include_tiles}))
+        contexts = [c for c in self.contexts.values() if c["experiment_uuid"] == experiment_uuid]
+        if not contexts or not all(c.get("closed") for c in contexts):
+            raise RuntimeError("not_allowed_in_state: the experiment is still open")
+        root = Path(dest)
+        files, downloaded = [], []
+        for job_id, (product, buffers) in sorted(self.products.items()):
+            if self.contexts[product["context_id"]]["experiment_uuid"] != experiment_uuid:
+                continue
+            kind = "tiles" if self.jobs[job_id].kind == "group" else "raw"
+            if kind == "tiles" and not include_tiles:
+                continue
+            capture_id = (product.get("capture") or {}).get("capture_id") or job_id
+            path = f"{kind}/{experiment_uuid}/captures/{capture_id}_{job_id}.h5"
+            data = b"".join(np.ascontiguousarray(b).tobytes() for b in buffers.values())
+            target = root / path
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(data)
+            files.append({"kind": kind, "path": path, "bytes": len(data),
+                          "sha256": hashlib.sha256(data).hexdigest()})
+            downloaded.append(path)
+            if progress is not None:
+                progress({"path": path, "file_bytes": len(data), "done_bytes": len(data),
+                          "files_done": len(downloaded), "n_files": None})
+        return {"transfer_id": f"xfer-fake-{experiment_uuid[:8]}", "files": files, "downloaded": downloaded,
+                "skipped": [], "bytes": sum(f["bytes"] for f in files)}
 
     def configure(self, optical_config: str, parameter_set: Mapping, **camera: Any) -> dict:
         """ Keep the optical configuration and the parameter set. """

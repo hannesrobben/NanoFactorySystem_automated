@@ -3900,3 +3900,17 @@ Format and rules: see "Work log (mandatory)" in CLAUDE.md.
 - **Tests:** targeted: `test/test_aerobasic`, `test/test_experiment_spec_json.py`, `test/storage/test_summary.py` 131 passed, 2 failed (known golden failures T207); `test/integration/test_experiment_chain.py`, `test_ported_scripts.py`, `test/test_layout_tree.py`, `test/test_ui_meta.py` 84 passed.
 - **Commits:** `f80193f` fix(drawings): rebuild height-function structures from their JSON form [T208], `bad897c` test(drawings): round trip of every height-function structure [T208], plus this docs(todo) commit.
 - **Follow-ups:** experiment files written before T208 still cannot rebuild their gratings / lenses (the hatching, slicing and motion arguments were never stored); a callable `aperture` or custom height function stays `__missing__` (as for every structure).
+
+### 2026-12-04 15:39 CET — [T105] Transfer of raw data to the Work-PC for publication experiments (D7)
+- **Status:** done
+- **Changes:**
+  - `nanofactorysystem/experiment.py`: `transfer_dhm_raw_data`, `_publication_requested`, `_relative`; called after the print in `print_experiment` and `restart_experiment` (not in `reprint_layers`).
+  - `nanofactorysystem/devices/dhm_measurement.py`: `ServiceDhmAdapter.close_experiment`, `download_experiment`; config keys `publicationTarget`, `publicationTiles`, `transferTimeout`.
+  - `nanofactorysystem/storage/experiment_store.py`: `write_dhm_transfer`, `read_dhm_transfers` (`/dhm_transfer/<id>`).
+  - `nanofactorysystem/backends/dummy/dhm_service.py`: fake `close_context` and `download_experiment`.
+  - `test/integration/test_dry_run_dhm_service.py`: 3 tests.
+  - `docs/design/DHM_SERVICE_INTEGRATION.md` (§9.1), `docs/design/EXPERIMENT_STORAGE.md` (`/dhm_transfer`), `test/README.md`.
+  - `TODO.md`: T105 to Done. `WORKLOG.md`: this entry.
+- **Tests:** `pytest test/integration/test_dry_run_dhm_service.py test/storage/test_dhm_service_flow.py test/backends/test_dhm_service_adapter.py`: 32 passed, 2 skipped.
+- **Commits:** `7ad0a89` feat(dhm): transfer the raw data of publication experiments after the print [T105], `ad7e5bf` docs(dhm): describe the raw-data transfer for publication [T105], plus this docs(todo) commit.
+- **Follow-ups:** "background" in the todo is met on the service side (the transfer has lower priority than measuring and never runs while the context is open); on the Work-PC it runs in the experiment process right after the print, before the summary. Lab check: `_system/LAB_PC_CHECKS.md` part B4 (T105).

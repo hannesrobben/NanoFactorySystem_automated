@@ -51,6 +51,9 @@ DHM_SERVICE_DEFAULTS: dict[str, Any] = {
     "reconnectBackoff": [1.0, 2.0, 4.0],  # s, wait before each try
     "wavelengthNm": None,  # DHM wavelength of the material snapshot in the CaptureContext; no default (G7)
     "poseToleranceUm": 1.5,  # stage pose tolerance sent with every capture (CaptureContext, D11)
+    "publicationTarget": None,  # D7 publication (T105): raw-data folder; None = <experiment>/dhm_raw
+    "publicationTiles": False,  # also copy the tile products of the groups
+    "transferTimeout": None,  # s, give up the raw-data transfer after this time; None = never
 }
 
 
@@ -283,6 +286,38 @@ class ServiceDhmAdapter:
         self.context_id = self.client.open_context(experiment_uuid, label, info or {})["context_id"]
         self._experiment = (experiment_uuid, label, dict(info or {}))
         return self.context_id
+
+    def close_experiment(self) -> Optional[dict[str, Any]]:
+        """ Close the service context of the experiment (closing never deletes its products).
+
+        Returns the service's answer (``unacknowledged`` products), or None without an open context.
+        """
+        if self.context_id is None:
+            return None
+        self.ensure_connected()
+        return dict(self.client.close_context(self.context_id))
+
+    def download_experiment(self, dest, *, include_tiles: bool = False, progress=None) -> dict[str, Any]:
+        """ Copy the raw data of the (closed) experiment from the DHM-PC to ``dest`` (D7 publication, T105).
+
+        Resumable and SHA-256 checked by the client (DHMConnect DL-B12); waits while the service measures.
+
+        Returns
+        -------
+        dict
+            ``transfer_id``, ``files`` (``path``, ``bytes``, ``sha256``), ``downloaded``, ``skipped``, ``bytes``.
+
+        Raises
+        ------
+        RuntimeError
+            No experiment context was opened on this adapter.
+        """
+        if self._experiment is None:
+            raise RuntimeError("no experiment context: open_experiment first")
+        self.ensure_connected()
+        return dict(self.client.download_experiment(
+            self._experiment[0], dest, include_tiles=include_tiles, progress=progress,
+            timeout_s=self.config.get("transferTimeout")))
 
     def reconnect(self) -> dict[str, Any]:
         """ Close the connection, say hello again and reopen the experiment context (SI1, T86).
