@@ -3926,3 +3926,16 @@ Format and rules: see "Work log (mandatory)" in CLAUDE.md.
 - **Tests:** `pytest test/storage/test_dhm_service_flow.py test/measurement test/integration/test_dry_run_dhm_service.py`: 42 passed, 2 skipped.
 - **Commits:** `84623fb` feat(measurement): let a DHM recipe ask for the stability map [T211], `20ce50b` docs(measurement): list the stability product of DHM recipes [T211], plus this docs(todo) commit.
 - **Follow-ups:** none; the vendored DHMConnect examples need no update (1.0 messages stay as they are).
+
+### 2026-12-04 19:05 CET — [T94] Recording of the print process
+- **Status:** done
+- **Changes:**
+  - `nanofactorysystem/camera/recording.py` (new): `RecordingSettings`, `Recorder`, `RecordingResult`, `assign_layers`, `segments`.
+  - `nanofactorysystem/storage/experiment_store.py`: `write_recording`, `read_recordings`.
+  - `nanofactorysystem/experiment.py`: `recording`, `overview_downscale`, `_recording`; `print_structure` / `print_experiment` / `restart_experiment` wrap their former bodies (`_print_structure` …).
+  - `test/test_recording.py` (new): 7 tests.
+  - `docs/design/CAMERA_LIVE.md` (§5.1), `docs/design/EXPERIMENT_STORAGE.md` (`/recordings`), `test/README.md`.
+  - `TODO.md`: T94 to Done. `WORKLOG.md`: this entry.
+- **Tests:** `pytest test/test_experiment.py test/test_recording.py test/test_live_feed.py`: 71 passed; `test/integration`: all passed except `test_main_png` (environment, the package is not installed in the conda env; unrelated).
+- **Commits:** `4903334` feat(camera): record the camera feed into MP4 or HDF5 files [T94], `10f5608` feat(experiment): record the print per structure or experiment [T94], `1d139d6` docs(camera): describe the recording implementation [T94], plus this docs(todo) commit.
+- **Follow-ups:** lab check: does `avc1` work on the Work-PC (QuickSync), file size per minute at 5 fps (to fix `max_size_mb` / `min_free_mb`, C4). The setting per structure waits for T78.

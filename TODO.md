@@ -299,20 +299,6 @@ distance comes from the experiment focus (T107) or the parameter set and is stor
 
 ### Phase 9 — Camera live feed
 
-- [ ] T94: Recording of the print process [phase: 9]
-  - Priority: low
-  - Size: M
-  - Depends on: T93
-  - Done when:
-    - a recording can be started per experiment or structure, is written next to the experiment
-      file, and a table in `experiment.h5` maps frame times to structures and layers;
-    - the recording stops cleanly on abort;
-    - container MP4 `mp4v` by default, lossless `h5` opt-in, no AVI / MJPG (C2); check whether `avc1`
-      (H.264, QuickSync on the Work-PC) works directly, otherwise an export step;
-    - the camera overview before / after the print runs through the camera service and has an optional
-      downscale factor for the stored mosaic.
-  - Note: the maintainer wants a video of each structure while it prints (2026-11-16, with T70 M6).
-
 ### Phase 10 — Core ready for a GUI
 
 - [ ] T97: Run control and progress events [phase: 10]
@@ -753,6 +739,7 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
 
 
 ## Done
+- [x] T94: Recording of the print process — 2026-12-04 — `Experiment(recording=…)` records the camera feed per structure or per experiment into `recordings/<name>_s<session>.mp4` (`mp4v`, `avc1` tried with fallback) or lossless `.h5`; `/recordings/<name>` holds the attributes of design §5, the frame times and the segments per layer (mapped from the layer progress times); an abort closes and stores the recording; `max_size_mb` / `min_free_mb` end it without stopping the print; `overview_downscale` for the stored overview mosaic — commits: `4903334`, `10f5608`, `1d139d6`.
 - [x] T211: Let a DHM recipe ask for the stability map — 2026-12-04 — `DhmRecipe.products` accepts `stability` (→ output `stability`); the message is `MeasurementRecipe` 1.1 only when it asks for it; the fake service returns the map and the experiment file stores it with the product — commits: `84623fb`, `20ce50b`.
 - [x] T105: Transfer of raw data to the Work-PC for publication experiments (D7) — 2026-12-04 — a recipe with `publication` makes `print_experiment` / `restart_experiment` call `Experiment.transfer_dhm_raw_data()` after the print: open results collected, service context closed, files downloaded with `dhmconnect` (DL-B12, resumable, SHA-256) to `dhm_service.publicationTarget` (default `<experiment>/dhm_raw`); record in `/dhm_transfer/<id>`; a failure is stored, never raised; dummy test on the fake service — commits: `7ad0a89`, `ad7e5bf`.
 <!-- Claude Code adds: - [x] T<n>: title — YYYY-MM-DD — 1–2 sentences on what changed — commits: `<sha>`, … -->
