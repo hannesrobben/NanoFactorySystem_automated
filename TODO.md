@@ -571,16 +571,6 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
       the parameter set once per `config_hash` (T79) and refuses to measure with an unknown configuration;
     - dummy test on the fake service.
 
-- [ ] T211: Let a DHM recipe ask for the stability map (found during DHMConnect DL-A3c) [phase: B]
-  - Priority: low
-  - Size: S
-  - Depends on: DHMConnect DL-A3c (done 2026-12-03, `MeasurementRecipe` 1.1)
-  - Background: `MeasurementRecipe` 1.1 accepts the output `"stability"` (|⟨U⟩| / ⟨|U|⟩ per pixel, float32, OffAxisHolo
-    K24); `DhmRecipe.products` only knows `phase`, `intensity`, `field`, so nanofactorysystem cannot ask for it.
-  - Done when: `DhmRecipe.products` accepts `stability` (→ output `"stability"`), the message carries
-    `schema_version` 1.1 only when it is used (or always, after re-vendoring the DHMConnect examples), the stored
-    product keeps the buffer, and a dummy test on the fake service checks it.
-
 - [ ] T207: Golden IFOV programs differ in the last digit of the `$AO[0].A` power value between Python environments (found during T205) [phase: B]
   - Priority: low
   - Size: S
@@ -763,6 +753,7 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
 
 
 ## Done
+- [x] T211: Let a DHM recipe ask for the stability map — 2026-12-04 — `DhmRecipe.products` accepts `stability` (→ output `stability`); the message is `MeasurementRecipe` 1.1 only when it asks for it; the fake service returns the map and the experiment file stores it with the product — commits: `84623fb`, `20ce50b`.
 - [x] T105: Transfer of raw data to the Work-PC for publication experiments (D7) — 2026-12-04 — a recipe with `publication` makes `print_experiment` / `restart_experiment` call `Experiment.transfer_dhm_raw_data()` after the print: open results collected, service context closed, files downloaded with `dhmconnect` (DL-B12, resumable, SHA-256) to `dhm_service.publicationTarget` (default `<experiment>/dhm_raw`); record in `/dhm_transfer/<id>`; a failure is stored, never raised; dummy test on the fake service — commits: `7ad0a89`, `ad7e5bf`.
 <!-- Claude Code adds: - [x] T<n>: title — YYYY-MM-DD — 1–2 sentences on what changed — commits: `<sha>`, … -->
 - [x] T82: Role protocol `DhmMeasurement` and legacy adapter — 2026-12-02 — `backends.protocols.DhmMeasurement` (`configure`, `calibrate`, `acquire_background`, `measure`, `result`, `close`); `devices.dhm_measurement.LegacyDhmAdapter` around `Dhm` as `System.dhm_measurement`; `Experiment.opl_scan` and the DHM capture use only the role; golden command logs and stored data unchanged. — commits: `6a24226`

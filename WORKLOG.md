@@ -3914,3 +3914,15 @@ Format and rules: see "Work log (mandatory)" in CLAUDE.md.
 - **Tests:** `pytest test/integration/test_dry_run_dhm_service.py test/storage/test_dhm_service_flow.py test/backends/test_dhm_service_adapter.py`: 32 passed, 2 skipped.
 - **Commits:** `7ad0a89` feat(dhm): transfer the raw data of publication experiments after the print [T105], `ad7e5bf` docs(dhm): describe the raw-data transfer for publication [T105], plus this docs(todo) commit.
 - **Follow-ups:** "background" in the todo is met on the service side (the transfer has lower priority than measuring and never runs while the context is open); on the Work-PC it runs in the experiment process right after the print, before the summary. Lab check: `_system/LAB_PC_CHECKS.md` part B4 (T105).
+
+### 2026-12-04 15:41 CET — [T211] Let a DHM recipe ask for the stability map
+- **Status:** done
+- **Changes:**
+  - `nanofactorysystem/measurement/recipe.py`: product `stability`; `schema_version` 1.1 only when it is used.
+  - `nanofactorysystem/backends/dummy/dhm_service.py`: the fake product carries `stability` when asked.
+  - `test/measurement/test_recipe.py`: 2 tests; `test/storage/test_dhm_service_flow.py`: 1 test.
+  - `docs/design/DHM_SERVICE_INTEGRATION.md`, `test/README.md`.
+  - `TODO.md`: T211 to Done. `WORKLOG.md`: this entry.
+- **Tests:** `pytest test/storage/test_dhm_service_flow.py test/measurement test/integration/test_dry_run_dhm_service.py`: 42 passed, 2 skipped.
+- **Commits:** `84623fb` feat(measurement): let a DHM recipe ask for the stability map [T211], `20ce50b` docs(measurement): list the stability product of DHM recipes [T211], plus this docs(todo) commit.
+- **Follow-ups:** none; the vendored DHMConnect examples need no update (1.0 messages stay as they are).
