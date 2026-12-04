@@ -122,6 +122,28 @@ is computed at the end of each recording from both.
   uncompressed are 6.5 MB/s. The compressed rate depends on codec and image content and is measured in
   T94 on the lab PC before defaults for the limits are fixed.
 
+### 5.1 Implementation (T94, 2026-12-04)
+
+`nanofactorysystem/camera/recording.py` (`RecordingSettings`, `Recorder`, `assign_layers`, `segments`);
+`Experiment(recording=True | dict | RecordingSettings)` (scope, container, codec, `max_fps`, `queue_size`,
+`max_size_mb`, `min_free_mb`) starts the camera feed with its defaults if `camera_feed` is not given.
+
+- The setting is per experiment for now; the override per structure waits for T78 (settings per structure).
+- `structure` scope: one recording around `print_structure` (before capture, layers, after capture);
+  `experiment` scope: one around `print_experiment` / `restart_experiment`. An exception of the print ends the
+  recording with `end_reason = "aborted"`; the file is closed and the table stored in any case.
+- MP4: frames as 8-bit grey (16-bit frames shifted by 8 bits); `codec = "avc1"` is tried and falls back to
+  `mp4v` with a warning in the record when OpenCV cannot open it (whether `avc1` works on the Work-PC is a lab
+  check). H5: frames unchanged (`frames`, gzip).
+- `/recordings/<name>_s<session>`: the attributes of §5 (`frames` is the number of frames; `ended` the end
+  time) plus `warnings_json`; datasets `frame_time_utc`, `frames/` (per frame `frame_index`, `monotonic_s`,
+  `time_utc`, `structure`, `layer_id`) and `segments/` (`structure`, `layer_id`, `first_frame`,
+  `last_frame`). The mapping uses the `started` / `ended` times of `/structures/<name>/progress`.
+- Limits: checked every 25 frames; `max_size_mb` default none, `min_free_mb` default 1024 (C4) until the
+  measurement on the lab PC fixes them.
+- Overview: `Experiment(overview_downscale=n)` keeps every n-th pixel of the stored mosaic; the pixel matrix
+  in the metadata is scaled, `downscale` is stored.
+
 ## 6. Live feed interface (T95)
 
 `experiment.camera.subscribe(max_fps=…)` (or `System.camera_service`) gives a `Subscription` that yields

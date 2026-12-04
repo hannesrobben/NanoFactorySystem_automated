@@ -564,6 +564,71 @@ class ExperimentStore:
                 dataset = blobs.create_dataset(name, data=np.frombuffer(content, dtype=np.uint8))
                 dataset.attrs["format"] = "zdc"
 
+    def write_recording(self, name: str, attrs: dict, frames: dict, segments: list[dict]) -> None:
+        """ Store the frame table of a recording of the print (``/recordings/<name>``, T94).
+
+        Parameters
+        ----------
+        name : str
+            Structure name, or ``experiment`` for one recording of the whole print.
+        attrs : dict
+            ``file`` (relative to the experiment folder), ``scope``, ``structure``, ``container``, ``codec``,
+            ``fps_requested``, ``fps_actual``, ``width``, ``height``, ``exposure_us``, ``started``, ``ended``,
+            ``frames``, ``dropped``, ``end_reason``, ``warnings`` (list) — design ``CAMERA_LIVE.md`` §5.
+        frames : dict
+            Equal-length columns ``frame_index``, ``monotonic_s``, ``time_utc``, ``structure``, ``layer_id``:
+            which structure and layer was printed when each frame was taken; ``time_utc`` is also stored as
+            ``frame_time_utc``.
+        segments : list of dict
+            ``structure``, ``layer_id``, ``first_frame``, ``last_frame`` per printed layer (from ``/progress``).
+        """
+
+        with self._write() as f:
+            group = _group(f, "recordings")
+            if name in group:
+                del group[name]
+            target = group.create_group(name)
+            values = dict(attrs)
+            target.attrs["warnings_json"] = _json(values.pop("warnings", []))
+            _set_attrs(target, {k: ("" if v is None else v) for k, v in values.items()})
+            target.attrs["session"] = self._session or ""
+            table = target.create_group("frames")
+            table.create_dataset("frame_index", data=np.asarray(frames["frame_index"], dtype=np.int64))
+            table.create_dataset("monotonic_s", data=np.asarray(frames["monotonic_s"], dtype=float))
+            table.create_dataset("layer_id", data=np.asarray(frames["layer_id"], dtype=np.int32))
+            table.create_dataset("time_utc", data=list(frames["time_utc"]), dtype=TEXT)
+            table.create_dataset("structure", data=list(frames["structure"]), dtype=TEXT)
+            target.create_dataset("frame_time_utc", data=list(frames["time_utc"]), dtype=TEXT)
+            seg = target.create_group("segments")
+            seg.create_dataset("structure", data=[s["structure"] for s in segments], dtype=TEXT)
+            for key in ("layer_id", "first_frame", "last_frame"):
+                seg.create_dataset(key, data=np.asarray([s[key] for s in segments], dtype=np.int64))
+
+    def read_recordings(self) -> dict[str, dict]:
+        """ Recordings of the print by name: attributes, ``frame_table`` (columns per frame) and ``segments``
+        (T94). """
+
+        with self._read() as f:
+            if "recordings" not in f:
+                return {}
+            found = {}
+            for name, group in sorted(f["recordings"].items()):
+                values = _get_json_attrs(group)
+                table = group["frames"]
+                values["frame_table"] = {
+                    "frame_index": table["frame_index"][()], "monotonic_s": table["monotonic_s"][()],
+                    "layer_id": table["layer_id"][()],
+                    "time_utc": [v.decode() if isinstance(v, bytes) else v for v in table["time_utc"][()]],
+                    "structure": [v.decode() if isinstance(v, bytes) else v for v in table["structure"][()]]}
+                seg = group["segments"]
+                names = [v.decode() if isinstance(v, bytes) else v for v in seg["structure"][()]]
+                values["segments"] = [
+                    {"structure": s, "layer_id": int(l), "first_frame": int(a), "last_frame": int(b)}
+                    for s, l, a, b in zip(names, seg["layer_id"][()], seg["first_frame"][()],
+                                          seg["last_frame"][()])]
+                found[name] = values
+            return found
+
     def write_overview(self, phase: str, image: np.ndarray, metadata: dict,
                        single_images: Optional[np.ndarray] = None) -> None:
         """ Store an overview image of the experiment (T28) in ``/overview/<phase>``.
