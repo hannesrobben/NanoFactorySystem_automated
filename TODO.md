@@ -359,16 +359,6 @@ threads only through the `nfqt` building blocks, pyqtgraph views, provenance com
 OffAxisHolo or MIRA on the Work-PC (GUI-E2); it drives prints only through `RunControl` (T97); a GUI crash never
 stops a running print uncontrolled; hardware stays the default backend, every panel runs on the dummy backend first.
 
-- [ ] T197: Stage and laser panels with explicit write confirmation [phase: 12]
-  - Priority: medium
-  - Size: M
-  - Depends on: T192, T97
-  - Template: Albameasure `stage.py` (command queue of length 1, stale lock, µm), `laser_panel`, `devices.py`
-    (simulation).
-  - Done when: positions are shown in stage µm exactly as the controller reports them; jog and absolute moves go through one command worker
-    with a queue of length 1 and are refused while a print runs; laser writes need an explicit confirmation; the
-    dummy backend drives all panels in tests; hardware only after a lab check with the maintainer.
-
 - [ ] T198: DHM operation panel (former OffAxisHolo L6, O9) [phase: 12]
   - Priority: medium
   - Size: M
@@ -642,6 +632,7 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
 
 
 ## Done
+- [x] T197: Stage and laser panels with explicit write confirmation — 2026-12-05 — `SystemWorker` (queue of one, LASER OFF with priority) and `DevicePanel`: positions as reported, jog / absolute moves at a speed, power and laser with explicit confirmation of the target values, refused while a print runs; DUMMY / REAL connection in the header (REAL asks first; hardware use only after the lab check with the maintainer); tested on the dummy backend — commits: `e99ccef`.
 - [x] T196: Camera panel with layout overlay — 2026-12-05 — `gui/panels/camera.py`: frames through the T95 subscription and the nfqt frame pump (latest only, stale rule), target layout over the image via the T189 calibration (formula of `Transform.camera_pos`), exposure / gain through the camera service; tested with the dummy camera. Docking into the run workspace follows with the system worker of T197 (it owns the camera service when idle) — commits: `706c7b2`.
 - [x] T195: Run view — 2026-12-05 — `RunPanel` + `RunHost`: start / pause / resume / abort / `stop_now()` only through `RunControl`; T97 events update the cell status in the map (running / printed / failed / stopped), progress, estimate and the event log; after an abort `Restart experiment` runs `restart_experiment()`; tests drive dummy dry runs from the GUI; closing the GUI ends the run after the current layer (P2 / S-G9 version 0) — commits: `3922fc6` `9b3d0d6` .
 - [x] T97: Run control and progress events — 2026-12-05 — `run_control.py` (`RunEvent`, `EventBus`, `RunControl`, `check_stop`) and `runner.py` (`ExperimentRunner`); checkpoints before steps / structures / layers and after captures; pause / abort from another thread; dummy test pauses, aborts and restarts with `restart_experiment()`; `stop_now()` stops the running part (no safety function), a stopped structure is `stopped` and resumed only with `resume_stopped=True` (P2); `max_pause_s` warns (P3) — commits: `09d25e6` `d2d3cdd` .
