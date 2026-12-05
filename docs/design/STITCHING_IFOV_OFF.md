@@ -102,6 +102,14 @@ stage frame; a least-squares fit gives `M`, `t` and the residuals. Synthetic tes
 check the fit (dummy test). The fit itself is a small numeric routine here (it is a calibration of this machine, not a
 registration of products; MIRA is not needed).
 
+**Implementation of the check (T213, 2026-12-06).** `stitching/vernier_check.py`: eight verniers at the inner
+borders of a 2 × 2 tiling (per border segment one along and one across the border; main scale from one tile, vernier
+scale of pitch `p (1 − 1/N)` from the neighbour, longer zero lines). Reading under the microscope `δ = k · p / N`;
+from camera images: both scales resampled in stage µm with the in-situ camera fit of the calibration print (no camera
+sign convention assumed), the line centres fitted in two half bands and the zero position extrapolated to the border
+(a rotated print tilts the lines). The identity print is the "before" value of T204, the calibrated print the "after"
+value; lab script `mains/lab_checks/galvo_stage_check.py`.
+
 ## 6. Structure families and program sources
 
 | Family | Tiling in V1 | How |
