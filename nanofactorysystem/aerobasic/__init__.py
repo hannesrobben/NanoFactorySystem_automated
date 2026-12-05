@@ -433,7 +433,9 @@ class AeroBasicAPI(abc.ABC):
             raise ValueError(
                 f"Power needs to be >= 10. Unit is NOT mW or µW. It has to interpolated from the calibration file and "
                 f"therefore has a value between 0 and 10 to attenuate the attenuator!")
-        return self.send(f"$AO[0].A={power}")
+        # T207: a fixed number of decimals (µV resolution, far below the attenuator), so programs do not
+        # depend on the last digit of the attenuator fit of a library build
+        return self.send(f"$AO[0].A={float(power):.6f}")
 
     def IFOV_TIME(self, search_time: int = 200):
         """
