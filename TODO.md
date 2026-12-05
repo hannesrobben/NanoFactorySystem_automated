@@ -314,17 +314,6 @@ distance comes from the experiment focus (T107) or the parameter set and is stor
     to its reference (double corner) in the `sample` frame, with the drop direction, the transform used and the
     version of the frame definition; a test shows the mirror for `DOWN` and none for `UP` (or as T183 decides).
 
-- [ ] T200: Record the GUI decisions GUI-E1–E11 in the master plan [phase: 10]
-  - Priority: medium
-  - Size: S
-  - Depends on: T183 (for the coordinate part)
-  - Done when: `docs/system/SOFTWARE_PLAN_OVERVIEW.md` (v0.5) and its identical copies in OffAxisHolo, MIRA and
-    DHMConnect contain the shared Qt package `nfqt` (GUI-E1) with the new optional dependency edges
-    `nanofactorysystem.gui → offaxisholo.gui, mira.gui` and `offaxisholo.gui`, `mira.gui`, `nanofactorysystem.gui` → `nfqt`; the rule "nothing is computed on the
-    Work-PC, display operations that need computation run in the DHM service" (GUI-E2, extends O8); `mira.gui`
-    (GUI-E3); UI metadata (GUI-E4); delivery (GUI-E8); English UI with `tr()` (GUI-E9); the coordinate frames of
-    T183; `_system/TASK_DISTRIBUTION.md` §5 is updated.
-
 ### Phase 11 — Standard test prints
 
 Design: `docs/design/TEST_PRINT_PTD01.md` (T136, approved 2026-11-25; decisions in §12, only D9 open). Review:
@@ -441,6 +430,18 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
 
 ## In Progress
 <!-- Claude Code moves a todo here when starting work. -->
+- [ ] T200: Record the GUI decisions GUI-E1–E11 in the master plan [phase: 10]
+  - Priority: medium
+  - Size: S
+  - Depends on: T183 (for the coordinate part)
+  - Done when: `docs/system/SOFTWARE_PLAN_OVERVIEW.md` (v0.5) and its identical copies in OffAxisHolo, MIRA and
+    DHMConnect contain the shared Qt package `nfqt` (GUI-E1) with the new optional dependency edges
+    `nanofactorysystem.gui → offaxisholo.gui, mira.gui` and `offaxisholo.gui`, `mira.gui`, `nanofactorysystem.gui` → `nfqt`; the rule "nothing is computed on the
+    Work-PC, display operations that need computation run in the DHM service" (GUI-E2, extends O8); `mira.gui`
+    (GUI-E3); UI metadata (GUI-E4); delivery (GUI-E8); English UI with `tr()` (GUI-E9); the coordinate frames of
+    T183; `_system/TASK_DISTRIBUTION.md` §5 is updated.
+  - Partial 2026-12-05 (`354b67a`; copies OffAxisHolo / MIRA / DHMConnect merged): master plan v0.5 with `nfqt`, the dependency edges, GUI-E2/E3/E4/E7/E8/E9/E10/E11 (§12); `_system/TASK_DISTRIBUTION` §5 updated. Remaining gap: the coordinate frames of T183 (after A9.7).
+
 - [ ] T213: Run the galvo ↔ stage calibration as one automated step (follow-up of T202) [phase: B]
   - Priority: high
   - Size: M
