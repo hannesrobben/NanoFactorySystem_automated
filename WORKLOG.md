@@ -3548,3 +3548,15 @@ Format and rules: see "Work log (mandatory)" in CLAUDE.md.
 - **Tests:** `python main_PNG.py --help` and a parse check of the script; no pytest run (only a script setting whose default keeps the old behaviour)
 - **Commits:** `8237686` feat(mains): let main_PNG.py set the zMax safety limit [T185], plus the docs(todo) commit of this entry
 - **Follow-ups:** none
+
+### 2026-12-05 11:27 CET — [T186] Library loader refused the first part after the plane fit
+- **Status:** done
+- **Changes:**
+  - `nanofactorysystem/devices/aerotech/loader.py`: `ProgramRunner.run` stops its task before the first part; the z-line program of the plane fit (kept on task 1, T135) made `A3200ProgramAssociate` fail on the lab PC (2026-12-04, `corner_tr` of `DOE_circle_V3-A_20261204-2233`)
+  - `nanofactorysystem/backends/dummy/loader.py`: `DummyLoader.associate` refuses on a task that is not idle, with the controller's message (reproduced the lab failure in `test_library_loader_prints_every_layer_on_task_1` before the fix)
+  - `test/devices/test_program_loader.py`: new test, a program left on task 1 (program_complete) is stopped before the first part
+  - `test/README.md`: entry of `test_program_loader.py` extended
+  - `TODO.md`: T186 to Done, new T187 in Open
+- **Tests:** `python -m pytest`: 795 passed, 15 skipped (30 min); the new test fails without the fix
+- **Commits:** `fa53b32` fix(loader): stop task 1 before the first library part is associated [T186], plus the docs(todo) commit of this entry
+- **Follow-ups:** T187 (found during T186): a restart refuses a layer that never started when its body switches the laser gate; the lab experiment is restarted with `--from-start` (nothing was exposed)
