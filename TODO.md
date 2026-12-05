@@ -451,16 +451,11 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
   - Depends on: T202 (partial), T203 (tiling for the 2 × 2 vernier check)
   - Done when: one call prints the calibration pattern of `galvo_calibration` as an IFOV_off structure in the experiment, moves to the field centre, takes the camera image(s) through `System.camera_service`, runs `evaluate_image` and saves the calibration file with the image paths; a 2 × 2 tiling with verniers at the tile borders checks the fitted transform; the image and the result are stored in `experiment.h5` under `/calibration/galvo_stage`; dry run on the dummy backend with a synthetic image.
 
-- [ ] T203: Stitched IFOV_off printing (follow-up of T201) [phase: B]
-  - Decided 2026-12-05 (maintainer, S1–S8): tile size from the DHM FOV when the DHM is used (63x ≤ 70 × 70 µm), else ≤ 0.95 of the objective FOV; objective and DHM FOV as configuration parameters (today fixed in `SetupIFOV`); the current calibration file is loaded at every experiment start and restart and snapshotted in `experiment.h5`. Details: Decided table, S1–S8.
-  - Priority: high (maintainer, 2026-12-02)
-  - Size: L
-  - Depends on: T201 (approved), T202
-  - Done when: structures larger than the galvo field of view are printed with `setup="IFOV_off"` as tiles in the
-    order of T201, using the calibrated transform of T202 (no fixed angle in the setup any more, or the setup takes it
-    from the calibration); it is a per-structure option (`StructureSpec`), off by default; IFOV_on structures and all
-    existing golden files are unchanged; dummy tests check tile positions, overlap and the stage moves between tiles;
-    new golden program for one stitched structure.
+- [ ] T214: Stitched IFOV_off printing, remaining parts (follow-up of T203) [phase: B]
+  - Priority: high
+  - Size: M
+  - Depends on: T203 (partial)
+  - Done when: slicer-based structures are tiled by clipping each layer's toolpath at the tile mid-lines (design §6, S8 second); with `LAYER_FIRST_SNAKE` the layer capture runs after the last tile of a z layer (§7); the time estimate shows the tile moves and settle time per stitched structure (§8); a golden program of one small stitched structure (calibrated, 2 × 2) is recorded.
 
 - [ ] T204: Lab check of stitched IFOV_off structures (maintainer) [phase: B]
   - Priority: high (maintainer, 2026-12-02)
@@ -472,6 +467,18 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
 
 ## In Progress
 <!-- Claude Code moves a todo here when starting work. -->
+- [ ] T203: Stitched IFOV_off printing (follow-up of T201) [phase: B]
+  - Decided 2026-12-05 (maintainer, S1–S8): tile size from the DHM FOV when the DHM is used (63x ≤ 70 × 70 µm), else ≤ 0.95 of the objective FOV; objective and DHM FOV as configuration parameters (today fixed in `SetupIFOV`); the current calibration file is loaded at every experiment start and restart and snapshotted in `experiment.h5`. Details: Decided table, S1–S8.
+  - Priority: high (maintainer, 2026-12-02)
+  - Size: L
+  - Depends on: T201 (approved), T202
+  - Done when: structures larger than the galvo field of view are printed with `setup="IFOV_off"` as tiles in the
+    order of T201, using the calibrated transform of T202 (no fixed angle in the setup any more, or the setup takes it
+    from the calibration); it is a per-structure option (`StructureSpec`), off by default; IFOV_on structures and all
+    existing golden files are unchanged; dummy tests check tile positions, overlap and the stage moves between tiles;
+    new golden program for one stitched structure.
+  - Partial 2026-12-05 (`fe81b9e`, `edd6235`, `25ce565`, `08b97fa`): height-function structures as `StructureType.STITCHING` — S2 tile limits from the configuration, S1 snake order, S4 calibrated galvo coordinates, calibration loaded at build (missing file = error, `identity` explicit), tile move + `WAIT MOVEDONE` + 0.2 s settle in the header of every tile layer (repeated by split parts and continuations), snapshot in `/calibration/galvo_stage`, restart compares and warns (S6); dry run of a 2 × 2 grating. Remaining gap: T214.
+
 - [ ] T202: Calibrate the galvo ↔ stage transform per objective (follow-up of T201) [phase: B]
   - Decided 2026-12-05 (maintainer, S5/S6): automated: the calibration program prints, the camera captures afterwards and the evaluation writes the calibration file itself (differential stage / galvo point grid plus 2 × 2 vernier check, affine least-squares fit); the file is loadable as the IFOV_off stitching setting; residual and age limits only warn (no error, overrides "is an error" below).
   - Priority: high (maintainer, 2026-12-02)
