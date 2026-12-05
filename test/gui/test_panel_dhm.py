@@ -45,3 +45,14 @@ def test_commands_refused_while_measuring(qtbot, service, monkeypatch):
     monkeypatch.setattr(client, "status", lambda: {"state": "MEASURING", "queue_depth": 1})
     assert not panel.calibrate("opl_scan") and "Refused" in panel.message.text()
     assert not panel.acquire_background() and not panel.configure({"parameter_set_id": "x"})
+
+
+def test_laser_and_snapshot(qtbot, service):
+    svc, client = service
+    panel = DhmPanel(client)
+    qtbot.addWidget(panel)
+    assert not panel.set_laser(True, ask=lambda q: False)
+    assert panel.set_laser(True, ask=lambda q: True) and panel.last_result == "on"
+    assert panel.snapshot() and panel.snapshot_image.shape == (32, 32)
+    assert "fringe contrast 0." in panel.contrast_label.text()
+    assert panel.set_laser(False) and panel.last_result == "off"

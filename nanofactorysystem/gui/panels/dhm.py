@@ -5,8 +5,8 @@ automatic exposure and OPL scan (calibration jobs), background, and a status lin
 laser, background). Every command is refused while a measurement job runs (state ``MEASURING`` or a
 running / queued job). Commands run in a background job, never in the GUI thread.
 
-Not yet possible because protocol v1 has no command for it (DHMConnect todo DL-B19): switching the
-DHM laser on / off, a snapshot and the fringe contrast; the laser state is shown from the status.
+DHM laser on / off (controller only, confirmed), snapshot and fringe contrast use the device calls of
+DHMConnect DL-B19 (``device.laser``, ``device.snapshot``).
 """
 
 from __future__ import annotations
@@ -95,9 +95,16 @@ class DhmPanel(QWidget):
 
         self.status_label = QLabel("–", self)
         self.status_label.setWordWrap(True)
-        self.missing_label = QLabel(self.tr("DHM laser on / off, snapshot and fringe contrast need "
-                                            "protocol commands (DHMConnect DL-B19)."), self)
-        self.missing_label.setWordWrap(True)
+        device = QGroupBox(self.tr("Laser and snapshot"), self)
+        device_layout = QHBoxLayout(device)
+        self.laser_on_button = QPushButton(self.tr("DHM laser on…"), device)
+        self.laser_off_button = QPushButton(self.tr("DHM laser off"), device)
+        self.snapshot_button = QPushButton(self.tr("Snapshot"), device)
+        self.contrast_label = QLabel(self.tr("fringe contrast –"), device)
+        for w in (self.laser_on_button, self.laser_off_button, self.snapshot_button, self.contrast_label):
+            device_layout.addWidget(w)
+        self.missing_label = device
+        self.snapshot_image = None
         self.message = QLabel("", self)
         self.message.setWordWrap(True)
         layout = QVBoxLayout(self)
@@ -110,6 +117,9 @@ class DhmPanel(QWidget):
         self.auto_exposure_button.clicked.connect(lambda: self.calibrate("exposure"))
         self.opl_button.clicked.connect(lambda: self.calibrate("opl_scan"))
         self.background_button.clicked.connect(self.acquire_background)
+        self.laser_on_button.clicked.connect(lambda: self.set_laser(True))
+        self.laser_off_button.clicked.connect(lambda: self.set_laser(False))
+        self.snapshot_button.clicked.connect(self.snapshot)
         self.timer = QTimer(self)
         self.timer.setInterval(2000)
         self.timer.timeout.connect(self.refresh_status)
@@ -169,9 +179,36 @@ class DhmPanel(QWidget):
         n = self.background_frames.value()
         return self._run("background", lambda: self.client.acquire_background(n).wait(300.0))
 
+    def set_laser(self, on: bool, *, ask=None) -> bool:
+        """Switch the DHM laser (on needs a confirmation; off is never asked)."""
+        if self._refuse_if_busy():
+            return False
+        if on:
+            from PySide6.QtWidgets import QMessageBox
+
+            ask = ask or (lambda q: QMessageBox.question(self, self.tr("DHM laser"), q) == QMessageBox.Yes)
+            if not ask(self.tr("Switch the DHM laser ON?")):
+                return False
+        return self._run("laser on" if on else "laser off", lambda: self.client.laser(on))
+
+    def snapshot(self) -> bool:
+        """One hologram with its fringe contrast."""
+        if self._refuse_if_busy():
+            return False
+
+        def take():
+            result, image = self.client.snapshot()
+            self.snapshot_image = image  # plain data; widgets change only in the GUI thread (done)
+            return result
+
+        return self._run("snapshot", take)
+
     def _run(self, name: str, call) -> bool:
-        def done(result):
+        def done(result):  # GUI thread
             self.last_result = result
+            if isinstance(result, dict) and "fringe_contrast" in result:
+                self.contrast_label.setText(self.tr("fringe contrast {c:.3f}").format(
+                    c=result["fringe_contrast"]))
             self.message.setText(self.tr("{n} done").format(n=name))
             self.refresh_status()
 
