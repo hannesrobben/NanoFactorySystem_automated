@@ -13,7 +13,9 @@ from nanofactorysystem.devices.coordinate_system import Point2D, Point3D
 
 from test_aerobasic.test_golden_programs import CASES, render, synthetic_ifov_calibration  # noqa: F401 (fixture)
 
-STRUCTURE_CASES = [case for case in sorted(CASES) if not case.startswith("setup_")]
+# The stitched case (T214) writes its tile layers without render(), so no structure is captured
+# here; the JSON round trip of its BinaryGrating is covered by test_height_function_json.py.
+STRUCTURE_CASES = [case for case in sorted(CASES) if not case.startswith(("setup_", "stitched_"))]
 
 
 def structure_of(case):
