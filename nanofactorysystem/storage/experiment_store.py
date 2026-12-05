@@ -1580,6 +1580,44 @@ class ExperimentStore:
         return {"sessions": {n: _get_json_attrs(g) for n, g in sorted(group.get("sessions", {}).items())},
                 "parameter_sets": {h: _get_json_attrs(g) for h, g in sorted(group.get("parameter_sets", {}).items())}}
 
+    def write_galvo_stage(self, structure: str, calibration: dict, *, source: str = "",
+                          tiles: Optional[list] = None, order: str = "") -> None:
+        """ Snapshot the galvo ↔ stage calibration a stitched structure was built with (T203, S6).
+
+        Stored under ``/calibration/galvo_stage/<structure>``; a later build of the same structure
+        replaces it.
+
+        Parameters
+        ----------
+        structure : str
+            Structure name.
+        calibration : dict
+            The calibration record (``GalvoStageCalibration`` as dict) or ``{"identity": True}``.
+        source : str
+            The calibration file it was loaded from (empty for identity).
+        tiles : list of dict, optional
+            Per layer program: ``layer_id``, ``tile_index``, ``tile_center_mm``, ``layer_in_tile``.
+        order : str
+            Tile order (S1).
+        """
+
+        with self._write() as f:
+            parent = _group(f, "calibration/galvo_stage")
+            if structure in parent:
+                del parent[structure]
+            group = parent.create_group(structure)
+            _set_attrs(group, {"time": utc_timestamp(), "session": self._session or "", "source": source,
+                               "order": order})
+            group.attrs["calibration_json"] = _json(calibration)
+            group.attrs["tiles_json"] = _json(list(tiles or []))
+
+    def read_galvo_stage(self) -> dict[str, dict]:
+        """ Return the galvo ↔ stage snapshots by structure name (``time``, ``source``, ``calibration``). """
+
+        with self._read() as f:
+            path = "calibration/galvo_stage"
+            return {name: _get_json_attrs(g) for name, g in sorted(f[path].items())} if path in f else {}
+
     def read_dhm_calibrations(self, kind: str) -> dict[str, dict]:
         """ Return the stored calibrations of one kind by id. """
 
