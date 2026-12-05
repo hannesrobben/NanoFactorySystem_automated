@@ -92,7 +92,6 @@ session 2026-11-17/18, master plan v0.4). Still deferred and relevant here:
 | – | Final default z per objective | focus study OffAxisHolo K10 | fallback value of T107 |
 | PTD-01 D9 | Does `SET_POWER` inside a running program wait for the attenuator? (`docs/design/TEST_PRINT_PTD01.md` §12.1) | lab check T148 (lines only, several dwell levels) before the parameter tests | `dwell_after_power_s` value; T149 |
 | GUI-E11 | Whether and how a system-wide axis convention is introduced (sketch of 2026-12-02 is an observation only); which axis the `sample` frame mirrors per drop direction; camera and DHM-camera orientation | after the checks of T183 and F44 | T185; any change of a convention |
-| – | GUI sketch of the maintainer (announced 2026-12-02) | when available | T191 |
 | T206-a | Mail server, port / security and account for the operator mail (`docs/guides/MAIL_NOTIFICATION.md`) | maintainer (IT of the institute) | lab check A9.3 of T206 |
 
 ## Decided
@@ -124,7 +123,8 @@ session 2026-11-17/18, master plan v0.4). Still deferred and relevant here:
 | GUI-E11 (provisional) | 2026-12-02 | Axis convention of the maintainer's sketch "Production Room Top View": +x points to the back of the production room, −x to the front; +y points to the right, −y to the left (seen from above by an operator standing at the front; y runs along the substrate length, x across its width); z is 0 at the top and positive downwards. The frame is right-handed (x × y = +z, downwards). Default map view "top view from the front": screen up = +x, screen right = +y. **Amended the same day:** the sketch is recorded as an observation only; the design and the GUI do not take display axes into account for now and nothing fundamental is changed (axis rule in the phase plan); checks in T183 and F44. |
 | T207 | 2026-12-05 | The power command writes a fixed number of decimals (6, like the other commands); the golden programs are re-recorded once (approved). |
 | T174-a | 2026-12-05 | Remove the legacy `LINEAR X.. Y..` of the layer header (it moves to the start position of the layer, not to a fixed point, and the setup lines already move there). When implementing, check that every sub-program (split parts, continuation, restart) moves to the correct position in its own setup block. Golden programs re-recorded (approved). The approval covers this item only; the axis rule stays. |
-| T96 | 2026-12-05 | `plot_experiment(show=False)` is the default; the entry scripts show the figure themselves (with T97). |
+| T96 | 2026-12-05 | `plot_experiment(show=False)` is the default; the entry scripts open the saved `experiment.png` in the Windows image viewer (`os.startfile`, separate process, the run continues); the blocking window stays an option (with T97). |
+| T191 | 2026-12-05 | The GUI sketch is lost: T191 no longer waits for it; screens from the review blueprints (`Output_Software` 50, 80 §2.4) and GUI-E1–E11; approval of the design document stays required. |
 | T210 | 2026-12-05 | One parameter set per objective **and** phase; further configurations can be loaded later; the fixed instrument parameters (e.g. pixel pitch per objective, wavelength) are identical across all materials, i.e. kept separate from the material- / phase-dependent part. |
 | T67 | 2026-12-05 | First evaluation: structure heights from the DHM `LayerProduct` against the target (MIRA `evaluate_layer`); further evaluations (voxel sizes, camera before / after, DHM coverage) later. |
 | S1–S8 (T201) | 2026-12-05 | S1 `LAYER_FIRST` with snake order, `TILE_FIRST` selectable; S2 tile size: with the DHM it is bounded by the DHM field of view — 63x at most 70 × 70 µm (DHM FOV ≈ 85 µm), other objectives with the same ratio (≈ 0.82 × DHM FOV; 20x estimated ≈ 270 µm DHM FOV → ≈ 220 µm tile, marked `unverified` until measured); without the DHM up to 0.95 of the objective field of view; objective FOV (63x 150 µm, 20x 500 µm) and DHM FOV become configuration parameters; S3 hard mid-line cut; S4 option A (program generator); S5 automated calibration: a program prints a differential point grid (stage-written grid and galvo-written grid in one camera field) plus a 2 × 2 tiling with verniers, the camera captures it after the print, a least-squares affine fit (rotation, scale per axis, shear, offset, residuals) writes `galvo_stage_<objective>.json` next to the attenuator calibration (path in `nanofactory.json`), loadable as the IFOV_off stitching setting; synthetic test; S6 the current calibration file is loaded at every experiment start and every restart (it may have changed) and stored as a snapshot in `experiment.h5`; residual and age limits only warn; S7 settle dwell 0.2 s (checked in T204); S8 height-function structures first, then slicer-based; basic drawings are never tiled. |
@@ -375,10 +375,13 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
 - [ ] T191: Design the system GUI version 0 (F15) [phase: 12]
   - Priority: medium
   - Size: M
-  - Depends on: T74 (approved); the maintainer's GUI sketch (announced 2026-12-02)
+  - Depends on: T74 (approved)
+  - Decided 2026-12-05 (maintainer): the GUI sketch is lost; T191 no longer waits for it. The screens follow the
+    review blueprints (`Code/Output_Software/50_Blaupause_Bausteine.md`, `80_Optimum_und_V0_Plan.md` §2.4) and the
+    GUI decisions GUI-E1–E11; the design document still needs the maintainer's approval before T192–T199.
   - Done when:
     - `docs/design/SYSTEM_GUI.md` covers users and use cases, the screens (substrate → experiment → run → results)
-      after the maintainer's sketch, the V0 scope (offline planning first, then run view, then devices), which
+      after the review blueprints, the V0 scope (offline planning first, then run view, then devices), which
       template of the colleague each screen uses and what is changed (`80_Optimum_und_V0_Plan.md` §2.4), the use of
       `nfqt` (OffAxisHolo L10), the embedding of OffAxisHolo and MIRA views with a remote source (GUI-E2), safety UI
       (explicit write confirmation for stage and laser), threading (runner in a worker thread, P1), the single writer
@@ -677,6 +680,8 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
 
 - [ ] T96: Remove blocking user interaction from the run path [phase: 10]
   - Decided 2026-12-05 (maintainer): `plot_experiment(show=False)` is the default; the entry scripts show the figure themselves (with T97).
+    They open the saved `experiment.png` in the Windows image viewer (`os.startfile`, a separate process: the print
+    continues and the viewer stays responsive); the blocking Matplotlib window stays available as an option.
   - Priority: high
   - Decided 2026-11-26 (maintainer): soon, together with T133: the injectable confirmation callback (default a
     Tk pop-up) also asks for the recovery levels R2 and R3.

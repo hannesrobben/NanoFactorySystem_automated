@@ -3957,3 +3957,11 @@ Format and rules: see "Work log (mandatory)" in CLAUDE.md.
 - **Tests:** none (documentation only)
 - **Commits:** `451cf99` docs(todo): record the maintainer decisions of 2026-12-05 [T207, T174, T96, T210, T67, T201, T183]
 - **Follow-ups:** the decided todos can now be implemented (see `_system/OFFENE_ENTSCHEIDUNGEN_2026-12-05.md`)
+
+### 2026-12-05 11:32 CET — [T191, T96] Release T191 from the GUI sketch, T96 image viewer
+- **Status:** done
+- **Changes:**
+  - `TODO.md`: T191 no longer waits for the maintainer's sketch (lost), screens from the review blueprints; T96 entry scripts open `experiment.png` with `os.startfile`; sketch row removed from Open decisions
+- **Tests:** none (documentation only)
+- **Commits:** `08f271a` docs(todo): release T191 from the GUI sketch, T96 opens the image viewer [T191, T96]
+- **Follow-ups:** T191 can be written now; its approval opens T192–T199
