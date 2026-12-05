@@ -4192,3 +4192,11 @@ Format and rules: see "Work log (mandatory)" in CLAUDE.md.
 - **Tests:** none (documentation)
 - **Commits:** `354b67a` docs(system): master plan v0.5 with the GUI decisions GUI-E1-E11 [T200] (same message in the three copies)
 - **Follow-ups:** coordinate frames after T183 / A9.7
+
+### 2026-12-05 21:55 CET — [T214] Structure round trip skips the stitched golden case
+- **Status:** done
+- **Changes:**
+  - `test/test_aerobasic/test_structure_json.py`: `stitched_` golden cases excluded (they do not go through `render()`; BinaryGrating JSON covered by `test_height_function_json.py`)
+- **Tests:** full suite before the fix: 1 failed (this test), 1061 passed, 14 skipped; after the fix structure / height-function JSON tests pass
+- **Commits:** `c6002a8` fix(test): skip the stitched golden case in the structure round trip [T214]
+- **Follow-ups:** none
