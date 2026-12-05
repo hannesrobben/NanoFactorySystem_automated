@@ -4182,3 +4182,13 @@ Format and rules: see "Work log (mandatory)" in CLAUDE.md.
 - **Tests:** `test/test_evaluation.py` 5 passed
 - **Commits:** `b780f2a` feat(evaluation): evaluate structure heights against the target [T67]
 - **Follow-ups:** real targets with T89; T90 uses the same `/analysis` layout; further evaluations (voxel sizes, camera before / after, DHM coverage) later (maintainer).
+
+### 2026-12-05 21:42 CET — [T200] Master plan v0.5 with the GUI decisions
+- **Status:** partial (coordinate frames wait for T183)
+- **Changes:**
+  - `docs/system/SOFTWARE_PLAN_OVERVIEW.md`: v0.5 (status, nfqt in the repository table, dependency edges, §12 GUI decisions); identical copies committed in OffAxisHolo, MIRA, DHMConnect
+  - `_system/TASK_DISTRIBUTION.md` / `.de.md` §5 (outside Git): GUI dependency edges
+  - `TODO.md`: T200 to In Progress (partial)
+- **Tests:** none (documentation)
+- **Commits:** `354b67a` docs(system): master plan v0.5 with the GUI decisions GUI-E1-E11 [T200] (same message in the three copies)
+- **Follow-ups:** coordinate frames after T183 / A9.7
