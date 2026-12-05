@@ -578,3 +578,15 @@ the decision session. **Every one of them must be discussed with the maintainer 
   model is rotated before slicing or the slice planes follow the surface; small angles only, with a hard limit; the
   applied transform is stored with the experiment; golden files unchanged while off.
 - **Open questions:** Which tilt is large enough to compensate? Tilt only, or rotation as well in the first step?
+
+## F46: Run the print runner in its own process
+- **Status:** decided as a later step by the maintainer, 2026-12-05 (T191, S-G9).
+- **Goal:** The `ExperimentRunner` runs in a separate process; the system GUI talks to it through the serialisable
+  `RunControl` commands and `RunEvent`s. A GUI crash or restart never touches a running print; a restarted GUI
+  attaches as observer.
+- **Context:** version 0 runs the runner in a worker thread of the GUI process (`docs/design/SYSTEM_GUI.md` §5, §7);
+  events and commands are JSON-serialisable already (GUI_READINESS P1).
+- **Prerequisites:** T97, T195.
+- **Watch out for:** single writer of `experiment.h5` stays the runner process; confirmation questions (R2 / R3)
+  must reach a GUI that may attach later; the camera feed has one owner.
+- **Open questions:** transport (local socket / ZeroMQ like DHMConnect); who starts the runner process.

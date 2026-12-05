@@ -3974,3 +3974,13 @@ Format and rules: see "Work log (mandatory)" in CLAUDE.md.
 - **Tests:** none (documentation only)
 - **Commits:** `fb032ed` docs(design): add the design of the system GUI version 0 [T191]
 - **Follow-ups:** approval; T97 is the main core prerequisite of the run view (priority should rise with the GUI)
+
+### 2026-12-05 12:54 CET — [T191] Approve the GUI design
+- **Status:** done
+- **Changes:**
+  - `docs/design/SYSTEM_GUI.md`: status approved 2026-12-05 12:54 CET, decisions recorded
+  - `TODO.md`: T191 moved to Done
+  - `future_todo.md`: F46 (runner in its own process)
+- **Tests:** none (documentation only)
+- **Commits:** `dd276e5` docs(design): approve the GUI design with the maintainer's decisions [T191]
+- **Follow-ups:** T192 after nfqt (OffAxisHolo L10); T97 needed for the run view

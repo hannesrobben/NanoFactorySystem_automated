@@ -702,22 +702,6 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
 ## Blocked
 <!-- Format: todo as above, plus the line "Blocked by: <reason or T<n>>". -->
 
-- [ ] T191: Design the system GUI version 0 (F15) [phase: 12]
-  - Priority: medium
-  - Size: M
-  - Depends on: T74 (approved)
-  - Decided 2026-12-05 (maintainer): the GUI sketch is lost; T191 no longer waits for it. The screens follow the
-    review blueprints (`Code/Output_Software/50_Blaupause_Bausteine.md`, `80_Optimum_und_V0_Plan.md` §2.4) and the
-    GUI decisions GUI-E1–E11; the design document still needs the maintainer's approval before T192–T199.
-  - Done when:
-    - `docs/design/SYSTEM_GUI.md` covers users and use cases, the screens (substrate → experiment → run → results)
-      after the review blueprints, the V0 scope (offline planning first, then run view, then devices), which
-      template of the colleague each screen uses and what is changed (`80_Optimum_und_V0_Plan.md` §2.4), the use of
-      `nfqt` (OffAxisHolo L10), the embedding of OffAxisHolo and MIRA views with a remote source (GUI-E2), safety UI
-      (explicit write confirmation for stage and laser), threading (runner in a worker thread, P1), the single writer
-      of `experiment.h5`, translation (`tr()`, GUI-E9) and delivery (uv environment, GUI-E8);
-    - the maintainer has approved it (`Status: approved <date>`); T192–T199 start only afterwards.
-  - Status 2026-12-05: design written (`docs/design/SYSTEM_GUI.md`, decisions S-G1–S-G9 in §14). Blocked by: waiting for maintainer approval.
 - [ ] T78: Settings per structure with experiment defaults [phase: 6]
   - Priority: high
   - Size: L
@@ -739,6 +723,7 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
 
 
 ## Done
+- [x] T191: Design the system GUI version 0 (F15) — 2026-12-05 — `docs/design/SYSTEM_GUI.md` approved by the maintainer, S-G1–S-G9 as proposed (planning first, four workspaces, starts disconnected, devices only when idle with confirmation, runner thread in version 0, separate process → F46); T192–T199 can start (T192 after `nfqt`) — commits: see branch `docs/gui-design-approval`.
 - [x] T201: Design stitched IFOV_off structures larger than the field of view — 2026-12-05 — `docs/design/STITCHING_IFOV_OFF.md` approved by the maintainer with decisions S1–S8 (§10; S2, S5, S6 changed against the proposals, §10 wins over §3–§5); T202–T204 unblocked — commits: see branch `docs/decisions-2026-12-05`.
 - [x] T212: The PNG script test fails where the package is not installed (found during T105) — 2026-12-04 — the child process of `test_script_imports_main_from_any_working_directory` gets the repository root in `PYTHONPATH`; the full suite in the conda environment is green except T207 — commits: `6e28a74`.
 - [x] T94: Recording of the print process — 2026-12-04 — `Experiment(recording=…)` records the camera feed per structure or per experiment into `recordings/<name>_s<session>.mp4` (`mp4v`, `avc1` tried with fallback) or lossless `.h5`; `/recordings/<name>` holds the attributes of design §5, the frame times and the segments per layer (mapped from the layer progress times); an abort closes and stores the recording; `max_size_mb` / `min_free_mb` end it without stopping the print; `overview_downscale` for the stored overview mosaic — commits: `4903334`, `10f5608`, `1d139d6`.
