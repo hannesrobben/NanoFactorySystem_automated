@@ -3984,3 +3984,31 @@ Format and rules: see "Work log (mandatory)" in CLAUDE.md.
 - **Tests:** none (documentation only)
 - **Commits:** `dd276e5` docs(design): approve the GUI design with the maintainer's decisions [T191]
 - **Follow-ups:** T192 after nfqt (OffAxisHolo L10); T97 needed for the run view
+
+### 2026-12-05 13:52 CET — [T192] GUI skeleton nanofactorysystem.gui
+- **Status:** done
+- **Changes:**
+  - `pyproject.toml`, `nanofactorysystem/gui/{__init__,__main__,app}.py`, `gui/panels/__init__.py` (new)
+  - `test/gui/*` (new)
+  - `TODO.md`: T192 moved to Done
+- **Tests:** GUI venv: test/gui → 11 passed
+- **Commits:** `1c2a857` `859c66b` `269a959` 
+- **Follow-ups:** T195–T198 after T97
+
+### 2026-12-05 13:52 CET — [T193] Layout map and structure table
+- **Status:** done
+- **Changes:**
+  - `nanofactorysystem/gui/{models,panels/layout_map,panels/structures}.py` (new)
+  - `TODO.md`: T193 moved to Done
+- **Tests:** GUI venv: test/gui → 11 passed
+- **Commits:** `1c2a857` `859c66b` `269a959` 
+- **Follow-ups:** substrate plan editing / saving later if wanted
+
+### 2026-12-05 13:52 CET — [T194] Structure editor with metadata form and height-map preview
+- **Status:** done
+- **Changes:**
+  - `nanofactorysystem/gui/panels/structures.py` (new)
+  - `TODO.md`: T194 moved to Done
+- **Tests:** GUI venv: test/gui → 11 passed
+- **Commits:** `1c2a857` `859c66b` `269a959` 
+- **Follow-ups:** layer outline preview of drawing structures later

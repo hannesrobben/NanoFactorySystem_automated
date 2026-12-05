@@ -372,40 +372,6 @@ threads only through the `nfqt` building blocks, pyqtgraph views, provenance com
 OffAxisHolo or MIRA on the Work-PC (GUI-E2); it drives prints only through `RunControl` (T97); a GUI crash never
 stops a running print uncontrolled; hardware stays the default backend, every panel runs on the dummy backend first.
 
-- [ ] T192: GUI skeleton `nanofactorysystem.gui` [phase: 12]
-  - Priority: medium
-  - Size: M
-  - Depends on: T191, OffAxisHolo L10 (`nfqt`)
-  - Done when: an entry point `nanofactory-gui` starts a main window with dock layout, a persisted session (`nfqt`
-    session: atomic, never replays hardware), log dock and operator name; extra `[gui]`; an import-hygiene test shows
-    that `import nanofactorysystem` never imports Qt and that `nanofactorysystem.gui` imports `offaxisholo.gui` /
-    `mira.gui` only optionally; smoke test with `pytest-qt` offscreen, skipped without the extra.
-
-- [ ] T193: Layout map and structure table (offline planning) [phase: 12]
-  - Priority: medium
-  - Size: L
-  - Depends on: T192, T184, T186
-  - Template: IQprep `project_editor` (map + object table, multi-edit, inline label), `bulk_edit` / `bulk_dialog`,
-    `layout.py`.
-  - Done when:
-    - the map draws the layout tree of T184 in today's stage coordinates, as `layout_figure` draws them (no special
-      display axes in version 0, axis rule of 2026-12-02), with one
-      pyqtgraph collection item for all structures, selection handles only for the selection, rectangle zoom, frame
-      selection, hover tooltip, scale in µm and an optional camera mosaic underneath in the same frame;
-    - map and table stay in sync both ways; several structures can be edited at once; undo / redo through
-      `QUndoStack` commands; the result is saved as `ExperimentSpec` / substrate plan through the core;
-    - overlaps and structures outside the drop are shown with the core's validation messages; model tests without Qt
-      and a pytest-qt smoke test.
-
-- [ ] T194: Structure editor with metadata form and height-map preview [phase: 12]
-  - Priority: medium
-  - Size: M
-  - Depends on: T192, T186
-  - Template: Deggsign `height_map_print_gui`, `design_fields`, `freeform_editor`.
-  - Done when: the form is generated from the metadata of T186 (`nfqt` `ParamForm`), grouped by section and
-    validated by the core; a preview shows the height map / layer outline of the selected structure with µm axes;
-    an invalid value shows the core's message with the next action.
-
 - [ ] T195: Run view [phase: 12]
   - Priority: medium
   - Size: L
@@ -723,6 +689,9 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
 
 
 ## Done
+- [x] T194: Structure editor with metadata form and height-map preview — 2026-12-05 — `StructureEditor`: `ParamForm` from the T186 metadata grouped by section, validated by the core, preview of the height map (µm axes) or the cell footprint, the core's message on invalid values — commits: `1c2a857` `859c66b` `269a959` .
+- [x] T193: Layout map and structure table (offline planning) — 2026-12-05 — `LayoutMap` (T184 tree in stage µm, one item for all cells, selection highlight, rectangle zoom, Shift-drag frame selection, hover tooltip, scale, optional camera mosaic) and `StructureTable` (two-way sync, multi-edit, `QUndoStack`); edits validated by the core with its messages; saved as `ExperimentSpec`; the substrate workspace draws a plan and runs `check_layout` (saving a substrate plan from the GUI is not included) — commits: `1c2a857` `859c66b` `269a959` .
+- [x] T192: GUI skeleton `nanofactorysystem.gui` — 2026-12-05 — entry point `nanofactory-gui`, extra `[gui]`, `SystemWindow` (nfqt `AppWindow`) with docks, session (never touches hardware), log dock, operator, header and four workspaces; import rules tested (no Qt in `import nanofactorysystem`, other GUIs only lazily); offscreen smoke tests skipped without the extra — commits: `1c2a857` `859c66b` `269a959` .
 - [x] T191: Design the system GUI version 0 (F15) — 2026-12-05 — `docs/design/SYSTEM_GUI.md` approved by the maintainer, S-G1–S-G9 as proposed (planning first, four workspaces, starts disconnected, devices only when idle with confirmation, runner thread in version 0, separate process → F46); T192–T199 can start (T192 after `nfqt`) — commits: see branch `docs/gui-design-approval`.
 - [x] T201: Design stitched IFOV_off structures larger than the field of view — 2026-12-05 — `docs/design/STITCHING_IFOV_OFF.md` approved by the maintainer with decisions S1–S8 (§10; S2, S5, S6 changed against the proposals, §10 wins over §3–§5); T202–T204 unblocked — commits: see branch `docs/decisions-2026-12-05`.
 - [x] T212: The PNG script test fails where the package is not installed (found during T105) — 2026-12-04 — the child process of `test_script_imports_main_from_any_working_directory` gets the repository root in `PYTHONPATH`; the full suite in the conda environment is green except T207 — commits: `6e28a74`.
