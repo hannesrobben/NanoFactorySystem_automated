@@ -445,12 +445,6 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
     - the maintainer ran it; every checklist point is recorded in WORKLOG.md as working or as a new todo
       `(found during T167)`; T69 is closed with it.
 
-- [ ] T213: Run the galvo ↔ stage calibration as one automated step (follow-up of T202) [phase: B]
-  - Priority: high
-  - Size: M
-  - Depends on: T202 (partial), T203 (tiling for the 2 × 2 vernier check)
-  - Done when: one call prints the calibration pattern of `galvo_calibration` as an IFOV_off structure in the experiment, moves to the field centre, takes the camera image(s) through `System.camera_service`, runs `evaluate_image` and saves the calibration file with the image paths; a 2 × 2 tiling with verniers at the tile borders checks the fitted transform; the image and the result are stored in `experiment.h5` under `/calibration/galvo_stage`; dry run on the dummy backend with a synthetic image.
-
 - [ ] T204: Lab check of stitched IFOV_off structures (maintainer) [phase: B]
   - Priority: high (maintainer, 2026-12-02)
   - Size: S
@@ -461,6 +455,13 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
 
 ## In Progress
 <!-- Claude Code moves a todo here when starting work. -->
+- [ ] T213: Run the galvo ↔ stage calibration as one automated step (follow-up of T202) [phase: B]
+  - Priority: high
+  - Size: M
+  - Depends on: T202 (partial), T203 (tiling for the 2 × 2 vernier check)
+  - Done when: one call prints the calibration pattern of `galvo_calibration` as an IFOV_off structure in the experiment, moves to the field centre, takes the camera image(s) through `System.camera_service`, runs `evaluate_image` and saves the calibration file with the image paths; a 2 × 2 tiling with verniers at the tile borders checks the fitted transform; the image and the result are stored in `experiment.h5` under `/calibration/galvo_stage`; dry run on the dummy backend with a synthetic image.
+  - Partial 2026-12-05 (`5bfc061`, `6217598`): `GalvoCalibrationStructure` prints the pattern as a NORMAL structure, `Experiment.evaluate_galvo_calibration()` takes the camera image, fits (no camera sign convention assumed), saves the file and stores image and result in `/calibration/galvo_measurement/<name>`; dry run with a synthetic image. Remaining gap: the 2 × 2 vernier check of the fitted transform.
+
 - [ ] T214: Stitched IFOV_off printing, remaining parts (follow-up of T203) [phase: B]
   - Priority: high
   - Size: M
