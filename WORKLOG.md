@@ -4063,3 +4063,12 @@ Format and rules: see "Work log (mandatory)" in CLAUDE.md.
 - **Tests:** GUI venv: test/gui → 25 passed
 - **Commits:** `e99ccef`
 - **Follow-ups:** lab check of the panels with the maintainer before REAL use; camera panel docking with the system worker's camera service
+
+### 2026-12-05 16:43 CET — [T198] DHM operation panel
+- **Status:** partial
+- **Changes:**
+  - `nanofactorysystem/gui/panels/dhm.py`, `test/gui/test_panel_dhm.py` (new)
+  - `TODO.md`: T198 status
+- **Tests:** test/gui/test_panel_dhm.py → 3 passed
+- **Commits:** `0114aac`
+- **Follow-ups:** DHMConnect DL-B19

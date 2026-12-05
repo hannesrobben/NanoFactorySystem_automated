@@ -366,6 +366,7 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
   - Done when: objective and parameter set, exposure, OPL scan, background, DHM laser on / off, fringe contrast and
     snapshot are operated through `dhmconnect.client` in the controller role; every command is refused while a
     measurement job runs; tested against `dhmconnect.testing`.
+  - Status 2026-12-05: `gui/panels/dhm.py` operates configuration / parameter set, exposure / gain, automatic exposure, OPL scan and background in the controller role, refused while a measurement job runs, tested against `dhmconnect.testing` (`0114aac`). Open: DHM laser on / off, snapshot and fringe contrast need protocol commands (DHMConnect DL-B19); docking into the run workspace with a service connection.
 
 - [ ] T199: Embed the OffAxisHolo and MIRA views with a remote source (GUI-E2) [phase: 12]
   - Priority: medium
