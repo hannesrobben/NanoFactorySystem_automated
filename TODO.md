@@ -535,6 +535,19 @@ found on the way are future todos (F18–F30, F36), not part of these todos.
     - the maintainer ran it; every checklist point is recorded in WORKLOG.md as working or as a new todo
       `(found during T167)`; T69 is closed with it.
 
+- [ ] T187: A restart refuses a layer that never started when its body switches the laser gate (found during T186) [phase: B]
+  - Priority: medium
+  - Size: S
+  - Depends on: –
+  - Background: when the first part of a layer fails before it starts (e.g. the associate failure of T186), the
+    stored stop is layer line 0 and nothing was exposed. `_failed_layer_stops` still plans a continuation with
+    `plan_from_stop`, which refuses layers whose body switches the laser gate (corner markers), so
+    `restart_experiment.py` stops and asks for `--from-start` although printing the layer from its start is safe.
+  - Done when:
+    - a failed layer whose every recorded run never started (stop 0, no journal start) is printed from its start
+      by a normal restart, without `--from-start`; a layer with an exposed part keeps today's behaviour;
+    - test on the dummy backend with a corner layer that fails before its first part starts.
+
 - [ ] T183: `Rectangle2D` swaps x and y and draws its lines along the hatching axis (found during T184) [phase: B]
   - Priority: medium
   - Size: S
@@ -612,6 +625,7 @@ found on the way are future todos (F18–F30, F36), not part of these todos.
 
 ## Done
 <!-- Claude Code adds: - [x] T<n>: title — YYYY-MM-DD — 1–2 sentences on what changed — commits: `<sha>`, … -->
+- [x] T186: The library loader could not start after the plane fit: the z-line program stayed associated with task 1 (lab 2026-12-04) — 2026-12-05 — `ProgramRunner.run` stops the task before the first part (as between parts); the dummy loader now refuses to associate on a task that is not idle, like the controller. — commits: `fa53b32`
 - [x] T185: Set the zMax safety limit in `main_PNG.py` (maintainer request 2026-12-04: the print stopped at zMax) — 2026-12-04 — setting `Z_MAX_UM` is passed to `ExperimentSpec(z_max_um=)`; `None` keeps the objective default (Zeiss 63x: 25480 µm). — commits: `8237686`
 - [x] T184: Print PNG height maps with the fast moves on y only (maintainer request 2026-12-04) — 2026-12-04 — `main_PNG.py` has the setting `HATCHING_DIRECTION` (default `HatchingDirection.X`: lines along y, x only steps) and `ALTERNATING_HATCH` is off by default, so no layer puts its fast moves on the X axis; test checks every raster line. — commits: `f12f9f6`
 - [x] T182: A restart after a crash or Ctrl+C printed the running layer from its start (found during T129) — 2026-11-30 — print journal `print_journal.jsonl` (start/end of every part, fsync'ed) for both loaders; Ctrl+C stops the running part; the restart treats a part without a known end as printed up to its end and continues behind it (gap possible, never double). Open lab question: does `ProgramLineNumber` survive `PROGRAM STOP`? — commits: `d4d71ba`, `a6809ad`
