@@ -4012,3 +4012,13 @@ Format and rules: see "Work log (mandatory)" in CLAUDE.md.
 - **Tests:** GUI venv: test/gui → 11 passed
 - **Commits:** `1c2a857` `859c66b` `269a959` 
 - **Follow-ups:** layer outline preview of drawing structures later
+
+### 2026-12-05 14:01 CET — [T96] Remove blocking user interaction from the run path
+- **Status:** done
+- **Changes:**
+  - `nanofactorysystem/utils/figures.py`, `experiment.py`, `substrate_plan.py`
+  - `test/test_show_modes.py` (new)
+  - `TODO.md`: T96 moved to Done
+- **Tests:** test_experiment, analysis, integration, show modes → 193 passed
+- **Commits:** dfa8e73 48a0cd1 
+- **Follow-ups:** T97
