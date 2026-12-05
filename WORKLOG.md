@@ -4044,3 +4044,12 @@ Format and rules: see "Work log (mandatory)" in CLAUDE.md.
 - **Tests:** GUI venv: test/gui → 17 passed (dummy dry runs incl. pause, abort, restart, close)
 - **Commits:** 3922fc6 9b3d0d6 
 - **Follow-ups:** mail after a long open question (T206 + S-G5) once T206-a is answered; F46 (runner process)
+
+### 2026-12-05 16:37 CET — [T196] Camera panel with layout overlay
+- **Status:** done
+- **Changes:**
+  - `nanofactorysystem/gui/panels/camera.py`, `test/gui/test_panel_camera.py` (new)
+  - `TODO.md`: T196 moved to Done
+- **Tests:** GUI venv: test/gui → 20 passed
+- **Commits:** `706c7b2`
+- **Follow-ups:** docked with T197; lab check A9.8/A9.9 for the real camera
