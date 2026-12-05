@@ -3948,3 +3948,12 @@ Format and rules: see "Work log (mandatory)" in CLAUDE.md.
 - **Tests:** `pytest test/integration/test_main_png.py` in the conda environment: 7 passed. Full suite before the fix: 972 passed, 18 skipped, 3 failed (this test and the two golden programs of T207).
 - **Commits:** `6e28a74` fix(test): make the PNG script test independent of the installation [T212], plus this docs(todo) commit.
 - **Follow-ups:** the two golden failures stay with T207 (decision: rounding of the power value or a tolerance).
+
+### 2026-12-05 11:22 CET — [T207, T174, T96, T210, T67, T201, T183] Record the maintainer decisions of 2026-12-05
+- **Status:** done
+- **Changes:**
+  - `TODO.md`: decisions T207, T174-a, T96, T210, T67, T183, S1–S8 in Decided and in the todos; T174-a and S1–S8 removed from Open decisions; T201 moved to Done
+  - `docs/design/STITCHING_IFOV_OFF.md`: status approved, decision column in §10
+- **Tests:** none (documentation only)
+- **Commits:** `451cf99` docs(todo): record the maintainer decisions of 2026-12-05 [T207, T174, T96, T210, T67, T201, T183]
+- **Follow-ups:** the decided todos can now be implemented (see `_system/OFFENE_ENTSCHEIDUNGEN_2026-12-05.md`)
