@@ -2652,16 +2652,22 @@ class Experiment(object):
         from nanofactorysystem.aerobasic.programs.drawings.height_function_structures.structures import \
             HeightFunctionStructure
         from nanofactorysystem.stitching import galvo_calibration as galvo
+        from nanofactorysystem.stitching.slicer_tiles import StitchedSlicerStructure
         from nanofactorysystem.stitching.tiling import SETTLE_DWELL_S, check_tile_pitch
 
-        if not isinstance(structure, HeightFunctionStructure):
-            raise ValueError(f"{name}: only height-function structures are stitched (decision S8); "
+        if not isinstance(structure, (HeightFunctionStructure, StitchedSlicerStructure)):
+            raise ValueError(f"{name}: only height-function and slicer structures are stitched (decision S8); "
                              f"{type(structure).__name__} must fit into one field")
         if self.setup != "IFOV_off" or printing_axes != "ABZ":
             raise ValueError(f"{name}: stitched structures are printed with setup 'IFOV_off' and axes 'ABZ' "
                              f"(got {self.setup!r}, {printing_axes!r})")
+        dhm = self.system.dhm_measurement is not None
+        if isinstance(structure, StitchedSlicerStructure):
+            tile = structure.resolve_tile_size(self.objective, dhm=dhm)  # T214: grid = printable field (S2)
+            self.log.info(f"{name}: slicer structure stitched in {tile:g} µm tiles "
+                          f"({'with' if dhm else 'without'} the DHM)")
         pitch = [f * structure.usable_fov_fraction for f in structure.fov_size]
-        check_tile_pitch(pitch, self.objective, dhm=self.system.dhm_measurement is not None, name=name)
+        check_tile_pitch(pitch, self.objective, dhm=dhm, name=name)
 
         setting = self.galvo_calibration
         if isinstance(setting, str) and setting == "identity":

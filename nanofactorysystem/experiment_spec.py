@@ -301,7 +301,12 @@ class StructureSpec:
                 power = self.power_mw if self.power_mw is not None else default_power_mw
                 arguments |= {"voxel_model": voxel_model, "power": power}
             arguments |= self.print_strategy(source).apply(self.slicer, self.strategy_params)
-            return Model3D_Slicer(source=self.height_data, **arguments)
+            slicer = Model3D_Slicer(source=self.height_data, **arguments)
+            if self.structure_type == StructureType.STITCHING:
+                # T214: FOV grid over the sliced structure, tile size from S2 at build time
+                from .stitching.slicer_tiles import StitchedSlicerStructure
+                return StitchedSlicerStructure(slicer)
+            return slicer
         raise ValueError(f"Unknown program source {source}")
 
     def type_for(self, source: ProgramSource) -> StructureType:
