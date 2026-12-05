@@ -4,6 +4,7 @@
 # This program is free software under the terms of the MIT license.      #
 ##########################################################################
 import copy
+import dataclasses
 import contextlib
 import datetime
 import gc
@@ -1859,6 +1860,69 @@ class Experiment(object):
             return lower + self.margin, upper - self.margin
         clearance = max(self.corner_width, QR_CODE_WIDTH_UM) / 2 + OVERVIEW_BORDER_UM
         return lower - clearance, upper + clearance
+
+    def evaluate_galvo_calibration(self, name: str = "galvo_calibration", *, save: bool = True,
+                                   folder=None):
+        """ Fit the galvo ↔ stage transform from the printed calibration pattern (T213, S5).
+
+        The structure ``name`` must be a printed :class:`~nanofactorysystem.stitching.calibration_structure.
+        GalvoCalibrationStructure`. The galvo goes to A = B = 0, the stage to the pattern centre, the
+        camera takes one image, :func:`~nanofactorysystem.stitching.galvo_calibration.evaluate_image`
+        fits the transform (the stage grid calibrates the camera in the same image, so neither the
+        sign convention of ``Transform.P2D`` nor the camera orientation is assumed). Image and result
+        are stored under ``/calibration/galvo_measurement/<name>``; with ``save`` the result is
+        written as ``galvo_stage_<objective>.json`` (next to the attenuator calibration or in
+        ``folder``), which the next stitched build loads (S6). Residual and age limits only warn.
+
+        Parameters
+        ----------
+        name : str
+            Name of the calibration structure.
+        save : bool
+            Write the calibration file.
+        folder : path-like, optional
+            Folder of the calibration file.
+
+        Returns
+        -------
+        GalvoStageCalibration
+
+        Raises
+        ------
+        ValueError
+            If the structure is unknown, not a calibration pattern, or too few spots are found.
+        """
+
+        from nanofactorysystem.stitching import galvo_calibration as galvo
+        from nanofactorysystem.stitching.calibration_structure import GalvoCalibrationStructure
+
+        entry = next((s for s in self.structures if s["name"] == name), None)
+        config = next((c for c in (self.structure_configs or []) if c["name"] == name), None)
+        if entry is None or config is None or not isinstance(entry["structure"], GalvoCalibrationStructure):
+            raise ValueError(f"no built GalvoCalibrationStructure named {name!r} in this experiment")
+        pattern = entry["structure"].pattern
+        x_um, y_um = float(config["center_x"]), float(config["center_y"])
+        self.a3200.api.LINEAR(A=0.0, B=0.0, F=20)
+        self.a3200.api.LINEAR(X=x_um / 1000, Y=y_um / 1000, F=20)
+        image = np.asarray(self.system.camera_service.snapshot(requested_by="galvo_calibration").image)
+        p2d = np.array(self.system.transform.P2D, dtype=float)
+        source = f"experiment.h5:/calibration/galvo_measurement/{name}"
+        calibration = galvo.evaluate_image(image, pattern, p2d, objective=self.objective,
+                                           source_images=(source,))
+        from nanofactorysystem.storage.software import PACKAGE, _version
+
+        calibration.software_version = str(_version(PACKAGE) or "")
+        file = ""
+        if save:
+            file = str(calibration.save(galvo.calibration_path(self.objective, folder=folder)))
+        self.store.write_galvo_measurement(name, image, dataclasses.asdict(calibration), file=file)
+        self.log.info(f"Galvo calibration of {self.objective}: rotation {calibration.rotation_deg:.4f}°, scale "
+                      f"{calibration.scale_x:.5f} / {calibration.scale_y:.5f}, shear {calibration.shear:.5f}, "
+                      f"RMS {calibration.rms_residual_um:.3f} µm from {calibration.n_points} points"
+                      + (f"; saved to {file}" if file else ""))
+        for message in calibration.warnings():
+            self.log.warning(message)
+        return calibration
 
     def capture_overview(self, phase: str, *, overlap: float = 0.2) -> Mosaic:
         """ Take a camera mosaic of the experiment area and store the stitched overview (T28).

@@ -4159,3 +4159,16 @@ Format and rules: see "Work log (mandatory)" in CLAUDE.md.
 - **Tests:** `test_experiment.py` + `test/integration` + `test/storage` 245 passed; golden + stitching 43 passed
 - **Commits:** `43a76ab` feat(experiment): capture after the last tile of a z layer, list tile moves [T214]; `703e478` test(aerobasic): record a golden program of a stitched 2 x 2 grating [T214]
 - **Follow-ups:** slicer-based structures (toolpath clipping at the tile mid-lines) remain in T214
+
+### 2026-12-05 21:34 CET — [T213] Galvo calibration as one automated step
+- **Status:** partial
+- **Changes:**
+  - `nanofactorysystem/stitching/galvo_calibration.py`: asymmetric galvo offset, matching over the four sign variants of `P2D`
+  - `nanofactorysystem/stitching/calibration_structure.py` (new): `GalvoCalibrationStructure`
+  - `nanofactorysystem/experiment.py`: `evaluate_galvo_calibration`
+  - `nanofactorysystem/storage/experiment_store.py`: `write_galvo_measurement`, `read_galvo_measurement`
+  - `test/test_galvo_calibration.py`: sign-independent matching, dry run with a synthetic camera image
+  - `test/README.md`, `CLAUDE.md`: documentation; `TODO.md`: T213 to In Progress (partial)
+- **Tests:** galvo calibration + stitching + storage tests passed (see the commit); experiment path unchanged except the new method
+- **Commits:** `5bfc061` fix(stitching): match calibration spots without a camera sign convention [T213]; `6217598` feat(experiment): print and evaluate the galvo calibration as one step [T213]. Note: `5bfc061` already contains the two dry-run tests of `6217598` (whole test file staged); it does not pass on its own — not amended (no history rewrite).
+- **Follow-ups:** 2 × 2 vernier check (remaining in T213); T204 lab print
