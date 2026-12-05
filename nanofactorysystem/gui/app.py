@@ -24,6 +24,7 @@ from nfqt.forms import ParamForm
 
 from .models import SpecModel, validation_messages
 from .panels.layout_map import LayoutMap
+from .panels.run import RunPanel
 from .panels.structures import StructureEditor, StructureTable
 
 __all__ = ["APP_NAME", "SystemWindow", "ExperimentWorkspace", "SubstrateWorkspace", "main"]
@@ -197,7 +198,12 @@ class SystemWindow(AppWindow):
         self.tabs = QTabWidget(self)
         self.substrate_ws = SubstrateWorkspace(self)
         self.experiment_ws = ExperimentWorkspace(self)
-        self.run_ws = QLabel(self.tr("Run view: comes with T195 (needs run control, T97)."), self)
+        self.run_ws = RunPanel(lambda: self.experiment_ws.model.spec if self.experiment_ws.model else None,
+                               lambda: self.operator, parent=self)
+        self.run_ws.state_changed.connect(self._on_run_state)
+        self.run_ws.structure_status.connect(self._on_structure_status)
+        self.shutdown_hooks = [self.run_ws.shutdown]
+        self._cell_status: dict = {}
         self.results_ws = QLabel(self.tr("Results: comes with T199."), self)
         for widget, title in ((self.substrate_ws, self.tr("Substrate")),
                               (self.experiment_ws, self.tr("Experiment")),
@@ -222,13 +228,30 @@ class SystemWindow(AppWindow):
         self.recent_requested.connect(self.open_spec)
         self.update_header()
 
+    def _on_structure_status(self, name: str, status: str) -> None:
+        """Colour the cell of a structure in the experiment map by its run state (T195)."""
+        model = self.experiment_ws.model
+        if model is None or self.experiment_ws.map.layout_data is None:
+            return
+        base = name.split("_rep")[0]
+        cell = next((c.index for c in self.experiment_ws.map.layout_data.cells
+                     if name in c.structures or base in c.structures), None)
+        if cell is not None:
+            self._cell_status[cell] = status
+            self.experiment_ws.map.set_cell_status(self._cell_status)
+
+    def _on_run_state(self, backend: str, state: str) -> None:
+        self.backend, self.run_state = backend, state
+        self.update_header()
+
     def update_header(self) -> None:
         """Substrate · experiment · operator · objective · backend · run state."""
         model = self.experiment_ws.model
         spec = model.spec if model else None
         substrate = getattr(self.substrate_ws.substrate, "label", "–")
         dirty = " *" if model is not None and model.dirty else ""
-        colour = {"disconnected": "#7f8c8d", "DUMMY": "#2980b9", "REAL": "#c0392b"}[self.backend]
+        colour = {"disconnected": "#7f8c8d", "DUMMY": "#2980b9", "REAL": "#c0392b"}.get(self.backend,
+                                                                                    "#7f8c8d")
         self.header_label.setText(
             f"Substrate {substrate} · Experiment {spec.name if spec else '–'}{dirty} · operator "
             f"{self.operator} · {spec.objective if spec else '–'} · "
