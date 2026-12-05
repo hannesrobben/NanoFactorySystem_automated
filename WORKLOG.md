@@ -4172,3 +4172,13 @@ Format and rules: see "Work log (mandatory)" in CLAUDE.md.
 - **Tests:** galvo calibration + stitching + storage tests passed (see the commit); experiment path unchanged except the new method
 - **Commits:** `5bfc061` fix(stitching): match calibration spots without a camera sign convention [T213]; `6217598` feat(experiment): print and evaluate the galvo calibration as one step [T213]. Note: `5bfc061` already contains the two dry-run tests of `6217598` (whole test file staged); it does not pass on its own — not amended (no history rewrite).
 - **Follow-ups:** 2 × 2 vernier check (remaining in T213); T204 lab print
+
+### 2026-12-05 21:41 CET — [T67] Evaluation pipeline: structure heights against the target
+- **Status:** done
+- **Changes:**
+  - `nanofactorysystem/evaluation.py` (new): `layer_groups`, `mira_evaluator`, `evaluate_structure_heights`, `compare_over_substrate`
+  - `test/test_evaluation.py` (new): 5 tests on the DHM example experiment with a fake evaluator
+  - `CLAUDE.md`, `test/README.md`: documentation; `TODO.md`: T67 to Done
+- **Tests:** `test/test_evaluation.py` 5 passed
+- **Commits:** `b780f2a` feat(evaluation): evaluate structure heights against the target [T67]
+- **Follow-ups:** real targets with T89; T90 uses the same `/analysis` layout; further evaluations (voxel sizes, camera before / after, DHM coverage) later (maintainer).

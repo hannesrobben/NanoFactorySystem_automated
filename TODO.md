@@ -399,20 +399,6 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
     - in particular: the overview before printing is in focus (it is taken at the Z where the plane fit
       ended; if not, a todo for a defined overview Z), and a restart after Ctrl+C prints only the missing layers.
 
-- [ ] T67: Evaluation pipeline on top of `ExperimentFile` (follow-up of T66) [phase: B]
-  - Decided 2026-12-05 (maintainer): First evaluation: structure heights from the DHM `LayerProduct` against the target (MIRA `evaluate_layer`); further evaluations (voxel sizes, camera before / after, DHM coverage) later.
-  - Priority: medium
-  - Size: M
-  - Depends on: T66
-  - Done when:
-    - the maintainer has named the first evaluations (e.g. structure heights from DHM products, camera
-      image comparison before/after, voxel sizes for the voxel database);
-    - each evaluation reads its inputs with `ExperimentFile` and stores its results under `/analysis` with
-      its parameters, with a test on a dummy experiment;
-    - results can be compared over several experiments of a substrate (`find_experiments`).
-  - Note: T90 stores its `DeviationReport` through the same access layer; keep the `/analysis` layout
-    compatible.
-
 - [ ] T165: Align the task-2 parameters with task 1 and run the base programs of an experiment on task 2 (maintainer request 2026-11-26) [phase: B]
   - Priority: medium
   - Size: M
@@ -594,6 +580,7 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
 
 
 ## Done
+- [x] T67: Evaluation pipeline on top of `ExperimentFile` — 2026-12-05 — first evaluation (maintainer): structure heights; `nanofactorysystem/evaluation.py` compares every stored `LayerProduct` with its target through MIRA `evaluate_layer`, stores the report with its parameters under `/analysis/structures/<s>/structure_heights_layer<NNN>` and compares over a substrate; targets from the caller until T89 — commits: `b780f2a`.
 - [x] T210: Choose optical configuration and parameter set of the DHM service per experiment (found during T86) — 2026-12-05 — `measurement/configurations.py` (`DhmConfigurations`: per objective and phase with `default` fallback, instrument constants checked, unknown configuration refused); `DhmServiceFlow.ensure_configured` configures once per session and phase and stores each parameter set once per `config_hash`; `Experiment` / `run_experiment(dhm_configurations=)`; dummy test on the fake service — commits: `bc52181`.
 - [x] T174: After an early end, leave the controller in a clean state and say why (found during T173) — 2026-12-05 — all items done: early-end report (`a1d19fe`), IFOV off before continuations (T178), cause recorded (T176), and T174-a (`48ecae9`): the layer's stage move follows its own `IFOV OFF` (setup block, repeated by every part / continuation); layer programs without an IFOV block keep the move first. Lab check A9.2 stays in LAB_PC_CHECKS.
 - [x] T207: Golden IFOV programs differ in the last digit of the `$AO[0].A` power value between Python environments (found during T205) — 2026-12-05 — `POWER` writes `$AO[0].A` with six decimals; the two golden programs re-recorded once (approved), only their `$AO` lines changed; golden tests pass (full suite 1024 passed) — commits: `fef6f43`.
