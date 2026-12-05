@@ -4119,3 +4119,15 @@ Format and rules: see "Work log (mandatory)" in CLAUDE.md.
 - **Tests:** dhm service dry runs passed; full suite 1024 passed
 - **Commits:** `bc52181`
 - **Follow-ups:** ExperimentSpec field for the configurations (project file) when wanted; real parameter sets per objective / phase from the lab
+
+### 2026-12-05 17:12 CET — [T202] Galvo ↔ stage calibration: fit, file and pattern program
+- **Status:** partial
+- **Changes:**
+  - `nanofactorysystem/stitching/__init__.py` (new): package for stitched IFOV_off printing
+  - `nanofactorysystem/stitching/galvo_calibration.py` (new): `calibration_pattern`, `calibration_pattern_program`, `find_spots`, `fit_affine`, `decompose`, `evaluate_image`, `GalvoStageCalibration` (JSON, `apply`/`inverse`, `warnings`), `calibration_path`, `load_current`
+  - `test/test_galvo_calibration.py` (new): synthetic tests
+  - `test/README.md`: row for the new test module
+  - `TODO.md`: T202 to In Progress (partial), new T213
+- **Tests:** `test/test_galvo_calibration.py` 8 passed
+- **Commits:** `eb2a6e2` feat(stitching): fit the galvo-stage transform from a dot pattern [T202]
+- **Follow-ups:** T213 (automated step in the experiment flow, vernier check); T204 lab print. Note: `DrawableAeroBasicProgram.RAPID` does not convert A/B and `LINEAR` drops them, so galvo values are scaled explicitly in the pattern program.
