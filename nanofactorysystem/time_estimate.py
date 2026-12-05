@@ -107,10 +107,14 @@ class TimeEstimate:
     structures : dict
         Per structure name the expected seconds of every layer (program time
         plus overhead).
+    stitching : dict
+        Per stitched structure (T214, design §8): ``tile_moves``, ``tile_move_mm`` and
+        ``settle_s``; the moves and settle dwells are already part of the layer times.
     """
 
     layer_overhead_s: float = DEFAULT_LAYER_OVERHEAD_S
     structures: dict[str, list[float]] = field(default_factory=dict)
+    stitching: dict[str, dict] = field(default_factory=dict)
 
     def structure_s(self, name: str) -> float:
         """ Expected seconds of one structure. """
@@ -126,15 +130,19 @@ class TimeEstimate:
     def to_dict(self) -> dict:
         """ JSON-compatible form (stored in the experiment file). """
 
-        return {"layer_overhead_s": self.layer_overhead_s, "total_s": self.total_s,
+        data = {"layer_overhead_s": self.layer_overhead_s, "total_s": self.total_s,
                 "structures": {name: list(map(float, layers)) for name, layers in self.structures.items()}}
+        if self.stitching:
+            data["stitching"] = {name: dict(values) for name, values in self.stitching.items()}
+        return data
 
     @classmethod
     def from_dict(cls, data: dict) -> "TimeEstimate":
         """ Inverse of :meth:`to_dict`. """
 
         return cls(float(data.get("layer_overhead_s", DEFAULT_LAYER_OVERHEAD_S)),
-                   {name: list(map(float, layers)) for name, layers in data.get("structures", {}).items()})
+                   {name: list(map(float, layers)) for name, layers in data.get("structures", {}).items()},
+                   {name: dict(values) for name, values in data.get("stitching", {}).items()})
 
 
 def format_duration(seconds: Optional[float]) -> str:

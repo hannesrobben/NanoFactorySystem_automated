@@ -9,6 +9,7 @@ import datetime
 import gc
 import json
 import logging
+import math
 import os.path
 import shutil
 import time
@@ -26,6 +27,7 @@ from scidatacontainer import Container
 
 from nanofactorysystem import System, ImageContainer, mkdir, getLogger
 from nanofactorysystem.aerobasic import SingleAxis, AxisStatusDataItem, WaitMode
+from nanofactorysystem.stitching.tiling import SETTLE_DWELL_S
 from nanofactorysystem.aerobasic.ascii import AerotechError
 from nanofactorysystem.devices.aerotech.health import (EXEC_PROGRAM_NAMES, HealthReport, controller_health,
                                                        recover_r0, recover_r1, reset_controller)
@@ -446,6 +448,7 @@ class Experiment(object):
             raise ValueError(f"Unknown stitch_order {stitch_order!r}")
         self.galvo_calibration = galvo_calibration
         self.stitch_order = stitch_order
+        self._stitch_layers: dict = {}  # structure → {layer_id: z layer} of layer-first stitching (T214)
         # T210: optical configuration / parameter set of the DHM service per objective and phase
         from nanofactorysystem.measurement.configurations import DhmConfigurations
         self.dhm_configurations = (dhm_configurations if isinstance(dhm_configurations, DhmConfigurations)
@@ -1915,6 +1918,20 @@ class Experiment(object):
             name = Path(paths[0]).parent.parent.name
             estimate.structures[name] = [estimate_program_s(Path(p).read_text()) + self.layer_overhead_s
                                          for p in paths]
+        for name, snapshot in self.store.read_galvo_stage().items():  # T214: tile moves (design §8)
+            if name not in estimate.structures:
+                continue
+            tiles = sorted(snapshot.get("tiles", []), key=lambda t: t["layer_id"] * self._layer_order())
+            moves, distance = 0, 0.0
+            for previous, current in zip(tiles, tiles[1:]):
+                if previous["tile_index"] != current["tile_index"]:
+                    moves += 1
+                    distance += math.dist(previous["tile_center_mm"], current["tile_center_mm"])
+            settle_s = len(tiles) * SETTLE_DWELL_S
+            estimate.stitching[name] = {"tile_layers": len(tiles), "tile_moves": moves,
+                                        "tile_move_mm": round(distance, 6), "settle_s": round(settle_s, 6)}
+            self.log.info(f"{name}: {len(tiles)} tile layers, {moves} tile moves over {distance:.3f} mm, "
+                          f"{settle_s:.1f} s settle (included in the estimate, T214)")
         self.store.write_time_estimate(estimate.to_dict())
         n_layers = sum(len(layers) for layers in estimate.structures.values())
         self.log.info(f"Expected printing time: {format_duration(estimate.total_s)} for {n_layers} layers "
@@ -2222,8 +2239,9 @@ class Experiment(object):
             export_progress(self.store.read(include_captures=False), self.path)
             done.append(layer_id)
             self.events.emit("layer_finished", structure=name, layer_id=layer_id, data={"status": "ok"})
-            self.measure(center_mm, structure=name, phase="layer", layer_id=layer_id,
-                         dhm_image_count=dhm_image_count)
+            if self._capture_after_layer(name, layer_id):
+                self.measure(center_mm, structure=name, phase="layer", layer_id=layer_id,
+                             dhm_image_count=dhm_image_count)
             # T97: between two layers no part runs (the next one is only compiling): checkpoint here
             following = next((lid for lid, _ in remaining if lid not in done), None)
             self._checkpoint("layer", structure=name, layer_id=following)
@@ -2469,6 +2487,7 @@ class Experiment(object):
         for file in config["layer_files"]:
             self.store.write_layer_program(name, self._layer_id(file), Path(file).read_text(),
                                            self._relative(file))
+        self._stitch_layers.pop(name, None)  # T214: a rebuilt structure has new tiles
         if "stitching" in config:  # T203, S6: snapshot of the transform and the tile of every layer
             stitching = config["stitching"]
             self.store.write_galvo_stage(name, stitching["galvo_stage"], source=stitching["source"],
@@ -2529,6 +2548,28 @@ class Experiment(object):
                              f"{self.objective!r}")
         return {"calibration": calibration, "snapshot": asdict(calibration), "source": source,
                 "settle_s": SETTLE_DWELL_S}
+
+    def _capture_after_layer(self, name: str, layer_id: int) -> bool:
+        """ True if the layer capture runs after this program layer (T214, design §7).
+
+        A stitched structure printed layer-first has one program layer per (tile, z layer); its
+        capture runs only after the last tile of a z layer in print order (the next program layer
+        in the drop-direction order belongs to another z layer, or there is none). Every other
+        structure, and ``TILE_FIRST``, captures after every program layer as before.
+        """
+
+        if name not in self._stitch_layers:
+            snapshot = self.store.read_galvo_stage().get(name) if self.store is not None else None
+            if snapshot is None or str(snapshot.get("order", "")).startswith("TILE_FIRST"):
+                self._stitch_layers[name] = None
+            else:
+                self._stitch_layers[name] = {int(t["layer_id"]): int(t["layer_in_tile"])
+                                             for t in snapshot.get("tiles", [])}
+        groups = self._stitch_layers[name]
+        if not groups or layer_id not in groups:
+            return True
+        following = layer_id + self._layer_order()
+        return groups.get(following) != groups[layer_id]
 
     def _check_galvo_calibration_on_restart(self, configs: dict) -> None:
         """ S6: load the current calibration at a restart and warn if it differs from the snapshot.
@@ -2739,8 +2780,9 @@ class Experiment(object):
                     recorded = True
                     # The parts of a printed layer are not needed any more (the layer program is in the file)
                     remove_parts(layer_pgm_path)
-                    self.measure(structure_center_absolute_mm, structure=name, phase="layer", layer_id=layer_id,
-                                 dhm_image_count=dhm_image_count)
+                    if self._capture_after_layer(name, layer_id):
+                        self.measure(structure_center_absolute_mm, structure=name, phase="layer",
+                                     layer_id=layer_id, dhm_image_count=dhm_image_count)
                     break
                 except AerotechError as e:
                     stop = None if recorded else getattr(e, "layer_stop", None)

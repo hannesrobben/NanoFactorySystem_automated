@@ -680,6 +680,8 @@ class ExperimentStore:
             _set_attrs(group, {"layer_overhead_s": float(data["layer_overhead_s"]), "total_s": float(data["total_s"]),
                                "time": utc_timestamp()})
             group.attrs["structures_json"] = _json(data["structures"])
+            if data.get("stitching"):
+                group.attrs["stitching_json"] = _json(data["stitching"])  # T214
 
     def write_opl_scan(self, motor_pos_um: float, source: str) -> None:
         """ Store the OPL motor position of the DHM (``source``: ``"measured"``/``"loaded"``). """
