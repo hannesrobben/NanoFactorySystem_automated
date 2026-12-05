@@ -372,22 +372,6 @@ threads only through the `nfqt` building blocks, pyqtgraph views, provenance com
 OffAxisHolo or MIRA on the Work-PC (GUI-E2); it drives prints only through `RunControl` (T97); a GUI crash never
 stops a running print uncontrolled; hardware stays the default backend, every panel runs on the dummy backend first.
 
-- [ ] T191: Design the system GUI version 0 (F15) [phase: 12]
-  - Priority: medium
-  - Size: M
-  - Depends on: T74 (approved)
-  - Decided 2026-12-05 (maintainer): the GUI sketch is lost; T191 no longer waits for it. The screens follow the
-    review blueprints (`Code/Output_Software/50_Blaupause_Bausteine.md`, `80_Optimum_und_V0_Plan.md` §2.4) and the
-    GUI decisions GUI-E1–E11; the design document still needs the maintainer's approval before T192–T199.
-  - Done when:
-    - `docs/design/SYSTEM_GUI.md` covers users and use cases, the screens (substrate → experiment → run → results)
-      after the review blueprints, the V0 scope (offline planning first, then run view, then devices), which
-      template of the colleague each screen uses and what is changed (`80_Optimum_und_V0_Plan.md` §2.4), the use of
-      `nfqt` (OffAxisHolo L10), the embedding of OffAxisHolo and MIRA views with a remote source (GUI-E2), safety UI
-      (explicit write confirmation for stage and laser), threading (runner in a worker thread, P1), the single writer
-      of `experiment.h5`, translation (`tr()`, GUI-E9) and delivery (uv environment, GUI-E8);
-    - the maintainer has approved it (`Status: approved <date>`); T192–T199 start only afterwards.
-
 - [ ] T192: GUI skeleton `nanofactorysystem.gui` [phase: 12]
   - Priority: medium
   - Size: M
@@ -717,6 +701,23 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
 
 ## Blocked
 <!-- Format: todo as above, plus the line "Blocked by: <reason or T<n>>". -->
+
+- [ ] T191: Design the system GUI version 0 (F15) [phase: 12]
+  - Priority: medium
+  - Size: M
+  - Depends on: T74 (approved)
+  - Decided 2026-12-05 (maintainer): the GUI sketch is lost; T191 no longer waits for it. The screens follow the
+    review blueprints (`Code/Output_Software/50_Blaupause_Bausteine.md`, `80_Optimum_und_V0_Plan.md` §2.4) and the
+    GUI decisions GUI-E1–E11; the design document still needs the maintainer's approval before T192–T199.
+  - Done when:
+    - `docs/design/SYSTEM_GUI.md` covers users and use cases, the screens (substrate → experiment → run → results)
+      after the review blueprints, the V0 scope (offline planning first, then run view, then devices), which
+      template of the colleague each screen uses and what is changed (`80_Optimum_und_V0_Plan.md` §2.4), the use of
+      `nfqt` (OffAxisHolo L10), the embedding of OffAxisHolo and MIRA views with a remote source (GUI-E2), safety UI
+      (explicit write confirmation for stage and laser), threading (runner in a worker thread, P1), the single writer
+      of `experiment.h5`, translation (`tr()`, GUI-E9) and delivery (uv environment, GUI-E8);
+    - the maintainer has approved it (`Status: approved <date>`); T192–T199 start only afterwards.
+  - Status 2026-12-05: design written (`docs/design/SYSTEM_GUI.md`, decisions S-G1–S-G9 in §14). Blocked by: waiting for maintainer approval.
 - [ ] T78: Settings per structure with experiment defaults [phase: 6]
   - Priority: high
   - Size: L
