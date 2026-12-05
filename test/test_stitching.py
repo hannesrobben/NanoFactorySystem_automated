@@ -208,3 +208,45 @@ def test_restart_warns_when_the_calibration_changed(test_config, dummy_backend, 
         except (AerotechError, ValueError):
             pass
     assert "galvo calibration changed since the build" in caplog.text
+
+
+def _layer_captures(experiment, name):
+    return sorted(c.layer_id for c in experiment.store.read().captures
+                  if c.structure == name and c.phase == "layer" and c.kind == "camera")
+
+
+@pytest.mark.parametrize("order", ["LAYER_FIRST_SNAKE", "TILE_FIRST"])
+def test_layer_capture_after_the_last_tile_of_a_z_layer(test_config, dummy_backend, no_sleep, tmp_path,
+                                                        calibration_file, order):
+    """T214 (design §7): layer-first captures once per z layer, tile-first after every tile-layer."""
+    with _stitched(tmp_path, dummy_backend, galvo_calibration=calibration_file, stitch_order=order) as experiment:
+        experiment.plane_fit(plane=dummy_backend.world.sample.plane())
+        experiment.add_structure(StructureType.STITCHING, "grating", axes="ABZ", power=0.7, structure=grating())
+        experiment.build_programs()
+        tiles = experiment.store.read_galvo_stage()["grating"]["tiles"]
+        experiment.print_experiment()
+        captured = _layer_captures(experiment, "grating")
+    if order == "TILE_FIRST":
+        assert captured == [t["layer_id"] for t in tiles]
+        return
+    z_layers = {t["layer_in_tile"] for t in tiles}
+    assert len(captured) == len(z_layers)
+    last_of_each = {}
+    for t in tiles:  # print order is ascending ids for drop direction UP (20x)
+        last_of_each[t["layer_in_tile"]] = t["layer_id"]
+    assert captured == sorted(last_of_each.values())
+
+
+def test_time_estimate_lists_the_tile_moves(test_config, dummy_backend, no_sleep, tmp_path, calibration_file):
+    """T214 (design §8): moves and settle time of a stitched structure in /time_estimate."""
+    with _stitched(tmp_path, dummy_backend, galvo_calibration=calibration_file) as experiment:
+        experiment.plane_fit(plane=dummy_backend.world.sample.plane())
+        experiment.add_structure(StructureType.STITCHING, "grating", axes="ABZ", power=0.7, structure=grating())
+        experiment.build_programs()
+        tiles = experiment.store.read_galvo_stage()["grating"]["tiles"]
+        stitching = experiment.store.read().time_estimate["stitching"]["grating"]
+    n_z = len({t["layer_in_tile"] for t in tiles})
+    # snake order: 3 moves inside every z layer of a 2 x 2 tiling, none between z layers
+    assert stitching["tile_moves"] == 3 * n_z and stitching["tile_layers"] == len(tiles)
+    assert stitching["tile_move_mm"] == pytest.approx(3 * n_z * 0.160)
+    assert stitching["settle_s"] == pytest.approx(0.2 * len(tiles))
