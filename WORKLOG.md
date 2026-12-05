@@ -4022,3 +4022,14 @@ Format and rules: see "Work log (mandatory)" in CLAUDE.md.
 - **Tests:** test_experiment, analysis, integration, show modes → 193 passed
 - **Commits:** dfa8e73 48a0cd1 
 - **Follow-ups:** T97
+
+### 2026-12-05 16:32 CET — [T97] Run control and progress events
+- **Status:** done
+- **Changes:**
+  - `nanofactorysystem/run_control.py`, `runner.py` (new)
+  - `experiment.py`, `experiment_spec.py`, `devices/aerotech/{task,loader}.py`
+  - `test/test_run_control.py` (new), `CLAUDE.md`
+  - `TODO.md`: T97 moved to Done
+- **Tests:** full suite exit 0; test_run_control 8 passed
+- **Commits:** 09d25e6 d2d3cdd 
+- **Follow-ups:** pause table in experiment.h5 (/run_control) not stored yet (pauses are in RunControl.pauses and the events); T195
