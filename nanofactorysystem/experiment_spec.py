@@ -812,7 +812,7 @@ def run_experiment(spec: ExperimentSpec, *, user: str, resin_edges, path: Option
                    plane: Optional[ZFunction] = None, confirm: Optional[Callable[[str], bool]] = None,
                    show_plot: bool = False, substrate_information: Optional[dict] = None,
                    allow_synced_root: bool = False, material_registry=None, plan_id: Optional[str] = None,
-                   notify=None, run_report=None) -> Path:
+                   notify=None, run_report=None, events=None, control=None) -> Path:
     """ Run an experiment: plot, plane fit, OPL scan (DHM), structures, build and print.
 
     Parameters
@@ -854,6 +854,8 @@ def run_experiment(spec: ExperimentSpec, *, user: str, resin_edges, path: Option
     run_report : RunReport, optional
         Report of an enclosing run (substrate, chain) that collects the
         experiment folder.
+    events, control : EventBus, RunControl, optional
+        Progress events and run control of a GUI (T97); without them nothing changes.
 
     Returns
     -------
@@ -874,6 +876,10 @@ def run_experiment(spec: ExperimentSpec, *, user: str, resin_edges, path: Option
     arguments["allow_synced_root"] = allow_synced_root
     arguments["material_registry"] = material_registry
     arguments["plan_id"] = plan_id
+    if events is not None:
+        arguments["events"] = events  # T97: progress events
+    if control is not None:
+        arguments["control"] = control  # T97: pause / abort / stop_now
 
     def ask(question: str) -> bool:
         return confirm is None or confirm(question)
@@ -893,11 +899,13 @@ def run_experiment(spec: ExperimentSpec, *, user: str, resin_edges, path: Option
             experiment.plot_experiment(show=show_plot)
             if not ask("Run plane fitting?"):
                 return experiment.path
-            experiment.plane_fit(plane=plane)
+            with experiment.step("plane_fit"):
+                experiment.plane_fit(plane=plane)
             if spec.dhm_usage:
                 if not ask("Run OPL motor scan?"):
                     return experiment.path
-                experiment.opl_scan(m0=spec.opl_start_um)
+                with experiment.step("opl_scan"):
+                    experiment.opl_scan(m0=spec.opl_start_um)
             for structure in spec.structures:
                 if structure.structure_type == StructureType.DUMMY:
                     experiment.skip_structure()
@@ -909,10 +917,12 @@ def run_experiment(spec: ExperimentSpec, *, user: str, resin_edges, path: Option
                                                  voxel_model=voxel_model, default_power_mw=spec.default_power_mw))
                 for _ in range(structure.repeat):
                     experiment.add_structure(StructureType.REPEAT, name)
-            experiment.build_programs()
+            with experiment.step("build"):
+                experiment.build_programs()
             if not ask("FINAL STEP: Print experiment?"):
                 return experiment.path
-            experiment.print_experiment()
+            with experiment.step("print"):
+                experiment.print_experiment()
             return experiment.path
 
 

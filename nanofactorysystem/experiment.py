@@ -225,7 +225,10 @@ class Experiment(object):
                  confirm_recovery: Optional[Callable[[str], bool]] = None,
                  max_layer_continuations: int = 5,
                  continue_failed_layers: bool = True,
-                 dhm_recipes: Optional[RecipeSet | dict] = None):
+                 dhm_recipes: Optional[RecipeSet | dict] = None,
+                 events: Optional["EventBus"] = None,
+                 control: Optional["RunControl"] = None,
+                 resume_stopped: bool = False):
         """ Experiment on one substrate.
 
         Only the newer parameters are documented here; see the class
@@ -388,6 +391,12 @@ class Experiment(object):
             ``restart_experiment()`` continues a failed layer behind its stop (from the
             experiment file or the controller logs) instead of printing it again from its
             start (T178). False restores the former behaviour (T128: double exposure).
+        events, control : EventBus, RunControl, optional
+            Progress events and pause / abort / stop of a GUI (T97); without them nothing changes.
+        resume_stopped : bool
+            ``restart_experiment()`` skips a structure that was stopped with ``stop_now()``
+            (status ``stopped``, P2) unless this is True; then it continues it behind the stop
+            with a warning.
 
         Raises
         ------
@@ -412,6 +421,11 @@ class Experiment(object):
         self.max_layer_continuations = int(max_layer_continuations)
         self.continue_failed_layers = bool(continue_failed_layers)
         self._confirm_recovery = confirm_recovery
+        # T97: progress events and run control (no subscribers / no requests = scripts unchanged)
+        from nanofactorysystem.run_control import EventBus, RunControl
+        self.events = events if events is not None else EventBus()
+        self.control = control if control is not None else RunControl(self.events)
+        self.resume_stopped = bool(resume_stopped)
         self._r1_used: dict[str, int] = {}
         self.structure_program_mode = str(structure_program).lower()
         if self.structure_program_mode not in STRUCTURE_PROGRAM_MODES:
@@ -2180,10 +2194,19 @@ class Experiment(object):
             remove_parts(paths[layer_id])
             export_progress(self.store.read(include_captures=False), self.path)
             done.append(layer_id)
+            self.events.emit("layer_finished", structure=name, layer_id=layer_id, data={"status": "ok"})
             self.measure(center_mm, structure=name, phase="layer", layer_id=layer_id,
                          dhm_image_count=dhm_image_count)
+            # T97: between two layers no part runs (the next one is only compiling): checkpoint here
+            following = next((lid for lid, _ in remaining if lid not in done), None)
+            self._checkpoint("layer", structure=name, layer_id=following)
+            if following is not None:
+                self.events.emit("layer_started", structure=name, layer_id=following)
             layer_start[0] = utc_timestamp()
 
+        if remaining:
+            self._checkpoint("layer", structure=name, layer_id=remaining[0][0])
+            self.events.emit("layer_started", structure=name, layer_id=remaining[0][0])
         while remaining:
             # Layers continued behind their stop have nothing left to print
             while remaining and not parts_of[remaining[0][0]]:
@@ -2559,6 +2582,8 @@ class Experiment(object):
         for index in layer_indices:
             layer_pgm_path = Path(pgm_files_list[index])
             layer_id = self._layer_id(layer_pgm_path)
+            self._checkpoint("layer", structure=name, layer_id=layer_id)  # T97: never inside a layer
+            self.events.emit("layer_started", structure=name, layer_id=layer_id)
             started = utc_timestamp()
             if layer_id in resume_from:
                 parts = self._rest_of_layer(name, layer_id, layer_pgm_path, resume_from[layer_id])
@@ -2571,6 +2596,7 @@ class Experiment(object):
                     if parts:
                         self._run_layer(parts, layer_pgm_path, name=name, layer_id=layer_id)
                     self.store.update_progress(name, layer_id, "ok", started=started)
+                    self.events.emit("layer_finished", structure=name, layer_id=layer_id, data={"status": "ok"})
                     recorded = True
                     # The parts of a printed layer are not needed any more (the layer program is in the file)
                     remove_parts(layer_pgm_path)
@@ -2582,6 +2608,8 @@ class Experiment(object):
                     self.log.error(f"Program failed for {name}: {e}")
                     self.store.update_progress(name, layer_id, "failed", started=started, error=str(e),
                                                stop_line=None if stop is None else stop + 1)
+                    self.events.emit("layer_finished", structure=name, layer_id=layer_id,
+                                     data={"status": "failed"}, message=str(e))
                     # T178: continue the layer behind the stop in this run if the controller is healthy again
                     rest = None
                     if stop is not None and continuations < self.max_layer_continuations:
@@ -2617,15 +2645,17 @@ class Experiment(object):
         if self.overview_capture:
             self.capture_overview("before")
 
-        for structure_config in self.structure_configs:
-            self.print_structure(
-                [self._absolute(p) for p in structure_config["layer_files"]],
-                x=structure_config["center_x"],
-                y=structure_config["center_y"],
-                name=structure_config["name"],
-                power=structure_config["power"],
-                dhm_image_count=structure_config["number of dhm images"]
-            )
+        total = len(self.structure_configs)
+        for done, structure_config in enumerate(self.structure_configs):
+            with self._structure_events(structure_config["name"], done, total):
+                self.print_structure(
+                    [self._absolute(p) for p in structure_config["layer_files"]],
+                    x=structure_config["center_x"],
+                    y=structure_config["center_y"],
+                    name=structure_config["name"],
+                    power=structure_config["power"],
+                    dhm_image_count=structure_config["number of dhm images"]
+                )
         if self.overview_capture:
             self.capture_overview("after")
         self.store.set_status(schema.STATUS_FINISHED)
@@ -2673,28 +2703,36 @@ class Experiment(object):
         if self.overview_capture and self.store.read_overview("before") is None:
             self.capture_overview("before")
 
-        for structure in structures:
+        total = len(structures)
+        for done, structure in enumerate(structures):
             if structure.status in ("printed", "failed"):
                 continue
+            if structure.status == "stopped":
+                if not self.resume_stopped:
+                    self.log.warning(f"Structure '{structure.name}' was stopped by the user and is skipped; "
+                                     "restart with resume_stopped=True to continue it behind the stop (P2)")
+                    continue
+                self.log.warning(f"Resuming structure '{structure.name}', which was stopped by the user (P2)")
             config = configs[structure.name]
             events = record.progress.get(structure.name, [])
             skip = self._layers_to_skip_on_restart(events, structure.name)
             layer_files = sorted((Path(f) for f in config["layer_files"]
                                   if self._layer_id(f) not in skip), key=self._layer_id)
-            started = bool(events) or structure.status == "printing"
+            started = bool(events) or structure.status in ("printing", "stopped")
             resume_from = self._restart_stops(structure.name, events, layer_files)
             self.log.info(f"Resuming structure '{structure.name}': {len(layer_files)} of {structure.n_layers} "
                           f"layers left")
-            self.print_structure(
-                layer_files,
-                x=config["center_x"],
-                y=config["center_y"],
-                name=structure.name,
-                power=config["power"],
-                dhm_image_count=config["number of dhm images"],
-                restart=started,
-                resume_from=resume_from,
-            )
+            with self._structure_events(structure.name, done, total):
+                self.print_structure(
+                    layer_files,
+                    x=config["center_x"],
+                    y=config["center_y"],
+                    name=structure.name,
+                    power=config["power"],
+                    dhm_image_count=config["number of dhm images"],
+                    restart=started,
+                    resume_from=resume_from,
+                )
         if self.overview_capture:
             self.capture_overview("after")
         self.store.set_status(schema.STATUS_FINISHED)
@@ -2932,7 +2970,7 @@ class Experiment(object):
         self.log.info("Experiment summary:\n" + format_table(self._write_summary()))
         return ids
 
-    def measure(self,
+    def _measure(self,
                 coordinate: Coordinate,
                 *,
                 structure: str,
@@ -3065,6 +3103,77 @@ class Experiment(object):
             results.append((dhm_container, camera_container))
 
         return results
+
+    def measure(self, coordinate: Coordinate, *, structure: str,
+                phase: Literal["before", "layer", "after"] = "layer", layer_id: int = -1,
+                dhm_image_count: int = 0, offsets_um: Optional[list[tuple[float, float]]] = None):
+        self.events.emit("capture_started", structure=structure, layer_id=layer_id, data={"phase": phase})
+        results = self._measure(coordinate, structure=structure, phase=phase, layer_id=layer_id,
+                                dhm_image_count=dhm_image_count, offsets_um=offsets_um)
+        self.events.emit("capture_finished", structure=structure, layer_id=layer_id,
+                         data={"phase": phase, "n": len(results)})
+        self._checkpoint("capture", structure=structure, layer_id=layer_id)  # T97
+        return results
+
+    measure.__doc__ = _measure.__doc__
+
+    # ------------------------------------------------------------------ run control (T97)
+    def _checkpoint(self, where: str, *, structure: Optional[str] = None, layer_id: Optional[int] = None) -> None:
+        """ Checkpoint of the run control: an abort applies here, a pause waits here (T97).
+
+        While paused, finished DHM results are still stored and acknowledged.
+        """
+
+        self.control.checkpoint(where, structure=structure, layer_id=layer_id,
+                                while_paused=self._drain_while_paused)
+
+    def _drain_while_paused(self) -> None:
+        try:
+            self._collect_dhm_results(wait=False)
+        except Exception as error:  # noqa: BLE001 - a pause must not end because of a lost result
+            self.log.warning(f"DHM results not collected during the pause: {error}")
+
+    @contextlib.contextmanager
+    def step(self, name: str):
+        """ Checkpoint before a step of the run and ``step_started`` / ``step_finished`` events (T97). """
+
+        self._checkpoint("step")
+        self.events.emit("step_started", data={"step": name})
+        ok = False
+        try:
+            yield
+            ok = True
+        finally:
+            self.events.emit("step_finished", data={"step": name, "ok": ok})
+
+    @contextlib.contextmanager
+    def _structure_events(self, name: str, done: int, total: int):
+        """ Checkpoint before a structure and ``structure_started`` / ``structure_finished`` events. """
+
+        from nanofactorysystem.run_control import RunStopped
+
+        self._checkpoint("structure", structure=name)
+        self.events.emit("structure_started", structure=name, done=done, total=total)
+        status = "printed"
+        try:
+            yield
+        except RunStopped:
+            status = "stopped"
+            # P2: a layer stopped mid-program is never reprinted automatically; the structure counts as stopped
+            try:
+                self.store.set_structure_status(name, "stopped")
+            except Exception as error:  # noqa: BLE001 - the stop must not be hidden by a storage problem
+                self.log.error(f"Status 'stopped' of {name} not stored: {error}")
+            raise
+        except KeyboardInterrupt:
+            status = "aborted"
+            raise
+        except BaseException:
+            status = "failed"
+            raise
+        finally:
+            self.events.emit("structure_finished", structure=name, done=done + 1, total=total,
+                             data={"status": status})
 
     def recover_dhm_results(self, reason: str = "restart"):
         """ Store and acknowledge DHM results an earlier run did not acknowledge (T106, SI4).

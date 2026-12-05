@@ -7,6 +7,7 @@ from tqdm import tqdm
 from nanofactorysystem.aerobasic import TaskStatusDataItem, WaitMode
 from nanofactorysystem.aerobasic.ascii import AerotechAsciiInterface, AerotechError, TaskFailedError
 from nanofactorysystem.aerobasic.constants.tasks import TaskMode, TaskStatus0, TaskState, TaskStatus2, TaskStatus1
+from nanofactorysystem.run_control import check_stop
 
 """
 Task -> Aerobasic task -> basically only a getter for information
@@ -241,6 +242,7 @@ class Task:
         stalled = 0.0
         while self.task_state == TaskState.program_running:
             time.sleep(update_interval)
+            check_stop()  # T97: stop_now() of a GUI ends the wait like Ctrl+C (the caller stops the task)
             self.update()
             pbar.n = self.current_line
             pbar.refresh()
