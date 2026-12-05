@@ -3965,3 +3965,12 @@ Format and rules: see "Work log (mandatory)" in CLAUDE.md.
 - **Tests:** none (documentation only)
 - **Commits:** `08f271a` docs(todo): release T191 from the GUI sketch, T96 opens the image viewer [T191, T96]
 - **Follow-ups:** T191 can be written now; its approval opens T192–T199
+
+### 2026-12-05 11:47 CET — [T191] Design the system GUI version 0
+- **Status:** partial (design written, waiting for maintainer approval)
+- **Changes:**
+  - `docs/design/SYSTEM_GUI.md` (new): workspaces, run view, device panels, safety UI, architecture, prerequisites, templates, open points S-G1–S-G9
+  - `TODO.md`: T191 moved to Blocked (waiting for approval)
+- **Tests:** none (documentation only)
+- **Commits:** `fb032ed` docs(design): add the design of the system GUI version 0 [T191]
+- **Follow-ups:** approval; T97 is the main core prerequisite of the run view (priority should rise with the GUI)
