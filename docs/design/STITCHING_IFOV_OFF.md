@@ -123,6 +123,13 @@ Clipping rules: a path piece shorter than a minimum length (proposal 0.5 µm) is
 at the border (no extension into the neighbour); laser on / off at the cut follows the existing segment rules
 (`LaserSegments`).
 
+**Slicer structures (T214, maintainer decision 2026-12-06).** Whatever the input (PNG height map, STL or other
+mesh), a grid whose cell is the printable field (S2: with or without the DHM) is laid over the sliced structure; every
+layer is cut at the grid lines and printed tile after tile (layer first, snake). Implementation
+`stitching/slicer_tiles.py`: one program per non-empty (layer, tile) with the tile move in its header, because the
+splitter and the layer continuation repeat only the header (a single file per layer with stage moves in its body
+would continue at the wrong tile after a split or an error); the print order is the same.
+
 ## 7. Program splitting, continuation and restart
 
 - **One program layer = one (tile, layer).** The experiment keeps counting `layer_id` over program layers (as the
