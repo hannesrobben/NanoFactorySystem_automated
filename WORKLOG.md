@@ -4091,3 +4091,31 @@ Format and rules: see "Work log (mandatory)" in CLAUDE.md.
 - **Tests:** GUI venv: test/gui → all passed
 - **Commits:** `6a973fe`
 - **Follow-ups:** docking with a service connection in the run workspace; real DHM after DL-H2
+
+### 2026-12-05 17:06 CET — [T207] Golden IFOV programs: power value with fixed decimals
+- **Status:** done
+- **Changes:**
+  - `nanofactorysystem/aerobasic/__init__.py`, `test/golden/{binary_grating_ifov_63x,rectangle2d_ifov_20x}.txt`
+  - `TODO.md`: T207 moved to Done
+- **Tests:** full suite: 1024 passed, 14 skipped
+- **Commits:** `fef6f43`
+- **Follow-ups:** –
+
+### 2026-12-05 17:06 CET — [T174] After an early end, leave the controller in a clean state — T174-a
+- **Status:** done
+- **Changes:**
+  - `nanofactorysystem/experiment.py`, `test/test_experiment.py`
+  - `TODO.md`: T174 moved to Done
+- **Tests:** full suite: 1024 passed
+- **Commits:** `48ecae9`
+- **Follow-ups:** lab check A9.2
+
+### 2026-12-05 17:06 CET — [T210] Choose optical configuration and parameter set per experiment
+- **Status:** done
+- **Changes:**
+  - `nanofactorysystem/measurement/configurations.py` (new), `dhm_flow.py`, `experiment.py`, `experiment_spec.py`
+  - `test/integration/test_dry_run_dhm_service.py`
+  - `TODO.md`: T210 moved to Done
+- **Tests:** dhm service dry runs passed; full suite 1024 passed
+- **Commits:** `bc52181`
+- **Follow-ups:** ExperimentSpec field for the configurations (project file) when wanted; real parameter sets per objective / phase from the lab

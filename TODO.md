@@ -445,30 +445,6 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
     - the maintainer ran it; every checklist point is recorded in WORKLOG.md as working or as a new todo
       `(found during T167)`; T69 is closed with it.
 
-- [ ] T210: Choose optical configuration and parameter set of the DHM service per experiment (found during T86) [phase: B]
-  - Decided 2026-12-05 (maintainer): One parameter set per objective **and** phase; further configurations can be loaded later; the fixed instrument parameters (e.g. pixel pitch per objective, wavelength) are identical across all materials, i.e. kept separate from the material- / phase-dependent part.
-  - Priority: high
-  - Size: M
-  - Depends on: T86, T79, decision of the maintainer (which parameter set per objective / phase)
-  - Background: `ServiceDhmAdapter.configure(optical_config, parameter_set)` exists, but the experiment never
-    calls it: the service measures with whatever it has loaded. The legacy path selects the configuration by
-    `dhmId`. Not guessed in T86 (open decision).
-  - Done when:
-    - the experiment configures the service once per session from the objective (and phase if decided), stores
-      the parameter set once per `config_hash` (T79) and refuses to measure with an unknown configuration;
-    - dummy test on the fake service.
-
-- [ ] T207: Golden IFOV programs differ in the last digit of the `$AO[0].A` power value between Python environments (found during T205) [phase: B]
-  - Decided 2026-12-05 (maintainer): The power command writes a fixed number of decimals (6, like the other commands); the golden programs are re-recorded once (approved).
-  - Priority: low
-  - Size: S
-  - Depends on: –
-  - Background: in the conda environment `NanoFactorySystem` (numpy 1.26.4, scipy 1.13.0) `binary_grating_ifov_63x` and
-    `rectangle2d_ifov_20x` fail only because the attenuator voltage is written with full `repr` precision
-    (`1.9577056263619101` vs. `1.957705626361908`); the attenuator fit result depends on the library build.
-  - Done when: the power command writes a fixed number of decimals (e.g. 6, like the other commands), the golden
-    files are re-recorded once with the maintainer's approval, and the golden test passes in both environments.
-
 - [ ] T202: Calibrate the galvo ↔ stage transform per objective (follow-up of T201) [phase: B]
   - Decided 2026-12-05 (maintainer, S5/S6): automated: the calibration program prints, the camera captures afterwards and the evaluation writes the calibration file itself (differential stage / galvo point grid plus 2 × 2 vernier check, affine least-squares fit); the file is loadable as the IFOV_off stitching setting; residual and age limits only warn (no error, overrides "is an error" below).
   - Priority: high (maintainer, 2026-12-02)
@@ -556,19 +532,6 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
     - lab check with the maintainer: the mail server is reachable from the lab PC (Decision: which server and
       account; ask the maintainer).
   - Status 2026-12-02: implemented (`nanofactorysystem/notify.py`; `run_experiment`, `run_substrate`, `restart_experiment.py --no-mail`; guide `docs/guides/MAIL_NOTIFICATION.md`; tests against a local fake SMTP server incl. a dry run that fails on purpose). Open: decision T206-a (server and account) and the lab check `_system/LAB_PC_CHECKS.md` A9.3. Chain scripts of phase 11 (`chain_ptd01.py`) are not wrapped yet: that folder does not exist on `main_HR`; wrap it with `notify_run` once it exists.
-- [ ] T174: After an early end, leave the controller in a clean state and say why (found during T173) [phase: B]
-  - Decided 2026-12-05 (maintainer, T174-a): Remove the legacy `LINEAR X.. Y..` of the layer header (it moves to the start position of the layer, not to a fixed point, and the setup lines already move there). When implementing, check that every sub-program (split parts, continuation, restart) moves to the correct position in its own setup block. Golden programs re-recorded (approved). The approval covers this item only; the axis rule stays.
-  - Priority: high
-  - Size: S
-  - Depends on: T173
-  - On 2026-11-29 a part reported "complete" at line 68780 of 79991 (no task error); its footer never ran and IFOV stayed on, so the next program failed at its line 4 (`LINEAR X0 Y19` before `IFOV OFF`, legacy line of the program generator).
-  - Done when:
-    - the early-end path reads and reports the axis faults and task status like a task error;
-    - `Experiment` switches IFOV off on task 1 after an early end or before the next layer (done in T178: before every continuation and before the first layer of a restarted IFOV structure);
-    - the legacy `LINEAR X0 Y19` in the layer header is moved behind `IFOV OFF` or removed (golden programs re-recorded with the maintainer's approval);
-    - the cause of the early end itself is recorded (log of 2026-11-29 12:53, `resume/A3200_20261129-125319.log`).
-  - Status 2026-12-02: item 1 done (`a1d19fe`: `Task.early_end_info()` — task mode, status words and axis faults in the early-end error of both loaders); item 2 done in T178; item 4: the cause is recorded in T176 (state of the ASCII load path that builds up over days; a full restart cures it; the library loader is the default since 2026-11-30). Open: item 3 waits for decision T174-a (golden programs). Lab check: `_system/LAB_PC_CHECKS.md` A9.2.
-
 - [ ] T148: Lab check: does `SET_POWER` inside a running program wait for the attenuator? (decision D9) [phase: 11]
   - Priority: high
   - Size: S
@@ -615,6 +578,9 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
 
 
 ## Done
+- [x] T210: Choose optical configuration and parameter set of the DHM service per experiment (found during T86) — 2026-12-05 — `measurement/configurations.py` (`DhmConfigurations`: per objective and phase with `default` fallback, instrument constants checked, unknown configuration refused); `DhmServiceFlow.ensure_configured` configures once per session and phase and stores each parameter set once per `config_hash`; `Experiment` / `run_experiment(dhm_configurations=)`; dummy test on the fake service — commits: `bc52181`.
+- [x] T174: After an early end, leave the controller in a clean state and say why (found during T173) — 2026-12-05 — all items done: early-end report (`a1d19fe`), IFOV off before continuations (T178), cause recorded (T176), and T174-a (`48ecae9`): the layer's stage move follows its own `IFOV OFF` (setup block, repeated by every part / continuation); layer programs without an IFOV block keep the move first. Lab check A9.2 stays in LAB_PC_CHECKS.
+- [x] T207: Golden IFOV programs differ in the last digit of the `$AO[0].A` power value between Python environments (found during T205) — 2026-12-05 — `POWER` writes `$AO[0].A` with six decimals; the two golden programs re-recorded once (approved), only their `$AO` lines changed; golden tests pass (full suite 1024 passed) — commits: `fef6f43`.
 - [x] T198: DHM operation panel (former OffAxisHolo L6, O9) — 2026-12-05 — `gui/panels/dhm.py` operates configuration / parameter set, exposure / gain, automatic exposure, OPL scan, background, DHM laser on / off, snapshot and fringe contrast through `dhmconnect.client` in the controller role; every command refused while a measurement job runs; tested against `dhmconnect.testing` (with DL-B19) — commits: `64a766b`, `6a973fe`.
 - [x] T199: Embed the OffAxisHolo and MIRA views with a remote source (GUI-E2) — 2026-12-05 — `gui/embedded.py`: OffAxisHolo views docked in the Results workspace with `RemoteCompute(remote_only)` and live frames from the service, MIRA Deviation Viewer display-only; test: no reconstruction / registration function runs in the GUI process; without the extras the panels are hidden — commits: `d588505`.
 - [x] T197: Stage and laser panels with explicit write confirmation — 2026-12-05 — `SystemWorker` (queue of one, LASER OFF with priority) and `DevicePanel`: positions as reported, jog / absolute moves at a speed, power and laser with explicit confirmation of the target values, refused while a print runs; DUMMY / REAL connection in the header (REAL asks first; hardware use only after the lab check with the maintainer); tested on the dummy backend — commits: `e99ccef`.
