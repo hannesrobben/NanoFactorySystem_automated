@@ -50,7 +50,7 @@ from nanofactorysystem.storage import (CaptureRecord, CornerRecord, ExperimentRe
                                        LayoutRecord, PlaneFitRecord, StructureRecord, export_json,
                                        software_info, utc_timestamp, z_function_to_json)
 from nanofactorysystem.storage.json_copies import export_progress, structures_list, write_json
-from nanofactorysystem.utils.figures import finish_figure, new_figure
+from nanofactorysystem.utils.figures import finish_figure, new_figure, open_in_viewer, show_mode
 from nanofactorysystem.storage.legacy import LegacyExperiment, is_legacy_folder, read_legacy
 from nanofactorysystem.storage.summary import SUMMARY_NAME, format_table, summary
 from nanofactorysystem.overview import Mosaic, field_of_view_um, grid_positions, stitch
@@ -1086,7 +1086,7 @@ class Experiment(object):
         return sample_points(self.plane_fit_mode, self.rectangle_tl, self.margin, self.padding,
                              self.structure_size, self.grid)
 
-    def plot_experiment(self, show: bool = True):
+    def plot_experiment(self, show=False):
         """ Plot the experiment layout and save it as ``experiment.png``.
 
         The plot shows the resin drop, the experiment rectangle, the grid
@@ -1097,9 +1097,10 @@ class Experiment(object):
 
         Parameters
         ----------
-        show : bool
-            Show the plot window (blocks until it is closed); otherwise the
-            figure is built without pyplot and never opens a window.
+        show : bool or str
+            ``False`` (default): nothing is shown. ``True`` / ``"viewer"``: the saved
+            ``experiment.png`` opens in the system image viewer and the run continues
+            (T96). ``"window"``: the former blocking Matplotlib window.
 
         Returns
         -------
@@ -1130,6 +1131,8 @@ class Experiment(object):
         fig.tight_layout()
         fig.savefig(self.path / "experiment.png")
         self.store.write_layout(layout, (self.path / "experiment.png").read_bytes())
+        if show_mode(show) == "viewer":
+            open_in_viewer(self.path / "experiment.png")
         finish_figure(fig, show)
         return fig
 

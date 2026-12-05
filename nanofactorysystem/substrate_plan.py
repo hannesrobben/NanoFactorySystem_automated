@@ -282,7 +282,7 @@ def check_layout(substrate: SubstrateSpec, experiments: list[SubstrateExperiment
 
 
 def plot_substrate(substrate: SubstrateSpec, areas: list[Area], existing: Optional[list[Area]] = None,
-                   show: bool = False, layouts: Optional[list] = None):
+                   show=False, layouts: Optional[list] = None):
     """ Plot the resin drop, the planned experiment areas and those already on the substrate.
 
     Parameters
@@ -292,8 +292,9 @@ def plot_substrate(substrate: SubstrateSpec, areas: list[Area], existing: Option
         Planned experiment areas.
     existing : list of Area, optional
         Areas of the experiments already on the substrate.
-    show : bool
-        Show the window (blocks); otherwise the figure never opens one.
+    show : bool or str
+        ``False`` (default): nothing is shown; ``True`` / ``"viewer"``: a PNG copy opens in the system
+        image viewer and the caller continues (T96); ``"window"``: the blocking Matplotlib window.
     layouts : list of ExperimentLayout, optional
         Layouts of the planned experiments (:func:`nanofactorysystem.layout.spec_layout`, T80): their cells,
         corners and QR codes are drawn into the areas.
@@ -305,7 +306,7 @@ def plot_substrate(substrate: SubstrateSpec, areas: list[Area], existing: Option
 
     from matplotlib.patches import Rectangle
 
-    from .utils.figures import finish_figure, new_figure
+    from .utils.figures import finish_figure, new_figure, open_in_viewer, show_mode
 
     figure, ax = new_figure(show)  # no Tk objects unless shown (T120)
     lower, upper = substrate.bounds()
@@ -330,6 +331,11 @@ def plot_substrate(substrate: SubstrateSpec, areas: list[Area], existing: Option
     ax.set_xlabel("x [µm]")
     ax.set_ylabel("y [µm]")
     ax.set_title(f"Substrate {substrate.label or '(new)'}: {len(areas)} experiments")
+    if show_mode(show) == "viewer":
+        import tempfile
+        path = Path(tempfile.mkdtemp(prefix="nanofactory_")) / f"substrate_{substrate.label or 'new'}.png"
+        figure.savefig(path)
+        open_in_viewer(path)
     finish_figure(figure, show)
     return figure
 
