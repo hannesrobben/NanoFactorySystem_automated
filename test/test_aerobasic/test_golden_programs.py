@@ -40,6 +40,46 @@ def render(setup, structure=None, drop_direction=DropDirection.UP) -> str:
     return "\n".join(parts)
 
 
+def render_stitched() -> str:
+    """ Tile layers of a 2 × 2 stitched grating as Experiment writes them (T203, T214).
+
+    Calibrated galvo coordinates (rotation 1°, scales 1.01 / 0.98, offset 0.5 / −0.3 µm), snake
+    order, tile move + ``WAIT MOVEDONE`` + settle dwell at the start of every tile layer.
+    """
+    import math
+
+    import numpy as np
+
+    from nanofactorysystem.aerobasic.programs.drawings import BinaryGrating
+    from nanofactorysystem.experiment import Experiment
+    from nanofactorysystem.stitching.galvo_calibration import GalvoStageCalibration, decompose
+    from nanofactorysystem.stitching.tiling import SETTLE_DWELL_S, GalvoStageCoordinateSystem
+
+    t = math.radians(1.0)
+    matrix = np.array([[math.cos(t), -math.sin(t)], [math.sin(t), math.cos(t)]]) @ np.diag([1.01, 0.98])
+    parts = decompose(matrix)
+    calibration = GalvoStageCalibration(
+        objective="Zeiss 63x", matrix=matrix.tolist(), offset_um=[0.5, -0.3], rotation_deg=parts["rotation_deg"],
+        scale_x=parts["scale_x"], scale_y=parts["scale_y"], shear=parts["shear"], mirror=parts["mirror"],
+        rms_residual_um=0.05, max_residual_um=0.1, n_points=25, date="2026-12-05T00:00:00+00:00")
+    structure = BinaryGrating(center=Point3D(0, 0, -1), width=60, length=40, period=10, height=1.0, duty_cycle=5,
+                              grating_angle_deg=0.0, base_height=0.0, hatch_size=2.0, slice_size=0.5,
+                              velocity=1000, acceleration=500, aperture=None, hatch_angle_deg=0.0,
+                              alternating_hatch=True, fov_size=(40, 40), usable_fov_fraction=0.8,
+                              grid_resolution=40)
+    system = GalvoStageCoordinateSystem(calibration, z_function=20000.0, drop_direction=DropDirection.DOWN,
+                                        unit=Unit.um)
+    parts_text = ["' ==== setup ====", DefaultSetup().to_text(add_timestamp=False)]
+    for i, layer in enumerate(structure.iterate_layers(system, strategy="LAYER_FIRST_SNAKE")):
+        x_um, y_um = structure.get_tile_center_for_layer(i)
+        program = AeroBasicProgram()
+        program.add_programm(layer)
+        Experiment._insert_layer_position(program, 1.310 + x_um / 1000, 19.500 + y_um / 1000,
+                                          settle_s=SETTLE_DWELL_S)
+        parts_text += [f"' ==== tile layer {i} ====", program.to_text(add_timestamp=False)]
+    return "\n".join(parts_text)
+
+
 @pytest.fixture(autouse=True)
 def synthetic_ifov_calibration(tmp_path):
     """ IFOV structures convert laser power with the active calibration; use a synthetic one. """
@@ -80,6 +120,7 @@ CASES = {
         SetupIFOV(objective="Zeiss 20x"),
         Rectangle2D_IFOV(Point3D(0, 0, 0), 20, 10, hatch_size=1.0, velocity=5, power=1.0,
                          hatching_direction=HatchingDirection.X)),
+    "stitched_grating_ifov_off_63x": render_stitched,
     "binary_grating_ifov_63x": lambda: render(
         SetupIFOV(objective="Zeiss 63x"),
         BinaryGrating_IFOV(Point3D(0, 0, 0), x_dim=10, y_dim=10, period=4, height=1.0, hatch_size=0.5,
