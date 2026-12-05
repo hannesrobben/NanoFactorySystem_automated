@@ -812,7 +812,8 @@ def run_experiment(spec: ExperimentSpec, *, user: str, resin_edges, path: Option
                    plane: Optional[ZFunction] = None, confirm: Optional[Callable[[str], bool]] = None,
                    show_plot: bool = False, substrate_information: Optional[dict] = None,
                    allow_synced_root: bool = False, material_registry=None, plan_id: Optional[str] = None,
-                   notify=None, run_report=None, events=None, control=None) -> Path:
+                   notify=None, run_report=None, events=None, control=None,
+                   dhm_configurations=None) -> Path:
     """ Run an experiment: plot, plane fit, OPL scan (DHM), structures, build and print.
 
     Parameters
@@ -856,6 +857,8 @@ def run_experiment(spec: ExperimentSpec, *, user: str, resin_edges, path: Option
         experiment folder.
     events, control : EventBus, RunControl, optional
         Progress events and run control of a GUI (T97); without them nothing changes.
+    dhm_configurations : mapping or DhmConfigurations, optional
+        DHM service configuration per objective and phase (T210).
 
     Returns
     -------
@@ -880,6 +883,8 @@ def run_experiment(spec: ExperimentSpec, *, user: str, resin_edges, path: Option
         arguments["events"] = events  # T97: progress events
     if control is not None:
         arguments["control"] = control  # T97: pause / abort / stop_now
+    if dhm_configurations is not None:
+        arguments["dhm_configurations"] = dhm_configurations  # T210
 
     def ask(question: str) -> bool:
         return confirm is None or confirm(question)

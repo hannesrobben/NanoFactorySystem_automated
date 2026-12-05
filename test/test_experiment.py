@@ -1510,3 +1510,27 @@ def test_early_end_report_lists_the_runs_of_an_experiment(test_config, dummy_bac
     assert "early end" in out and "program_ifov.000.part1of" in out and ".resume_from_" in out
     assert out.count("<--") == 1 and "1 early end(s)" in out
     assert (tmp_path / "runs.csv").read_text().splitlines()[0].startswith("started,program,end")
+
+
+def _code_lines(path):
+    return [l.strip() for l in Path(path).read_text().splitlines() if l.strip() and not l.startswith("'")]
+
+
+def test_layer_position_follows_ifov_off_in_ifov_layers(test_config, dummy_backend, no_sleep, tmp_path):
+    """T174-a (decided 2026-12-05): no stage move in front of the layer's IFOV OFF; it is in the setup block."""
+    experiment = _ifov_experiment(tmp_path, dummy_backend)
+    experiment.build_programs()
+    for layer in experiment.structure_configs[-1]["layer_files"]:
+        lines = _code_lines(experiment._absolute(layer))
+        off = lines.index("IFOV OFF")
+        assert not any(l.startswith("LINEAR X") for l in lines[:off])  # nothing moves with IFOV possibly on
+        assert lines[off + 1].startswith("LINEAR X") and " Y" in lines[off + 1]
+    experiment.print_experiment()
+    assert progress(experiment, "ifov")["status"] == "printed"
+
+
+def test_layer_position_stays_first_without_an_ifov_block(experiment, dummy_backend):
+    add_rectangle(experiment)
+    experiment.build_programs()
+    first = _code_lines(experiment._absolute(experiment.structure_configs[0]["layer_files"][0]))
+    assert first[0].startswith("LINEAR X") and "IFOV OFF" not in first

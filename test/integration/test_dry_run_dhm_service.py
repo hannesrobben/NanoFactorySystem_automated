@@ -282,3 +282,56 @@ def test_a_failed_transfer_is_stored_not_raised(tmp_path):
         client.download_experiment("exp-t105", tmp_path)  # the context is still open
     assert adapter.close_experiment() == {"unacknowledged": 0}
     assert adapter.download_experiment(tmp_path)["files"] == []
+
+
+# ------------------------------------------------------------------ T210
+
+
+def _parameter_set(set_id, z_um, **instrument):
+    import json
+    from pathlib import Path as _P
+
+    example = json.loads((_P(__file__).resolve().parents[1] / "contracts" / "ParameterSet.example.json")
+                         .read_text(encoding="utf-8")) if (_P(__file__).resolve().parents[1] / "contracts"
+                                                          / "ParameterSet.example.json").exists() else {
+        "parameter_set_id": "x", "camera": {"roi_shape_px": [8, 8]}, "objective": {"pixel_um": [0.1, 0.1]},
+        "wavelength_um": 0.674994, "reconstruction": {}}
+    example = dict(example, parameter_set_id=set_id, config_hash=f"hash-{set_id}", **instrument)
+    example["reconstruction"] = dict(example.get("reconstruction", {}), z_um=z_um)
+    return example
+
+
+def test_configurations_select_by_objective_and_phase():
+    from nanofactorysystem.measurement.configurations import DhmConfigurationError, DhmConfigurations
+
+    configurations = DhmConfigurations.from_mapping({"Zeiss 20x": {
+        "optical_config": "zeiss_20x",
+        "parameter_sets": {"default": _parameter_set("insitu", -2.0), "after": _parameter_set("developed", 0.0)}}})
+    assert configurations.select("Zeiss 20x", "layer")[1]["parameter_set_id"] == "insitu"
+    assert configurations.select("Zeiss 20x", "after")[1]["parameter_set_id"] == "developed"
+    with pytest.raises(DhmConfigurationError, match="no DHM configuration"):
+        configurations.select("Zeiss 63x", "layer")
+    with pytest.raises(DhmConfigurationError, match="instrument constants"):
+        configurations.add("Zeiss 20x", "before", _parameter_set("other", 0.0, wavelength_um=0.5))
+
+
+@pytest.mark.slow
+def test_service_is_configured_per_phase_and_sets_are_stored_once(test_config, dummy_backend, no_sleep,
+                                                                  tmp_path, dhm_registry, dhm_service_args,
+                                                                  monkeypatch):
+    import matplotlib
+    matplotlib.use("Agg")
+    clients = []
+    factory = dummy_backend.dhm_service_client
+    monkeypatch.setattr(dummy_backend, "dhm_service_client", lambda config: clients.append(factory(config))
+                        or clients[-1])
+    configurations = {"Zeiss 20x": {"optical_config": "zeiss_20x", "parameter_sets": {
+        "default": _parameter_set("insitu", -2.0), "after": _parameter_set("developed", 0.0)}}}
+    folder = run_experiment(service_spec(dhm_service_args()), user="Test", resin_edges=RESIN_EDGES,
+                            path=tmp_path / "out", backend=dummy_backend,
+                            plane=dummy_backend.world.sample.plane(), material_registry=dhm_registry,
+                            dhm_configurations=configurations)
+    configures = [c for name, c in clients[-1].calls if name == "configure"]
+    assert [c["optical_config"] for c in configures] == ["zeiss_20x", "zeiss_20x"]  # default, then after
+    record = ExperimentStore.open(folder).read()
+    assert set(record.dhm["parameter_sets"]) >= {"hash-insitu", "hash-developed"}

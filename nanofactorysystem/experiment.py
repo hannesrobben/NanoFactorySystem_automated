@@ -228,7 +228,8 @@ class Experiment(object):
                  dhm_recipes: Optional[RecipeSet | dict] = None,
                  events: Optional["EventBus"] = None,
                  control: Optional["RunControl"] = None,
-                 resume_stopped: bool = False):
+                 resume_stopped: bool = False,
+                 dhm_configurations: Optional[dict] = None):
         """ Experiment on one substrate.
 
         Only the newer parameters are documented here; see the class
@@ -397,6 +398,11 @@ class Experiment(object):
             ``restart_experiment()`` skips a structure that was stopped with ``stop_now()``
             (status ``stopped``, P2) unless this is True; then it continues it behind the stop
             with a warning.
+        dhm_configurations : mapping or DhmConfigurations, optional
+            Optical configuration and parameter sets of the DHM service per objective and phase
+            (T210, ``measurement.configurations``); the service is configured once per session and
+            phase and refuses to measure with an unknown configuration. None: the service measures
+            with what it has loaded (former behaviour).
 
         Raises
         ------
@@ -426,6 +432,10 @@ class Experiment(object):
         self.events = events if events is not None else EventBus()
         self.control = control if control is not None else RunControl(self.events)
         self.resume_stopped = bool(resume_stopped)
+        # T210: optical configuration / parameter set of the DHM service per objective and phase
+        from nanofactorysystem.measurement.configurations import DhmConfigurations
+        self.dhm_configurations = (dhm_configurations if isinstance(dhm_configurations, DhmConfigurations)
+                                   else DhmConfigurations.from_mapping(dhm_configurations, folder=None))
         self._r1_used: dict[str, int] = {}
         self.structure_program_mode = str(structure_program).lower()
         if self.structure_program_mode not in STRUCTURE_PROGRAM_MODES:
@@ -1605,13 +1615,13 @@ class Experiment(object):
                 x_value = x_structure_center
                 y_value = y_structure_center
 
-            layer_pgm.LINEAR(X=x_value, Y=y_value)
             if layer_power is not None:
                 layer_powers.append(self._layer_power(layer_power, layer_id))
                 layer_pgm.comment(f"Layer power {layer_powers[-1]:g} mW")
                 layer_pgm.POWER(float(self.system.controller.attenuator.ptoa(layer_powers[-1])))
 
             layer_pgm.add_programm(layer)
+            self._insert_layer_position(layer_pgm, x_value, y_value)
 
             # Store layer program file
             layer_pgm_path = pgm_path / f"program_{name}.{layer_id:03d}.txt"
@@ -2447,6 +2457,24 @@ class Experiment(object):
                                            file=self._relative(config["program_file"]))
 
     @staticmethod
+    def _insert_layer_position(layer_pgm: AeroBasicProgram, x_mm: float, y_mm: float) -> None:
+        """ Put the move to the layer's reference point into its setup block (T174-a, decided 2026-12-05).
+
+        The legacy ``LINEAR X.. Y..`` stood in front of the program's own ``IFOV OFF``; after an early end
+        with IFOV still on it failed (task error 229). The move now follows the first ``IFOV OFF`` of the
+        layer program, so every split part and continuation (which repeat the header) starts at the right
+        position with IFOV off. A layer program without its own ``IFOV OFF`` (no IFOV block) keeps the
+        move at its start: the galvo writes relative to that position.
+        """
+
+        move = AeroBasicProgram()
+        move.LINEAR(X=x_mm, Y=y_mm)
+        lines = layer_pgm.lines
+        index = next((i for i, line in enumerate(lines) if str(line).strip() == "IFOV OFF"), None)
+        position = 0 if index is None else index + 1
+        lines[position:position] = list(move.lines)
+
+    @staticmethod
     def _layer_power(layer_power, layer_id: int) -> float:
         """ Laser power in mW of a layer from a list or a function of the layer id. """
 
@@ -3202,7 +3230,8 @@ class Experiment(object):
             self._dhm_flow = DhmServiceFlow(
                 self.store, dhm, experiment_uuid=self.qr_text, experiment_label=self.experiment_label,
                 physics=lambda: capture_physics(self.store.read_materials(), dhm.config.get("wavelengthNm")),
-                on_open=lambda: self.recover_dhm_results(reason=self._dhm_recovery_reason), logger=self.log)
+                on_open=lambda: self.recover_dhm_results(reason=self._dhm_recovery_reason), logger=self.log,
+                configurations=self.dhm_configurations, objective=self.objective)
         return self._dhm_flow
 
     def _publication_requested(self) -> bool:
