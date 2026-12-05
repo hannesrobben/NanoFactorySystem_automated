@@ -1,6 +1,6 @@
 # System GUI version 0 (T191, F15)
 
-Status: draft 2026-12-05 — waiting for maintainer approval (open points S-G1–S-G9 in §14)
+Status: approved 2026-12-05 (maintainer; decisions S-G1–S-G9 in §14, all as proposed)
 
 Todo: T191. Follow-ups: T192 (skeleton), T193 (layout map and structure table), T194 (structure editor), T195 (run
 view), T196 (camera panel), T197 (stage and laser panels), T198 (DHM operation panel), T199 (embedded OffAxisHolo /
@@ -234,14 +234,14 @@ Nothing for this design. T97 is the main missing piece; `RunHost` uses only the 
 
 ## 14. Decisions for the maintainer
 
-| ID | Question | Proposal |
-|---|---|---|
-| S-G1 | Scope and order of version 0 | offline planning first (Substrate, Experiment), then run view after T97, then device panels, then embedding (§10) |
-| S-G2 | Window structure | one window, four workspace tabs in work order, header always visible, floating docks (§3) |
-| S-G3 | Connecting to the hardware | the GUI starts disconnected; "Connect…" chooses REAL or DUMMY explicitly; a session never connects |
-| S-G4 | Manual device control | only when idle, through a system worker; every write confirmed with target values; LASER OFF always enabled |
-| S-G5 | Open questions of the run (R2 / R3) | modal dialog without timeout; the run waits at its checkpoint; with T206 a mail after a configurable waiting time |
-| S-G6 | Undo | spec snapshots in a `QUndoStack` |
-| S-G7 | Parameter-grid generator ("rows = power, columns = hatch", IQWriter) | after the structure table (version 0.1), not in the first version |
-| S-G8 | Operator name | required before a run starts; default from the last session; stored with the run |
-| S-G9 | Runner location | worker thread in the GUI process for version 0; a separate runner process (survives a GUI crash, GUI attaches as observer) as a later todo |
+| ID | Question | Proposal | Decision |
+|---|---|---|---|
+| S-G1 | Scope and order of version 0 | offline planning first (Substrate, Experiment), then run view after T97, then device panels, then embedding (§10) | as proposed |
+| S-G2 | Window structure | one window, four workspace tabs in work order, header always visible, floating docks (§3) | as proposed |
+| S-G3 | Connecting to the hardware | the GUI starts disconnected; "Connect…" chooses REAL or DUMMY explicitly; a session never connects | as proposed |
+| S-G4 | Manual device control | only when idle, through a system worker; every write confirmed with target values; LASER OFF always enabled | as proposed |
+| S-G5 | Open questions of the run (R2 / R3) | modal dialog without timeout; the run waits at its checkpoint; with T206 a mail after a configurable waiting time | as proposed |
+| S-G6 | Undo | spec snapshots in a `QUndoStack` | as proposed |
+| S-G7 | Parameter-grid generator ("rows = power, columns = hatch", IQWriter) | after the structure table (version 0.1), not in the first version | as proposed |
+| S-G8 | Operator name | required before a run starts; default from the last session; stored with the run | as proposed |
+| S-G9 | Runner location | worker thread in the GUI process for version 0; a separate runner process (survives a GUI crash, GUI attaches as observer) as a later todo | as proposed; the separate runner process is F46 |
