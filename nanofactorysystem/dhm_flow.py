@@ -126,7 +126,8 @@ class DhmServiceFlow:
 
     def __init__(self, store, dhm, *, experiment_uuid: str, experiment_label: str = "",
                  physics: Callable[[], dict], on_open: Optional[Callable[[], Any]] = None,
-                 logger: Optional[logging.Logger] = None, sleep: Optional[Callable[[float], None]] = None):
+                 logger: Optional[logging.Logger] = None, sleep: Optional[Callable[[float], None]] = None,
+                 configurations: Any = None, objective: Optional[str] = None):
         self.store = store
         self.dhm = dhm
         self.experiment_uuid = experiment_uuid
@@ -140,6 +141,9 @@ class DhmServiceFlow:
         self.lost = False
         self.disabled_for: Optional[str] = None  # structure without DHM after a failed reconnect ("continue")
         self.lost_reason = ""
+        self.configurations = configurations  # T210: DhmConfigurations (None: use what the service has loaded)
+        self.objective = objective
+        self.configured: Optional[tuple] = None
 
     # ---------------------------------------------------------------- connection
 
@@ -269,6 +273,27 @@ class DhmServiceFlow:
 
     # ---------------------------------------------------------------- captures
 
+    def ensure_configured(self, phase: Optional[str]) -> Optional[tuple]:
+        """ Load the optical configuration and parameter set of the objective and phase (T210).
+
+        Configures the service only when the selection changes (once per session and phase); stores the
+        parameter set once per ``config_hash``; an objective / phase without a set raises
+        ``DhmConfigurationError`` before anything is measured. Without configurations nothing happens.
+        """
+        if not self.configurations:
+            return None
+        optical_config, parameter_set = self.configurations.select(self.objective, phase)
+        key = (optical_config, parameter_set.get("config_hash"), parameter_set.get("parameter_set_id"))
+        if key == self.configured:
+            return key
+        self.dhm.configure(optical_config=optical_config, parameter_set=parameter_set)
+        self.store.write_parameter_set(str(parameter_set.get("config_hash", "")),
+                                       str(parameter_set.get("parameter_set_id", "")), parameter_set)
+        self.log.info(f"DHM service configured: {optical_config}, parameter set "
+                      f"{parameter_set.get('parameter_set_id')} for phase {phase or 'default'}")
+        self.configured = key
+        return key
+
     def capture(self, capture: CaptureRecord, n_frames: int, recipe: DhmRecipe, *,
                 group_id: Optional[str] = None, tile_index: Optional[int] = None,
                 service_phase: Optional[str] = None) -> Optional[str]:
@@ -283,6 +308,7 @@ class DhmServiceFlow:
         str or None
             Capture id; None if the capture failed (recorded, see SI1).
         """
+        self.ensure_configured(service_phase or getattr(capture, "phase", None))
         context = self.context(capture, recipe, group_id=group_id, tile_index=tile_index,
                                service_phase=service_phase)
         message = recipe.to_message(int(n_frames))
@@ -509,6 +535,7 @@ class DhmServiceFlow:
 
     def calibrate(self, kind: str, **params: Any) -> dict:
         """ Run a calibration job (``exposure``, ``opl_scan``) and store it under ``/calibration/dhm``. """
+        self.ensure_configured(None)
         summary = self.dhm.calibrate(kind, **params)
         self.store.write_dhm_calibration(kind, summary.get("job_id") or kind, parameters=dict(params),
                                          result=summary, job_id=summary.get("job_id", ""))

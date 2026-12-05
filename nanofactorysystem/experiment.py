@@ -228,7 +228,8 @@ class Experiment(object):
                  dhm_recipes: Optional[RecipeSet | dict] = None,
                  events: Optional["EventBus"] = None,
                  control: Optional["RunControl"] = None,
-                 resume_stopped: bool = False):
+                 resume_stopped: bool = False,
+                 dhm_configurations: Optional[dict] = None):
         """ Experiment on one substrate.
 
         Only the newer parameters are documented here; see the class
@@ -397,6 +398,11 @@ class Experiment(object):
             ``restart_experiment()`` skips a structure that was stopped with ``stop_now()``
             (status ``stopped``, P2) unless this is True; then it continues it behind the stop
             with a warning.
+        dhm_configurations : mapping or DhmConfigurations, optional
+            Optical configuration and parameter sets of the DHM service per objective and phase
+            (T210, ``measurement.configurations``); the service is configured once per session and
+            phase and refuses to measure with an unknown configuration. None: the service measures
+            with what it has loaded (former behaviour).
 
         Raises
         ------
@@ -426,6 +432,10 @@ class Experiment(object):
         self.events = events if events is not None else EventBus()
         self.control = control if control is not None else RunControl(self.events)
         self.resume_stopped = bool(resume_stopped)
+        # T210: optical configuration / parameter set of the DHM service per objective and phase
+        from nanofactorysystem.measurement.configurations import DhmConfigurations
+        self.dhm_configurations = (dhm_configurations if isinstance(dhm_configurations, DhmConfigurations)
+                                   else DhmConfigurations.from_mapping(dhm_configurations, folder=None))
         self._r1_used: dict[str, int] = {}
         self.structure_program_mode = str(structure_program).lower()
         if self.structure_program_mode not in STRUCTURE_PROGRAM_MODES:
@@ -3220,7 +3230,8 @@ class Experiment(object):
             self._dhm_flow = DhmServiceFlow(
                 self.store, dhm, experiment_uuid=self.qr_text, experiment_label=self.experiment_label,
                 physics=lambda: capture_physics(self.store.read_materials(), dhm.config.get("wavelengthNm")),
-                on_open=lambda: self.recover_dhm_results(reason=self._dhm_recovery_reason), logger=self.log)
+                on_open=lambda: self.recover_dhm_results(reason=self._dhm_recovery_reason), logger=self.log,
+                configurations=self.dhm_configurations, objective=self.objective)
         return self._dhm_flow
 
     def _publication_requested(self) -> bool:
