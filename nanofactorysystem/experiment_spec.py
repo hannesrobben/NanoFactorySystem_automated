@@ -813,7 +813,8 @@ def run_experiment(spec: ExperimentSpec, *, user: str, resin_edges, path: Option
                    show_plot: bool = False, substrate_information: Optional[dict] = None,
                    allow_synced_root: bool = False, material_registry=None, plan_id: Optional[str] = None,
                    notify=None, run_report=None, events=None, control=None,
-                   dhm_configurations=None, galvo_calibration=None, stitch_order=None) -> Path:
+                   dhm_configurations=None, galvo_calibration=None, stitch_order=None,
+                   after_print: Optional[Callable[[Experiment], None]] = None) -> Path:
     """ Run an experiment: plot, plane fit, OPL scan (DHM), structures, build and print.
 
     Parameters
@@ -862,6 +863,9 @@ def run_experiment(spec: ExperimentSpec, *, user: str, resin_edges, path: Option
     galvo_calibration, stitch_order : optional
         Galvo ↔ stage transform and tile order of ``STITCHING`` structures (T203); see
         :class:`~nanofactorysystem.experiment.Experiment`. None keeps the experiment's default.
+    after_print : callable, optional
+        ``after_print(experiment)`` runs after printing while the experiment is still open (e.g. the
+        camera evaluation of a calibration print, T213); without it nothing changes.
 
     Returns
     -------
@@ -935,6 +939,8 @@ def run_experiment(spec: ExperimentSpec, *, user: str, resin_edges, path: Option
                 return experiment.path
             with experiment.step("print"):
                 experiment.print_experiment()
+            if after_print is not None:
+                after_print(experiment)
             return experiment.path
 
 
