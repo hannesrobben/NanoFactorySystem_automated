@@ -4033,3 +4033,14 @@ Format and rules: see "Work log (mandatory)" in CLAUDE.md.
 - **Tests:** full suite exit 0; test_run_control 8 passed
 - **Commits:** 09d25e6 d2d3cdd 
 - **Follow-ups:** pause table in experiment.h5 (/run_control) not stored yet (pauses are in RunControl.pauses and the events); T195
+
+### 2026-12-05 16:35 CET — [T195] Run view
+- **Status:** done
+- **Changes:**
+  - `nanofactorysystem/runner.py`
+  - `nanofactorysystem/gui/{workers,panels/run}.py` (new), `gui/app.py`, `gui/panels/layout_map.py`
+  - `test/gui/test_panel_run.py` (new)
+  - `TODO.md`: T195 moved to Done
+- **Tests:** GUI venv: test/gui → 17 passed (dummy dry runs incl. pause, abort, restart, close)
+- **Commits:** 3922fc6 9b3d0d6 
+- **Follow-ups:** mail after a long open question (T206 + S-G5) once T206-a is answered; F46 (runner process)

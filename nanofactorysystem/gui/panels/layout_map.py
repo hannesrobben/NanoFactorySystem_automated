@@ -133,6 +133,34 @@ class LayoutMap(QWidget):
         self.cells_item.setData([], [])
         self.plot.autoRange()
 
+    #: Colours of the run states of a cell (T195).
+    STATUS_COLOURS = {"running": (241, 196, 15), "printed": (39, 174, 96), "failed": (192, 57, 43),
+                      "stopped": (142, 68, 173), "aborted": (127, 140, 141)}
+
+    def set_cell_status(self, statuses: dict) -> None:
+        """Fill cells by run state: ``{cell index: "running" | "printed" | "failed" | "stopped"}``."""
+        for item in getattr(self, "_status_items", []):
+            self.plot.removeItem(item)
+        self._status_items = []
+        self.cell_status = dict(statuses)
+        if self.layout_data is None:
+            return
+        for status, colour in self.STATUS_COLOURS.items():
+            cells = [c for c in self.layout_data.cells if statuses.get(c.index) == status]
+            if not cells:
+                continue
+            xs, ys = cell_outline_xy(cells)
+            item = pg.PlotDataItem(xs, ys, connect="finite", pen=pg.mkPen(colour, width=1),
+                                   fillLevel=None, brush=pg.mkBrush(*colour, 90))
+            item.setZValue(-1)
+            spots = pg.ScatterPlotItem([c.center_um[0] for c in cells], [c.center_um[1] for c in cells],
+                                       size=[c.size_um for c in cells], pxMode=False, symbol="s",
+                                       pen=pg.mkPen(None), brush=pg.mkBrush(*colour, 70))
+            spots.setZValue(-2)
+            for i in (item, spots):
+                self.plot.addItem(i)
+                self._status_items.append(i)
+
     def set_mosaic(self, image: np.ndarray | None, *, origin_um=(0.0, 0.0),
                    pixel_um=(1.0, 1.0)) -> None:
         """Camera mosaic underneath, in the same stage frame (origin = lower-left pixel corner)."""
