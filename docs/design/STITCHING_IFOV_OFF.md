@@ -2,6 +2,12 @@
 
 Status: approved 2026-12-05 (maintainer). The decisions in §10 win over the proposals in §3–§5 where they differ (S2, S5, S6).
 
+Implementation (2026-12-05): T202 `nanofactorysystem/stitching/galvo_calibration.py`; T203 V1 for height-function
+structures (`stitching/tiling.py`, `StructureType.STITCHING` in `experiment.py`). At a restart the current
+calibration file is loaded and compared with the snapshot (S6); a started structure keeps the transform its programs
+were built with, so its tiles stay consistent. Open: slicer-based structures (S8, second), the layer capture after the
+last tile of a z layer (§7), the time estimate per tile (§8) and the lab check (T204).
+
 Todo: T201 (design). Follow-ups: T202 (galvo ↔ stage calibration), T203 (stitched printing), T204 (lab check).
 Axis rule of 2026-12-02 applies throughout: stage coordinates, their signs, `Transform.P2D`, the galvo rotation of
 `SetupIFOV`, the layout / field / tile conventions and the program generation of **existing** structures stay

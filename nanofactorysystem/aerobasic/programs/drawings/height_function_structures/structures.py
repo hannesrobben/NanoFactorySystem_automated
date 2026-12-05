@@ -212,7 +212,8 @@ class HeightFunctionStructure(DrawableObject):
         
         Args:
             coordinate_system: Coordinate system for transformations
-            strategy: "TILE_FIRST" or "LAYER_FIRST"
+            strategy: "TILE_FIRST", "LAYER_FIRST" or "LAYER_FIRST_SNAKE" (all tiles of a layer in snake
+                order, reversed every other layer; decision S1 for stitched IFOV_off structures, T203)
         """
         investigation=True
         if investigation: start1 = datetime.datetime.now()
@@ -238,6 +239,11 @@ class HeightFunctionStructure(DrawableObject):
 
         if strategy == "TILE_FIRST":
             iteration_order = self._generate_tile_first_order(tile_results)
+        elif strategy == "LAYER_FIRST_SNAKE":
+            from nanofactorysystem.stitching.tiling import snake_layer_first
+
+            iteration_order = ((tile, tile.slices[layer], layer)
+                               for tile, layer in snake_layer_first(tile_results, lambda t: len(t.slices)))
         else:
             iteration_order = self._generate_layer_first_order(tile_results)
         # Initialising Mapping
