@@ -31,7 +31,10 @@ class ExperimentRunner:
 
     Parameters
     ----------
-    spec : ExperimentSpec
+    spec : ExperimentSpec or None
+        None together with ``restart_folder``.
+    restart_folder : path-like, optional
+        Continue an aborted experiment with ``restart_experiment()`` instead of a new run.
     events : EventBus, optional
     control : RunControl, optional
     confirm : callable, optional
@@ -42,8 +45,10 @@ class ExperimentRunner:
     """
 
     def __init__(self, spec: Any, *, events: Optional[EventBus] = None, control: Optional[RunControl] = None,
-                 confirm: Optional[Callable[[str], bool]] = None, **kwargs: Any):
+                 confirm: Optional[Callable[[str], bool]] = None, restart_folder: Optional[Path] = None,
+                 **kwargs: Any):
         self.spec = spec
+        self.restart_folder = None if restart_folder is None else Path(restart_folder)
         self.events = events if events is not None else EventBus()
         self.control = control if control is not None else RunControl(self.events)
         if self.control.events is None:
@@ -85,6 +90,18 @@ class ExperimentRunner:
             raise self._error
         return self._result
 
+    def _restart(self) -> Path:
+        """ ``restart_experiment()`` of an earlier, aborted run (``restart_folder``). """
+        from .experiment import Experiment
+
+        keys = ("backend", "resume_stopped", "program_loader")
+        extra = {k: v for k, v in self.kwargs.items() if k in keys}
+        parameters = Experiment.parameters_from_dictionary(self.restart_folder)
+        with Experiment(**parameters, events=self.events, control=self.control,
+                        confirm_recovery=self._ask, **extra) as experiment:
+            experiment.restart_experiment()
+            return experiment.path
+
     def _ask(self, question: str) -> bool:
         self.events.emit("confirm_requested", message=question, data={"question": question})
         return True if self.confirm is None else bool(self.confirm(question))
@@ -96,11 +113,16 @@ class ExperimentRunner:
         handler = EventLogHandler(self.events)
         root = logging.getLogger()
         root.addHandler(handler)
-        self.events.emit("run_started", message=self.spec.name, data={"experiment": self.spec.name})
+        name = self.spec.name if self.spec is not None else str(self.restart_folder)
+        self.events.emit("run_started", message=name,
+                         data={"experiment": name, "restart": self.restart_folder is not None})
         try:
             self.control.checkpoint("step")
-            self._result = run_experiment(self.spec, confirm=self._ask, events=self.events,
-                                          control=self.control, **self.kwargs)
+            if self.restart_folder is not None:
+                self._result = self._restart()
+            else:
+                self._result = run_experiment(self.spec, confirm=self._ask, events=self.events,
+                                              control=self.control, **self.kwargs)
             self.reason = "finished"
         except RunStopped as error:
             self.reason, self._error = "stopped", error
