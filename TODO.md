@@ -359,15 +359,6 @@ threads only through the `nfqt` building blocks, pyqtgraph views, provenance com
 OffAxisHolo or MIRA on the Work-PC (GUI-E2); it drives prints only through `RunControl` (T97); a GUI crash never
 stops a running print uncontrolled; hardware stays the default backend, every panel runs on the dummy backend first.
 
-- [ ] T198: DHM operation panel (former OffAxisHolo L6, O9) [phase: 12]
-  - Priority: medium
-  - Size: M
-  - Depends on: T192, DHMConnect DL-C1, DL-C2
-  - Done when: objective and parameter set, exposure, OPL scan, background, DHM laser on / off, fringe contrast and
-    snapshot are operated through `dhmconnect.client` in the controller role; every command is refused while a
-    measurement job runs; tested against `dhmconnect.testing`.
-  - Status 2026-12-05: `gui/panels/dhm.py` operates configuration / parameter set, exposure / gain, automatic exposure, OPL scan and background in the controller role, refused while a measurement job runs, tested against `dhmconnect.testing` (`0114aac`). Open: DHM laser on / off, snapshot and fringe contrast need protocol commands (DHMConnect DL-B19); docking into the run workspace with a service connection.
-
 ### Phase B — Backlog (from T19 `todo_notes.md`, lab checks, follow-ups)
 
 - [ ] T176: Find why continued parts of layer 69 end early at part line ~68 780 (found during T175) [phase: B]
@@ -624,6 +615,7 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
 
 
 ## Done
+- [x] T198: DHM operation panel (former OffAxisHolo L6, O9) — 2026-12-05 — `gui/panels/dhm.py` operates configuration / parameter set, exposure / gain, automatic exposure, OPL scan, background, DHM laser on / off, snapshot and fringe contrast through `dhmconnect.client` in the controller role; every command refused while a measurement job runs; tested against `dhmconnect.testing` (with DL-B19) — commits: `64a766b`, `6a973fe`.
 - [x] T199: Embed the OffAxisHolo and MIRA views with a remote source (GUI-E2) — 2026-12-05 — `gui/embedded.py`: OffAxisHolo views docked in the Results workspace with `RemoteCompute(remote_only)` and live frames from the service, MIRA Deviation Viewer display-only; test: no reconstruction / registration function runs in the GUI process; without the extras the panels are hidden — commits: `d588505`.
 - [x] T197: Stage and laser panels with explicit write confirmation — 2026-12-05 — `SystemWorker` (queue of one, LASER OFF with priority) and `DevicePanel`: positions as reported, jog / absolute moves at a speed, power and laser with explicit confirmation of the target values, refused while a print runs; DUMMY / REAL connection in the header (REAL asks first; hardware use only after the lab check with the maintainer); tested on the dummy backend — commits: `e99ccef`.
 - [x] T196: Camera panel with layout overlay — 2026-12-05 — `gui/panels/camera.py`: frames through the T95 subscription and the nfqt frame pump (latest only, stale rule), target layout over the image via the T189 calibration (formula of `Transform.camera_pos`), exposure / gain through the camera service; tested with the dummy camera. Docking into the run workspace follows with the system worker of T197 (it owns the camera service when idle) — commits: `706c7b2`.
