@@ -25,7 +25,7 @@ from matplotlib.patches import Ellipse, Rectangle
 from scidatacontainer import Container
 
 from nanofactorysystem import System, ImageContainer, mkdir, getLogger
-from nanofactorysystem.aerobasic import SingleAxis, AxisStatusDataItem
+from nanofactorysystem.aerobasic import SingleAxis, AxisStatusDataItem, WaitMode
 from nanofactorysystem.aerobasic.ascii import AerotechError
 from nanofactorysystem.devices.aerotech.health import (EXEC_PROGRAM_NAMES, HealthReport, controller_health,
                                                        recover_r0, recover_r1, reset_controller)
@@ -229,7 +229,9 @@ class Experiment(object):
                  events: Optional["EventBus"] = None,
                  control: Optional["RunControl"] = None,
                  resume_stopped: bool = False,
-                 dhm_configurations: Optional[dict] = None):
+                 dhm_configurations: Optional[dict] = None,
+                 galvo_calibration=None,
+                 stitch_order: str = "LAYER_FIRST_SNAKE"):
         """ Experiment on one substrate.
 
         Only the newer parameters are documented here; see the class
@@ -398,6 +400,13 @@ class Experiment(object):
             ``restart_experiment()`` skips a structure that was stopped with ``stop_now()``
             (status ``stopped``, P2) unless this is True; then it continues it behind the stop
             with a warning.
+        galvo_calibration : GalvoStageCalibration, str, Path or "identity", optional
+            Galvo ↔ stage transform of ``STITCHING`` structures (T203, S4–S6). None (default) loads the
+            current ``galvo_stage_<objective>.json`` (T202) at every build and restart; a missing file
+            is an error before program generation. ``"identity"`` writes the galvo coordinates
+            uncalibrated (only for the calibration print itself); a path loads that file.
+        stitch_order : {"LAYER_FIRST_SNAKE", "LAYER_FIRST", "TILE_FIRST"}
+            Tile order of ``STITCHING`` structures (S1: all tiles of a layer in snake order).
         dhm_configurations : mapping or DhmConfigurations, optional
             Optical configuration and parameter sets of the DHM service per objective and phase
             (T210, ``measurement.configurations``); the service is configured once per session and
@@ -432,6 +441,11 @@ class Experiment(object):
         self.events = events if events is not None else EventBus()
         self.control = control if control is not None else RunControl(self.events)
         self.resume_stopped = bool(resume_stopped)
+        # T203: galvo ↔ stage transform and tile order of stitched IFOV_off structures
+        if stitch_order not in ("LAYER_FIRST_SNAKE", "LAYER_FIRST", "TILE_FIRST"):
+            raise ValueError(f"Unknown stitch_order {stitch_order!r}")
+        self.galvo_calibration = galvo_calibration
+        self.stitch_order = stitch_order
         # T210: optical configuration / parameter set of the DHM service per objective and phase
         from nanofactorysystem.measurement.configurations import DhmConfigurations
         self.dhm_configurations = (dhm_configurations if isinstance(dhm_configurations, DhmConfigurations)
@@ -1575,7 +1589,14 @@ class Experiment(object):
         coordinate_system_galvo.axis_mapping = {"X": "A", "Y": "B"}
 
         # Generate structure and layer programs
-        if printing_axes == "ABZ":
+        stitch = self._stitching_setup(name, structure, printing_axes) if stitching else None
+        if stitch is not None:
+            from nanofactorysystem.stitching.tiling import GalvoStageCoordinateSystem
+
+            coordinate_system = GalvoStageCoordinateSystem(
+                stitch["calibration"], offset_x=-offset_x, offset_y=-offset_y,
+                z_function=structure_center_absolute_um["Z"], drop_direction=self.drop_direction, unit=Unit.um)
+        elif printing_axes == "ABZ":
             coordinate_system = coordinate_system_galvo
         else:
             coordinate_system = coordinate_system_stage
@@ -1587,30 +1608,22 @@ class Experiment(object):
         x_structure_center = structure_center_absolute_mm["X"]
         y_structure_center = structure_center_absolute_mm["Y"]
 
-        if stitching:
-            for _ in structure.iterate_layers(coordinate_system):
-                pass
-
-        #     layer_pgm.add_programm(layer)
-        #     # ... rest
-        #
-        #
-        # for layer_id, layer in enumerate(structure.iterate_layers(coordinate_system)):
-        #     # AeroBasic program for given layer
-        #     layer_pgm = AeroBasicProgram()
-        #
-        #
-        #     layer_pgm.LINEAR(X=x_center, Y=y_center)  # move to reference point for galvo scanner
-
-        for layer_id, layer in enumerate(structure.iterate_layers(coordinate_system)):
+        tiles = []
+        layers = (structure.iterate_layers(coordinate_system, strategy=self.stitch_order) if stitch is not None
+                  else structure.iterate_layers(coordinate_system))
+        for layer_id, layer in enumerate(layers):
             if self._build_report is not None:
                 self._build_report.check()
             layer_pgm = AeroBasicProgram()
 
-            if stitching:  # apparently works!
+            if stitching:
                 x_offset, y_offset = structure.get_tile_center_for_layer(layer_id)
                 x_value = x_structure_center + x_offset / 1000
                 y_value = y_structure_center + y_offset / 1000
+                info = structure.get_tile_info_for_layer(layer_id)
+                tiles.append({"layer_id": layer_id, "tile_index": [int(v) for v in info["tile_index"]],
+                              "tile_center_mm": [x_value, y_value],
+                              "layer_in_tile": int(info["layer_idx_in_tile"])})
             else:
                 x_value = x_structure_center
                 y_value = y_structure_center
@@ -1621,7 +1634,8 @@ class Experiment(object):
                 layer_pgm.POWER(float(self.system.controller.attenuator.ptoa(layer_powers[-1])))
 
             layer_pgm.add_programm(layer)
-            self._insert_layer_position(layer_pgm, x_value, y_value)
+            self._insert_layer_position(layer_pgm, x_value, y_value,
+                                        settle_s=stitch["settle_s"] if stitch is not None else None)
 
             # Store layer program file
             layer_pgm_path = pgm_path / f"program_{name}.{layer_id:03d}.txt"
@@ -1661,6 +1675,9 @@ class Experiment(object):
             "number of dhm images": n_dhm_img,
             "layer_powers": layer_powers,
         }
+        if stitch is not None:
+            structure_config["stitching"] = {"order": self.stitch_order, "tiles": tiles,
+                                             "galvo_stage": stitch["snapshot"], "source": stitch["source"]}
 
         if plot:
             # Plot structure to image file
@@ -2452,12 +2469,99 @@ class Experiment(object):
         for file in config["layer_files"]:
             self.store.write_layer_program(name, self._layer_id(file), Path(file).read_text(),
                                            self._relative(file))
+        if "stitching" in config:  # T203, S6: snapshot of the transform and the tile of every layer
+            stitching = config["stitching"]
+            self.store.write_galvo_stage(name, stitching["galvo_stage"], source=stitching["source"],
+                                         tiles=stitching["tiles"], order=stitching["order"])
         self.store.write_structure_program(name, Path(config["program_file"]).read_text(),
                                            mode=self.structure_program_mode,
                                            file=self._relative(config["program_file"]))
 
+    def _stitching_setup(self, name: str, structure: DrawableObject, printing_axes: str) -> dict:
+        """ Check a ``STITCHING`` structure and load its galvo ↔ stage transform (T203, S2, S4–S8).
+
+        Returns ``{"calibration", "snapshot", "source", "settle_s"}``; ``calibration`` is None for the
+        explicit identity.
+
+        Raises
+        ------
+        ValueError
+            For a structure family that is not tiled (S8), a setup other than IFOV_off, a tile pitch
+            above the S2 limit, or a missing calibration file (no silent identity).
+        """
+
+        from dataclasses import asdict
+
+        from nanofactorysystem.aerobasic.programs.drawings.height_function_structures.structures import \
+            HeightFunctionStructure
+        from nanofactorysystem.stitching import galvo_calibration as galvo
+        from nanofactorysystem.stitching.tiling import SETTLE_DWELL_S, check_tile_pitch
+
+        if not isinstance(structure, HeightFunctionStructure):
+            raise ValueError(f"{name}: only height-function structures are stitched (decision S8); "
+                             f"{type(structure).__name__} must fit into one field")
+        if self.setup != "IFOV_off" or printing_axes != "ABZ":
+            raise ValueError(f"{name}: stitched structures are printed with setup 'IFOV_off' and axes 'ABZ' "
+                             f"(got {self.setup!r}, {printing_axes!r})")
+        pitch = [f * structure.usable_fov_fraction for f in structure.fov_size]
+        check_tile_pitch(pitch, self.objective, dhm=self.system.dhm_measurement is not None, name=name)
+
+        setting = self.galvo_calibration
+        if isinstance(setting, str) and setting == "identity":
+            self.log.warning(f"{name}: galvo coordinates written without calibration (identity, T203)")
+            return {"calibration": None, "snapshot": {"identity": True}, "source": "", "settle_s": SETTLE_DWELL_S}
+        if isinstance(setting, galvo.GalvoStageCalibration):
+            calibration, source = setting, ""
+            for message in calibration.warnings():
+                self.log.warning(message)
+        else:
+            path = Path(setting) if setting is not None else galvo.calibration_path(self.objective)
+            if not path.is_file():
+                raise ValueError(f"{name}: no galvo ↔ stage calibration for {self.objective} at {path}; run the "
+                                 f"calibration (T202) or pass galvo_calibration='identity' for the calibration "
+                                 f"print itself")
+            calibration = galvo.GalvoStageCalibration.load(path)
+            for message in calibration.warnings():
+                self.log.warning(message)
+            source = str(path)
+        if calibration.objective != self.objective:
+            raise ValueError(f"{name}: galvo calibration of {calibration.objective!r} for objective "
+                             f"{self.objective!r}")
+        return {"calibration": calibration, "snapshot": asdict(calibration), "source": source,
+                "settle_s": SETTLE_DWELL_S}
+
+    def _check_galvo_calibration_on_restart(self, configs: dict) -> None:
+        """ S6: load the current calibration at a restart and warn if it differs from the snapshot.
+
+        The programs of a started structure keep the transform they were built with, so its tiles stay
+        consistent; a changed file only applies to structures built later.
+        """
+
+        from nanofactorysystem.stitching import galvo_calibration as galvo
+
+        snapshots = self.store.read_galvo_stage()
+        for name, snapshot in snapshots.items():
+            if name not in configs or snapshot.get("calibration", {}).get("identity"):
+                continue
+            path = Path(snapshot["source"]) if snapshot.get("source") else galvo.calibration_path(self.objective)
+            try:
+                current = galvo.GalvoStageCalibration.load(path)
+                for message in current.warnings():
+                    self.log.warning(message)
+            except (OSError, ValueError, TypeError) as exc:
+                self.log.warning(f"{name}: current galvo calibration not readable ({exc}); the programs keep "
+                                 f"the stored transform")
+                continue
+            stored = snapshot["calibration"]
+            if (current.matrix, current.offset_um, current.date) != (stored["matrix"], stored["offset_um"],
+                                                                    stored["date"]):
+                self.log.warning(f"{name}: the galvo calibration changed since the build ({stored['date']} → "
+                                 f"{current.date}); the started structure keeps its stored transform so that "
+                                 f"its tiles stay consistent (S6)")
+
     @staticmethod
-    def _insert_layer_position(layer_pgm: AeroBasicProgram, x_mm: float, y_mm: float) -> None:
+    def _insert_layer_position(layer_pgm: AeroBasicProgram, x_mm: float, y_mm: float, *,
+                               settle_s: Optional[float] = None) -> None:
         """ Put the move to the layer's reference point into its setup block (T174-a, decided 2026-12-05).
 
         The legacy ``LINEAR X.. Y..`` stood in front of the program's own ``IFOV OFF``; after an early end
@@ -2465,10 +2569,17 @@ class Experiment(object):
         layer program, so every split part and continuation (which repeat the header) starts at the right
         position with IFOV off. A layer program without its own ``IFOV OFF`` (no IFOV block) keeps the
         move at its start: the galvo writes relative to that position.
+
+        With ``settle_s`` (tile move of a stitched structure, T203, S7) the move is followed by
+        ``WAIT MOVEDONE X Y`` and a settle dwell; these lines end the program header, so every split
+        part and every continuation repeats the tile move.
         """
 
         move = AeroBasicProgram()
         move.LINEAR(X=x_mm, Y=y_mm)
+        if settle_s is not None:
+            move.WAIT(WaitMode.MOVE_DONE)
+            move.DWELL(settle_s)
         lines = layer_pgm.lines
         index = next((i for i, line in enumerate(lines) if str(line).strip() == "IFOV OFF"), None)
         position = 0 if index is None else index + 1
@@ -2723,6 +2834,7 @@ class Experiment(object):
         if not structures:
             raise ValueError("No programs: the experiment has no built structures to restart.")
         self.structure_configs = [configs[s.name] for s in structures]
+        self._check_galvo_calibration_on_restart(configs)
         if self._dhm_used():
             # the first connection of this session recovers what earlier runs left on the DHM-PC (T106)
             self._dhm_recovery_reason = "restart"

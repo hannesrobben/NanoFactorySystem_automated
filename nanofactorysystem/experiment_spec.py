@@ -813,7 +813,7 @@ def run_experiment(spec: ExperimentSpec, *, user: str, resin_edges, path: Option
                    show_plot: bool = False, substrate_information: Optional[dict] = None,
                    allow_synced_root: bool = False, material_registry=None, plan_id: Optional[str] = None,
                    notify=None, run_report=None, events=None, control=None,
-                   dhm_configurations=None) -> Path:
+                   dhm_configurations=None, galvo_calibration=None, stitch_order=None) -> Path:
     """ Run an experiment: plot, plane fit, OPL scan (DHM), structures, build and print.
 
     Parameters
@@ -859,6 +859,9 @@ def run_experiment(spec: ExperimentSpec, *, user: str, resin_edges, path: Option
         Progress events and run control of a GUI (T97); without them nothing changes.
     dhm_configurations : mapping or DhmConfigurations, optional
         DHM service configuration per objective and phase (T210).
+    galvo_calibration, stitch_order : optional
+        Galvo ↔ stage transform and tile order of ``STITCHING`` structures (T203); see
+        :class:`~nanofactorysystem.experiment.Experiment`. None keeps the experiment's default.
 
     Returns
     -------
@@ -885,6 +888,10 @@ def run_experiment(spec: ExperimentSpec, *, user: str, resin_edges, path: Option
         arguments["control"] = control  # T97: pause / abort / stop_now
     if dhm_configurations is not None:
         arguments["dhm_configurations"] = dhm_configurations  # T210
+    if galvo_calibration is not None:
+        arguments["galvo_calibration"] = galvo_calibration  # T203
+    if stitch_order is not None:
+        arguments["stitch_order"] = stitch_order  # T203
 
     def ask(question: str) -> bool:
         return confirm is None or confirm(question)
