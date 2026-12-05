@@ -93,8 +93,6 @@ session 2026-11-17/18, master plan v0.4). Still deferred and relevant here:
 | PTD-01 D9 | Does `SET_POWER` inside a running program wait for the attenuator? (`docs/design/TEST_PRINT_PTD01.md` §12.1) | lab check T148 (lines only, several dwell levels) before the parameter tests | `dwell_after_power_s` value; T149 |
 | GUI-E11 | Whether and how a system-wide axis convention is introduced (sketch of 2026-12-02 is an observation only); which axis the `sample` frame mirrors per drop direction; camera and DHM-camera orientation | after the checks of T183 and F44 | T185; any change of a convention |
 | – | GUI sketch of the maintainer (announced 2026-12-02) | when available | T191 |
-| T174-a | Move the legacy `LINEAR X0 Y19` of the layer header behind `IFOV OFF` or remove it (changes every golden program; program generation is under the axis rule of 2026-12-02) | maintainer, with approval to re-record the golden programs | last item of T174 |
-| S1–S8 | Stitched IFOV_off printing: tile order, usable field fraction, border, where the galvo ↔ stage transform is applied, calibration file location and limits, settle dwell, structure families (`docs/design/STITCHING_IFOV_OFF.md` §10) | maintainer review of the design | T201 approval, T202–T204 |
 | T206-a | Mail server, port / security and account for the operator mail (`docs/guides/MAIL_NOTIFICATION.md`) | maintainer (IT of the institute) | lab check A9.3 of T206 |
 
 ## Decided
@@ -124,6 +122,13 @@ session 2026-11-17/18, master plan v0.4). Still deferred and relevant here:
 | X-A, X-B, X-C | 2026-11-18 | `Information_Mehrere_Experimente.txt` and `todo_claude/` moved to the local attic; `docs/ATTIC_INDEX.md`. |
 | GUI-E1–E10 | 2026-12-02 | Review of the colleague's GUI software (`Code/Output_Software/40_Offene_Entscheidungen.md`): own small repository `nfqt` for domain-free Qt building blocks (E1); the system GUI may embed OffAxisHolo / MIRA views, but **nothing is computed on the Work-PC** (E2); `mira.gui` views plus a small program (E3); UI metadata via `dataclasses.field(metadata=…)` (E4); pyqtgraph map on one layout model (E5); video stays C2, CPU measurement → F42 (E6); uv by default, EXE only for hardware-free viewers (E8); English UI with `tr()` (E9); the colleague allowed reuse of his code: template for version 0, never a 1:1 copy (E10). Todos T183–T200, F42, F43. |
 | GUI-E11 (provisional) | 2026-12-02 | Axis convention of the maintainer's sketch "Production Room Top View": +x points to the back of the production room, −x to the front; +y points to the right, −y to the left (seen from above by an operator standing at the front; y runs along the substrate length, x across its width); z is 0 at the top and positive downwards. The frame is right-handed (x × y = +z, downwards). Default map view "top view from the front": screen up = +x, screen right = +y. **Amended the same day:** the sketch is recorded as an observation only; the design and the GUI do not take display axes into account for now and nothing fundamental is changed (axis rule in the phase plan); checks in T183 and F44. |
+| T207 | 2026-12-05 | The power command writes a fixed number of decimals (6, like the other commands); the golden programs are re-recorded once (approved). |
+| T174-a | 2026-12-05 | Remove the legacy `LINEAR X.. Y..` of the layer header (it moves to the start position of the layer, not to a fixed point, and the setup lines already move there). When implementing, check that every sub-program (split parts, continuation, restart) moves to the correct position in its own setup block. Golden programs re-recorded (approved). The approval covers this item only; the axis rule stays. |
+| T96 | 2026-12-05 | `plot_experiment(show=False)` is the default; the entry scripts show the figure themselves (with T97). |
+| T210 | 2026-12-05 | One parameter set per objective **and** phase; further configurations can be loaded later; the fixed instrument parameters (e.g. pixel pitch per objective, wavelength) are identical across all materials, i.e. kept separate from the material- / phase-dependent part. |
+| T67 | 2026-12-05 | First evaluation: structure heights from the DHM `LayerProduct` against the target (MIRA `evaluate_layer`); further evaluations (voxel sizes, camera before / after, DHM coverage) later. |
+| S1–S8 (T201) | 2026-12-05 | S1 `LAYER_FIRST` with snake order, `TILE_FIRST` selectable; S2 tile size: with the DHM it is bounded by the DHM field of view — 63x at most 70 × 70 µm (DHM FOV ≈ 85 µm), other objectives with the same ratio (≈ 0.82 × DHM FOV; 20x estimated ≈ 270 µm DHM FOV → ≈ 220 µm tile, marked `unverified` until measured); without the DHM up to 0.95 of the objective field of view; objective FOV (63x 150 µm, 20x 500 µm) and DHM FOV become configuration parameters; S3 hard mid-line cut; S4 option A (program generator); S5 automated calibration: a program prints a differential point grid (stage-written grid and galvo-written grid in one camera field) plus a 2 × 2 tiling with verniers, the camera captures it after the print, a least-squares affine fit (rotation, scale per axis, shear, offset, residuals) writes `galvo_stage_<objective>.json` next to the attenuator calibration (path in `nanofactory.json`), loadable as the IFOV_off stitching setting; synthetic test; S6 the current calibration file is loaded at every experiment start and every restart (it may have changed) and stored as a snapshot in `experiment.h5`; residual and age limits only warn; S7 settle dwell 0.2 s (checked in T204); S8 height-function structures first, then slicer-based; basic drawings are never tiled. |
+| T183 | 2026-12-05 | The frame names of the coordinate document are approved only after lab check A9.7 (camera and DHM orientation). |
 
 ## Open
 
@@ -501,6 +506,7 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
       ended; if not, a todo for a defined overview Z), and a restart after Ctrl+C prints only the missing layers.
 
 - [ ] T67: Evaluation pipeline on top of `ExperimentFile` (follow-up of T66) [phase: B]
+  - Decided 2026-12-05 (maintainer): First evaluation: structure heights from the DHM `LayerProduct` against the target (MIRA `evaluate_layer`); further evaluations (voxel sizes, camera before / after, DHM coverage) later.
   - Priority: medium
   - Size: M
   - Depends on: T66
@@ -546,6 +552,7 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
       `(found during T167)`; T69 is closed with it.
 
 - [ ] T210: Choose optical configuration and parameter set of the DHM service per experiment (found during T86) [phase: B]
+  - Decided 2026-12-05 (maintainer): One parameter set per objective **and** phase; further configurations can be loaded later; the fixed instrument parameters (e.g. pixel pitch per objective, wavelength) are identical across all materials, i.e. kept separate from the material- / phase-dependent part.
   - Priority: high
   - Size: M
   - Depends on: T86, T79, decision of the maintainer (which parameter set per objective / phase)
@@ -558,6 +565,7 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
     - dummy test on the fake service.
 
 - [ ] T207: Golden IFOV programs differ in the last digit of the `$AO[0].A` power value between Python environments (found during T205) [phase: B]
+  - Decided 2026-12-05 (maintainer): The power command writes a fixed number of decimals (6, like the other commands); the golden programs are re-recorded once (approved).
   - Priority: low
   - Size: S
   - Depends on: –
@@ -568,6 +576,7 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
     files are re-recorded once with the maintainer's approval, and the golden test passes in both environments.
 
 - [ ] T202: Calibrate the galvo ↔ stage transform per objective (follow-up of T201) [phase: B]
+  - Decided 2026-12-05 (maintainer, S5/S6): automated: the calibration program prints, the camera captures afterwards and the evaluation writes the calibration file itself (differential stage / galvo point grid plus 2 × 2 vernier check, affine least-squares fit); the file is loadable as the IFOV_off stitching setting; residual and age limits only warn (no error, overrides "is an error" below).
   - Priority: high (maintainer, 2026-12-02)
   - Size: M
   - Depends on: T201
@@ -578,6 +587,7 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
     rotation.
 
 - [ ] T203: Stitched IFOV_off printing (follow-up of T201) [phase: B]
+  - Decided 2026-12-05 (maintainer, S1–S8): tile size from the DHM FOV when the DHM is used (63x ≤ 70 × 70 µm), else ≤ 0.95 of the objective FOV; objective and DHM FOV as configuration parameters (today fixed in `SetupIFOV`); the current calibration file is loaded at every experiment start and restart and snapshotted in `experiment.h5`. Details: Decided table, S1–S8.
   - Priority: high (maintainer, 2026-12-02)
   - Size: L
   - Depends on: T201 (approved), T202
@@ -653,6 +663,7 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
       account; ask the maintainer).
   - Status 2026-12-02: implemented (`nanofactorysystem/notify.py`; `run_experiment`, `run_substrate`, `restart_experiment.py --no-mail`; guide `docs/guides/MAIL_NOTIFICATION.md`; tests against a local fake SMTP server incl. a dry run that fails on purpose). Open: decision T206-a (server and account) and the lab check `_system/LAB_PC_CHECKS.md` A9.3. Chain scripts of phase 11 (`chain_ptd01.py`) are not wrapped yet: that folder does not exist on `main_HR`; wrap it with `notify_run` once it exists.
 - [ ] T174: After an early end, leave the controller in a clean state and say why (found during T173) [phase: B]
+  - Decided 2026-12-05 (maintainer, T174-a): Remove the legacy `LINEAR X.. Y..` of the layer header (it moves to the start position of the layer, not to a fixed point, and the setup lines already move there). When implementing, check that every sub-program (split parts, continuation, restart) moves to the correct position in its own setup block. Golden programs re-recorded (approved). The approval covers this item only; the axis rule stays.
   - Priority: high
   - Size: S
   - Depends on: T173
@@ -665,6 +676,7 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
   - Status 2026-12-02: item 1 done (`a1d19fe`: `Task.early_end_info()` — task mode, status words and axis faults in the early-end error of both loaders); item 2 done in T178; item 4: the cause is recorded in T176 (state of the ASCII load path that builds up over days; a full restart cures it; the library loader is the default since 2026-11-30). Open: item 3 waits for decision T174-a (golden programs). Lab check: `_system/LAB_PC_CHECKS.md` A9.2.
 
 - [ ] T96: Remove blocking user interaction from the run path [phase: 10]
+  - Decided 2026-12-05 (maintainer): `plot_experiment(show=False)` is the default; the entry scripts show the figure themselves (with T97).
   - Priority: high
   - Decided 2026-11-26 (maintainer): soon, together with T133: the injectable confirmation callback (default a
     Tk pop-up) also asks for the recovery levels R2 and R3.
@@ -700,24 +712,6 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
 
 ## Blocked
 <!-- Format: todo as above, plus the line "Blocked by: <reason or T<n>>". -->
-- [ ] T201: Design stitched IFOV_off structures larger than the field of view (maintainer request 2026-12-02) [phase: B]
-  - Priority: high (maintainer, 2026-12-02)
-  - Size: M
-  - Depends on: –
-  - Background: the old stitching option (`aerobasic/programs/drawings/old_to-delete/stitching.py`, frozen legacy:
-    port, do not edit; strategies `LAYER_FIRST`, `TILE_FIRST`, `SNAKE_PATTERN`, tile overlap) is to be reactivated
-    for `setup="IFOV_off"`: within one tile only the galvo writes; after a layer within the field of view the stage
-    moves to the next tile and writing continues. Galvo frame and stage frame are rotated (and possibly scaled)
-    against each other; today the setup only sets a fixed `GALVO ROTATION A -0.6` (`aerobasic/programs/setups.py`).
-    Without matching both frames the tiles do not fit together (stitching errors). `drawings/tile_manager.py` (current
-    tiling) counts y "bottom to top"; this convention is documented and kept (axis rule of 2026-12-02); only the
-    galvo ↔ stage transform needed for stitching is calibrated (T202).
-  - Done when: `docs/design/STITCHING_IFOV_OFF.md` defines the tiling (overlap, order per layer with the stage move
-    between tiles, z handling), the galvo ↔ stage transform (rotation, scale per axis, offset, per objective; how it is
-    measured, stored and applied — galvo rotation command vs. transforming the coordinates in the program), which
-    structure families and program sources support it, the interplay with program splitting, restart / continuation
-    (T178, T182) and the time estimate; the maintainer has approved it (`Status: approved <date>`).
-  - Status 2026-12-02: design written (`docs/design/STITCHING_IFOV_OFF.md`, decisions S1–S8 in §10). Blocked by: waiting for maintainer approval.
 - [ ] T78: Settings per structure with experiment defaults [phase: 6]
   - Priority: high
   - Size: L
@@ -739,6 +733,7 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
 
 
 ## Done
+- [x] T201: Design stitched IFOV_off structures larger than the field of view — 2026-12-05 — `docs/design/STITCHING_IFOV_OFF.md` approved by the maintainer with decisions S1–S8 (§10; S2, S5, S6 changed against the proposals, §10 wins over §3–§5); T202–T204 unblocked — commits: see branch `docs/decisions-2026-12-05`.
 - [x] T212: The PNG script test fails where the package is not installed (found during T105) — 2026-12-04 — the child process of `test_script_imports_main_from_any_working_directory` gets the repository root in `PYTHONPATH`; the full suite in the conda environment is green except T207 — commits: `6e28a74`.
 - [x] T94: Recording of the print process — 2026-12-04 — `Experiment(recording=…)` records the camera feed per structure or per experiment into `recordings/<name>_s<session>.mp4` (`mp4v`, `avc1` tried with fallback) or lossless `.h5`; `/recordings/<name>` holds the attributes of design §5, the frame times and the segments per layer (mapped from the layer progress times); an abort closes and stores the recording; `max_size_mb` / `min_free_mb` end it without stopping the print; `overview_downscale` for the stored overview mosaic — commits: `4903334`, `10f5608`, `1d139d6`.
 - [x] T211: Let a DHM recipe ask for the stability map — 2026-12-04 — `DhmRecipe.products` accepts `stability` (→ output `stability`); the message is `MeasurementRecipe` 1.1 only when it asks for it; the fake service returns the map and the experiment file stores it with the product — commits: `84623fb`, `20ce50b`.

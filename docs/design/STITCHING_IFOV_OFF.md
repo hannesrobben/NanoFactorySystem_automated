@@ -1,6 +1,6 @@
 # Stitched IFOV_off structures larger than the field of view (T201)
 
-Status: draft 2026-12-02 — waiting for maintainer approval (decisions S1–S8 in §10)
+Status: approved 2026-12-05 (maintainer). The decisions in §10 win over the proposals in §3–§5 where they differ (S2, S5, S6).
 
 Todo: T201 (design). Follow-ups: T202 (galvo ↔ stage calibration), T203 (stitched printing), T204 (lab check).
 Axis rule of 2026-12-02 applies throughout: stage coordinates, their signs, `Transform.P2D`, the galvo rotation of
@@ -151,13 +151,15 @@ the tile move; missing calibration is an error; existing golden programs unchang
 
 ## 10. Decisions for the maintainer
 
-| ID | Question | Proposal |
-|---|---|---|
-| S1 | Order: `LAYER_FIRST` with snake order, or `TILE_FIRST`? | `LAYER_FIRST` + snake, `TILE_FIRST` selectable |
-| S2 | Usable fraction of the field per objective | 0.8 (63x pitch 120 µm, 20x pitch 400 µm) |
-| S3 | Border: hard mid-line cut (no double exposure) or a small overlap with double exposure / interlocking | hard cut in V1 |
-| S4 | Transform in the program generator (option A) or on the controller (`GALVO ROTATION`, option B) | A |
-| S5 | Location of the calibration file | next to the attenuator calibration, path in `nanofactory.json` |
-| S6 | Limits for the calibration residual and its maximum age | 0.2 µm RMS / 0.5 µm max (63x), 30 days |
-| S7 | Settle dwell after a tile move | 0.2 s (checked in T204) |
-| S8 | Structure families in V1 | height-function structures, then slicer-based; basic drawings never tiled |
+Decided by the maintainer on 2026-12-05 (column "Decision").
+
+| ID | Question | Proposal | Decision |
+|---|---|---|---|
+| S1 | Order: `LAYER_FIRST` with snake order, or `TILE_FIRST`? | `LAYER_FIRST` + snake, `TILE_FIRST` selectable | as proposed |
+| S2 | Usable fraction of the field per objective | 0.8 (63x pitch 120 µm, 20x pitch 400 µm) | with the DHM the tile is bounded by the DHM field of view: 63x at most 70 × 70 µm (DHM FOV ≈ 85 µm); other objectives with the same ratio (≈ 0.82 × DHM FOV, 20x ≈ 220 µm, `unverified` until the DHM FOV is measured); without the DHM up to 0.95 of the objective FOV; objective and DHM FOV are configuration parameters |
+| S3 | Border: hard mid-line cut (no double exposure) or a small overlap with double exposure / interlocking | hard cut in V1 | as proposed |
+| S4 | Transform in the program generator (option A) or on the controller (`GALVO ROTATION`, option B) | A | as proposed (A) |
+| S5 | Location of the calibration file | next to the attenuator calibration, path in `nanofactory.json` | as proposed; the calibration is automated: program prints a differential point grid (stage grid and galvo grid in one camera field) plus a 2 × 2 vernier tiling, camera capture after the print, affine least-squares fit writes the file, loadable as the IFOV_off stitching setting |
+| S6 | Limits for the calibration residual and its maximum age | 0.2 µm RMS / 0.5 µm max (63x), 30 days | the current file is loaded at every experiment start and restart and snapshotted in `experiment.h5`; residual and age limits only warn |
+| S7 | Settle dwell after a tile move | 0.2 s (checked in T204) | as proposed |
+| S8 | Structure families in V1 | height-function structures, then slicer-based; basic drawings never tiled | as proposed |
