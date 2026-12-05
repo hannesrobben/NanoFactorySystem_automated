@@ -36,6 +36,7 @@ from nanofactorysystem.aerobasic.constants.tasks import TaskState
 from nanofactorysystem.devices.aerotech import exec_program_name
 from nanofactorysystem.devices.aerotech.library import DEFAULT_DLL, A3200Library, used_memory_gb
 from nanofactorysystem.devices.aerotech.task import Task
+from nanofactorysystem.run_control import check_stop
 
 DEFAULT_KB_PER_LINE = 19.7  # lab session 1: 19.6 kB per line, linear from 50k to 400k lines
 
@@ -504,6 +505,7 @@ class ProgramRunner:
                 state = self.loader.state(task_id)
                 while state in (TaskState.program_running, TaskState.program_ready):
                     time.sleep(self.poll_s)
+                    check_stop()  # T97: stop_now() ends the run like Ctrl+C (discard_all stops the task)
                     state = self.loader.state(task_id)
                     line = self._line(task_id)
                     if line != last_line:

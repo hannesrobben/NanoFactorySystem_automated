@@ -306,19 +306,6 @@ distance comes from the experiment focus (T107) or the parameter set and is stor
 
 ### Phase 10 — Core ready for a GUI
 
-- [ ] T97: Run control and progress events [phase: 10]
-  - Priority: low
-  - Decided 2026-11-26 (maintainer): later, with the GUI (F15).
-  - Size: M
-  - Depends on: T74, T96
-  - Done when:
-    - a runner emits events for structure, layer and capture start and end, and accepts pause,
-      resume and abort between layers from another thread;
-    - a dummy test pauses and aborts a dry run and restarts it with `restart_experiment()`;
-    - `stop_now()` stops the running task (documented as no safety function); a layer stopped mid-program
-      is never reprinted automatically, the structure counts as `stopped`, `resume_stopped=True` resumes
-      with a warning (P2); a pause longer than `max_pause_s` warns (P3).
-
 - [ ] T185: Export relative coordinates in the `sample` frame (GUI-E11) [phase: 10]
   - Priority: medium
   - Size: S
@@ -674,6 +661,7 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
 
 
 ## Done
+- [x] T97: Run control and progress events — 2026-12-05 — `run_control.py` (`RunEvent`, `EventBus`, `RunControl`, `check_stop`) and `runner.py` (`ExperimentRunner`); checkpoints before steps / structures / layers and after captures; pause / abort from another thread; dummy test pauses, aborts and restarts with `restart_experiment()`; `stop_now()` stops the running part (no safety function), a stopped structure is `stopped` and resumed only with `resume_stopped=True` (P2); `max_pause_s` warns (P3) — commits: `09d25e6` `d2d3cdd` .
 - [x] T96: Remove blocking user interaction from the run path — 2026-12-05 — `plot_experiment` / `plot_substrate` default `show=False`; `True` / `"viewer"` opens the saved PNG in the system viewer (`os.startfile`), the run continues; `"window"` keeps the blocking window; confirmation callbacks were already injectable (`09b79d4`) — commits: `dfa8e73` `48a0cd1` .
 - [x] T194: Structure editor with metadata form and height-map preview — 2026-12-05 — `StructureEditor`: `ParamForm` from the T186 metadata grouped by section, validated by the core, preview of the height map (µm axes) or the cell footprint, the core's message on invalid values — commits: `1c2a857` `859c66b` `269a959` .
 - [x] T193: Layout map and structure table (offline planning) — 2026-12-05 — `LayoutMap` (T184 tree in stage µm, one item for all cells, selection highlight, rectangle zoom, Shift-drag frame selection, hover tooltip, scale, optional camera mosaic) and `StructureTable` (two-way sync, multi-edit, `QUndoStack`); edits validated by the core with its messages; saved as `ExperimentSpec`; the substrate workspace draws a plan and runs `check_layout` (saving a substrate plan from the GUI is not included) — commits: `1c2a857` `859c66b` `269a959` .
