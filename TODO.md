@@ -445,16 +445,11 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
     - the maintainer ran it; every checklist point is recorded in WORKLOG.md as working or as a new todo
       `(found during T167)`; T69 is closed with it.
 
-- [ ] T202: Calibrate the galvo ↔ stage transform per objective (follow-up of T201) [phase: B]
-  - Decided 2026-12-05 (maintainer, S5/S6): automated: the calibration program prints, the camera captures afterwards and the evaluation writes the calibration file itself (differential stage / galvo point grid plus 2 × 2 vernier check, affine least-squares fit); the file is loadable as the IFOV_off stitching setting; residual and age limits only warn (no error, overrides "is an error" below).
-  - Priority: high (maintainer, 2026-12-02)
+- [ ] T213: Run the galvo ↔ stage calibration as one automated step (follow-up of T202) [phase: B]
+  - Priority: high
   - Size: M
-  - Depends on: T201
-  - Done when: a calibration print (e.g. crossing lines or verniers at the tile borders of a 2 × 2 tiling) and its
-    evaluation from camera images fit rotation, scale per axis and offset of the galvo frame against the stage frame;
-    the result is stored per objective with date, RMS residual and source images (calibration file in the pattern of
-    the other calibrations), and a residual above a limit is an error; dummy test with synthetic images of known
-    rotation.
+  - Depends on: T202 (partial), T203 (tiling for the 2 × 2 vernier check)
+  - Done when: one call prints the calibration pattern of `galvo_calibration` as an IFOV_off structure in the experiment, moves to the field centre, takes the camera image(s) through `System.camera_service`, runs `evaluate_image` and saves the calibration file with the image paths; a 2 × 2 tiling with verniers at the tile borders checks the fitted transform; the image and the result are stored in `experiment.h5` under `/calibration/galvo_stage`; dry run on the dummy backend with a synthetic image.
 
 - [ ] T203: Stitched IFOV_off printing (follow-up of T201) [phase: B]
   - Decided 2026-12-05 (maintainer, S1–S8): tile size from the DHM FOV when the DHM is used (63x ≤ 70 × 70 µm), else ≤ 0.95 of the objective FOV; objective and DHM FOV as configuration parameters (today fixed in `SetupIFOV`); the current calibration file is loaded at every experiment start and restart and snapshotted in `experiment.h5`. Details: Decided table, S1–S8.
@@ -477,6 +472,18 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
 
 ## In Progress
 <!-- Claude Code moves a todo here when starting work. -->
+- [ ] T202: Calibrate the galvo ↔ stage transform per objective (follow-up of T201) [phase: B]
+  - Decided 2026-12-05 (maintainer, S5/S6): automated: the calibration program prints, the camera captures afterwards and the evaluation writes the calibration file itself (differential stage / galvo point grid plus 2 × 2 vernier check, affine least-squares fit); the file is loadable as the IFOV_off stitching setting; residual and age limits only warn (no error, overrides "is an error" below).
+  - Priority: high (maintainer, 2026-12-02)
+  - Size: M
+  - Depends on: T201
+  - Done when: a calibration print (e.g. crossing lines or verniers at the tile borders of a 2 × 2 tiling) and its
+    evaluation from camera images fit rotation, scale per axis and offset of the galvo frame against the stage frame;
+    the result is stored per objective with date, RMS residual and source images (calibration file in the pattern of
+    the other calibrations), and a residual above a limit is an error; dummy test with synthetic images of known
+    rotation.
+  - Partial 2026-12-05 (`eb2a6e2`): `nanofactorysystem/stitching/galvo_calibration.py` — differential point grid, its layer program (`calibration_pattern_program`), spot detection, self-calibrating affine fit (camera calibrated in situ by the stage grid), `galvo_stage_<objective>.json` next to the attenuator calibration or in `system.galvoCalibrationFolder`, `load_current()` with warnings only; synthetic tests with a rotated and mirrored camera. Remaining gap: T213 (run it from the experiment flow, 2 × 2 vernier check) and the lab print (T204).
+
 - [ ] T183: Document the existing coordinate conventions and check the axes, camera and DHM orientation (GUI-E11, documentation and lab check only) [phase: 10]
   - Priority: high
   - Size: M
