@@ -4146,3 +4146,16 @@ Format and rules: see "Work log (mandatory)" in CLAUDE.md.
 - **Tests:** full suite 1049 passed, 14 skipped (golden programs unchanged); after the last spec change `test_stitching.py` + spec JSON 30 passed, materials dry run 2 passed
 - **Commits:** `fe81b9e` feat(storage): store the galvo-stage snapshot of stitched structures [T203]; `edd6235` feat(stitching): add tile limits, snake order and calibrated galvo axes [T203]; `25ce565` feat(experiment): print STITCHING structures tile by tile with calibration [T203]; `08b97fa` docs(stitching): document stitched IFOV_off printing and its open parts [T203]
 - **Follow-ups:** T214 (slicer family, capture after the last tile, time estimate per tile, golden program); T204 lab check. Interpretation to confirm with the maintainer: at a restart a changed calibration only warns and the started structure keeps its built transform (S6 says "loaded at every restart").
+
+### 2026-12-05 17:55 CET — [T214] Stitching: capture after the last tile, tile moves, golden program
+- **Status:** partial
+- **Changes:**
+  - `nanofactorysystem/experiment.py`: `_capture_after_layer` (both capture sites), tile-move summary in `_write_time_estimate`
+  - `nanofactorysystem/time_estimate.py`: `TimeEstimate.stitching`
+  - `nanofactorysystem/storage/experiment_store.py`: `stitching_json` in `/time_estimate`
+  - `test/test_stitching.py`: capture count (both orders), tile-move summary
+  - `test/test_aerobasic/test_golden_programs.py`, `test/golden/stitched_grating_ifov_off_63x.txt` (new): golden program
+  - `test/README.md`: golden row; `TODO.md`: T214 to In Progress (partial)
+- **Tests:** `test_experiment.py` + `test/integration` + `test/storage` 245 passed; golden + stitching 43 passed
+- **Commits:** `43a76ab` feat(experiment): capture after the last tile of a z layer, list tile moves [T214]; `703e478` test(aerobasic): record a golden program of a stitched 2 x 2 grating [T214]
+- **Follow-ups:** slicer-based structures (toolpath clipping at the tile mid-lines) remain in T214
