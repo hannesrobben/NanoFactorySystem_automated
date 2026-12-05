@@ -4072,3 +4072,13 @@ Format and rules: see "Work log (mandatory)" in CLAUDE.md.
 - **Tests:** test/gui/test_panel_dhm.py → 3 passed
 - **Commits:** `0114aac`
 - **Follow-ups:** DHMConnect DL-B19
+
+### 2026-12-05 16:44 CET — [T199] Embed the OffAxisHolo and MIRA views with a remote source
+- **Status:** done
+- **Changes:**
+  - `nanofactorysystem/gui/embedded.py` (new), `gui/app.py`
+  - `test/gui/test_panel_embedded.py` (new)
+  - `TODO.md`: T199 moved to Done
+- **Tests:** GUI venv: test/gui → 30 passed
+- **Commits:** `d588505`
+- **Follow-ups:** remote MIRA comparison call (M-G6) as a later DHMConnect todo

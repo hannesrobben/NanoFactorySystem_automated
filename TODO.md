@@ -368,15 +368,6 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
     measurement job runs; tested against `dhmconnect.testing`.
   - Status 2026-12-05: `gui/panels/dhm.py` operates configuration / parameter set, exposure / gain, automatic exposure, OPL scan and background in the controller role, refused while a measurement job runs, tested against `dhmconnect.testing` (`0114aac`). Open: DHM laser on / off, snapshot and fringe contrast need protocol commands (DHMConnect DL-B19); docking into the run workspace with a service connection.
 
-- [ ] T199: Embed the OffAxisHolo and MIRA views with a remote source (GUI-E2) [phase: 12]
-  - Priority: medium
-  - Size: M
-  - Depends on: T192, OffAxisHolo L14, MIRA MI-92, MI-93, DHMConnect DL-C4
-  - Done when: the DHM live, reconstruction and evaluation views of `offaxisholo.gui` / `mira.gui` are docked in the
-    system GUI with a remote image source; every display operation that needs computation is requested from the DHM
-    service; a test checks that no reconstruction or registration function runs in the GUI process in the Work-PC
-    configuration; the system GUI runs without the optional extras (those panels hidden).
-
 ### Phase B — Backlog (from T19 `todo_notes.md`, lab checks, follow-ups)
 
 - [ ] T176: Find why continued parts of layer 69 end early at part line ~68 780 (found during T175) [phase: B]
@@ -633,6 +624,7 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
 
 
 ## Done
+- [x] T199: Embed the OffAxisHolo and MIRA views with a remote source (GUI-E2) — 2026-12-05 — `gui/embedded.py`: OffAxisHolo views docked in the Results workspace with `RemoteCompute(remote_only)` and live frames from the service, MIRA Deviation Viewer display-only; test: no reconstruction / registration function runs in the GUI process; without the extras the panels are hidden — commits: `d588505`.
 - [x] T197: Stage and laser panels with explicit write confirmation — 2026-12-05 — `SystemWorker` (queue of one, LASER OFF with priority) and `DevicePanel`: positions as reported, jog / absolute moves at a speed, power and laser with explicit confirmation of the target values, refused while a print runs; DUMMY / REAL connection in the header (REAL asks first; hardware use only after the lab check with the maintainer); tested on the dummy backend — commits: `e99ccef`.
 - [x] T196: Camera panel with layout overlay — 2026-12-05 — `gui/panels/camera.py`: frames through the T95 subscription and the nfqt frame pump (latest only, stale rule), target layout over the image via the T189 calibration (formula of `Transform.camera_pos`), exposure / gain through the camera service; tested with the dummy camera. Docking into the run workspace follows with the system worker of T197 (it owns the camera service when idle) — commits: `706c7b2`.
 - [x] T195: Run view — 2026-12-05 — `RunPanel` + `RunHost`: start / pause / resume / abort / `stop_now()` only through `RunControl`; T97 events update the cell status in the map (running / printed / failed / stopped), progress, estimate and the event log; after an abort `Restart experiment` runs `restart_experiment()`; tests drive dummy dry runs from the GUI; closing the GUI ends the run after the current layer (P2 / S-G9 version 0) — commits: `3922fc6` `9b3d0d6` .

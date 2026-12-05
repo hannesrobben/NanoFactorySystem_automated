@@ -210,9 +210,12 @@ class SystemWindow(AppWindow):
         self.add_dock(self.devices, self.tr("Devices"), "devices")
         self.connect_button.clicked.connect(self.ask_connect)
         self.system_worker.done.connect(self._on_device_done)
-        self.shutdown_hooks = [self.run_ws.shutdown, self._shutdown_devices]
+        self.shutdown_hooks = [self.run_ws.shutdown, self._shutdown_devices,
+                               lambda: self.results_ws.shutdown()]
         self._cell_status: dict = {}
-        self.results_ws = QLabel(self.tr("Results: comes with T199."), self)
+        from .embedded import ResultsWorkspace
+
+        self.results_ws = ResultsWorkspace(self)
         for widget, title in ((self.substrate_ws, self.tr("Substrate")),
                               (self.experiment_ws, self.tr("Experiment")),
                               (self.run_ws, self.tr("Run")), (self.results_ws, self.tr("Results"))):
