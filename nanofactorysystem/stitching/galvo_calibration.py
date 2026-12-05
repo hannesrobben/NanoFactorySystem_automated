@@ -50,15 +50,20 @@ class CalibrationPattern:
 
 
 def calibration_pattern(field_um: float, n: int = 5, *, usable: float = 0.8,
-                        offset_fraction: float = 0.5) -> CalibrationPattern:
-    """An ``n × n`` grid over ``usable`` of the field; the galvo grid is shifted by half a pitch in x."""
+                        offset_fraction: tuple[float, float] = (0.5, 0.25)) -> CalibrationPattern:
+    """An ``n × n`` grid over ``usable`` of the field; the galvo grid is shifted by ``offset_fraction``.
+
+    The default shift (½ pitch in x, ¼ pitch in y) is asymmetric, so a mirrored or rotated
+    correspondence between image and stage cannot match the galvo spots (T213): the evaluation does
+    not need to know the sign convention of the camera matrix.
+    """
     if n < 3:
         raise ValueError("a calibration grid needs at least 3 × 3 points")
     pitch = field_um * usable / (n - 1)
     axis = (np.arange(n) - (n - 1) / 2.0) * pitch
     xx, yy = np.meshgrid(axis, axis)
     grid = np.column_stack([xx.ravel(), yy.ravel()])
-    offset = (offset_fraction * pitch, 0.0)
+    offset = (offset_fraction[0] * pitch, offset_fraction[1] * pitch)
     return CalibrationPattern(grid.copy(), grid + np.asarray(offset), float(pitch), offset)
 
 
@@ -123,24 +128,31 @@ def evaluate_image(image: np.ndarray, pattern: CalibrationPattern, p2d_um_per_px
                    objective: str, source_images: tuple = ()) -> "GalvoStageCalibration":
     """Fit the galvo → stage transform from one camera image of the printed pattern.
 
-    ``p2d_um_per_px`` (T189) is only used to find the spots (predicted pixel positions); the transform
-    itself comes from the stage grid in the same image (camera calibrated in situ, orientation-independent).
+    ``p2d_um_per_px`` (T189 / ``Transform.P2D``) is only used to find the spots (predicted pixel
+    positions, columns / rows relative to the image centre). Its sign convention is not assumed: the
+    four sign variants ``P2D · diag(±1, ±1)`` are tried and the one matching the most stage and galvo
+    spots is used (the asymmetric galvo offset of :func:`calibration_pattern` makes it unique). The
+    transform itself comes from the stage grid in the same image (camera calibrated in situ).
     """
     shape = np.asarray(image).shape
     centre = np.array([shape[1] / 2.0, shape[0] / 2.0])
-    p2d = np.asarray(p2d_um_per_px, float)
     found = find_spots(image)
-
-    def predict(points_um):
-        return np.linalg.solve(p2d, np.asarray(points_um).T).T + centre
-
-    tolerance = 0.3 * pattern.pitch_um / float(np.sqrt(abs(np.linalg.det(p2d))))
-    stage_px = _match(predict(pattern.stage_um), found, tolerance)
+    best = None
+    for sx in (1.0, -1.0):
+        for sy in (1.0, -1.0):
+            p2d = np.asarray(p2d_um_per_px, float) @ np.diag([sx, sy])
+            tolerance = 0.3 * pattern.pitch_um / float(np.sqrt(abs(np.linalg.det(p2d))))
+            predict = lambda points, m=p2d: np.linalg.solve(m, np.asarray(points).T).T + centre  # noqa: E731
+            stage_px = _match(predict(pattern.stage_um), found, tolerance)
+            galvo_px = _match(predict(pattern.galvo_um), found, tolerance)
+            score = int((~np.isnan(stage_px).any(axis=1)).sum() + (~np.isnan(galvo_px).any(axis=1)).sum())
+            if best is None or score > best[0]:
+                best = (score, stage_px, galvo_px)
+    _, stage_px, galvo_px = best
     ok = ~np.isnan(stage_px).any(axis=1)
     if ok.sum() < 3:
         raise ValueError(f"only {int(ok.sum())} stage-grid spots found; check focus, power and exposure")
     camera, camera_offset, _ = fit_affine(stage_px[ok], pattern.stage_um[ok])  # pixel → stage µm in situ
-    galvo_px = _match(predict(pattern.galvo_um), found, tolerance)
     ok_g = ~np.isnan(galvo_px).any(axis=1)
     if ok_g.sum() < 3:
         raise ValueError(f"only {int(ok_g.sum())} galvo-grid spots found; check the galvo pattern")

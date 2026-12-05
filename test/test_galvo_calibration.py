@@ -49,9 +49,9 @@ def test_evaluate_image_is_independent_of_the_camera_orientation(mirror):
     stage_dots = to_px(pattern.stage_um)
     galvo_dots = to_px(pattern.galvo_um @ matrix.T + offset)
     image = _render(np.vstack([stage_dots, galvo_dots]))
-    # Only an approximate pixel size is given (no rotation, no mirror): enough to find the spots.
-    approx = camera if mirror else 0.17 * np.eye(2)
-    result = gc.evaluate_image(image, pattern, approx if mirror else camera, objective="Zeiss 63x")
+    # Only the pixel size is given (no rotation, no mirror, no sign convention): enough to find the
+    # spots; the stage grid calibrates the camera in the same image.
+    result = gc.evaluate_image(image, pattern, 0.17 * np.eye(2), objective="Zeiss 63x")
     assert np.allclose(result.matrix, matrix, atol=2e-3)
     assert np.allclose(result.offset_um, offset, atol=0.02)
     assert result.rms_residual_um < 0.02 and result.n_points == 25
@@ -109,3 +109,48 @@ def test_pattern_program_writes_stage_then_galvo_dots():
     first_galvo = text.index("RAPID A0.014")  # 14 µm → 0.014 mm, the first galvo dot
     assert text.rindex("LINEAR X") < first_galvo  # every stage dot before the first galvo dot
     assert text.strip().splitlines()[-1].startswith("RAPID A0")
+
+
+# ------------------------------------------------------------------------- T213: automated step
+def test_calibration_structure_prints_and_is_evaluated(test_config, dummy_backend, no_sleep, tmp_path,
+                                                       monkeypatch):
+    """T213: print the pattern as a structure, take the camera image, fit, save, store, load at build."""
+    from types import SimpleNamespace
+
+    from nanofactorysystem.experiment import StructureType
+    from nanofactorysystem.stitching.calibration_structure import GalvoCalibrationStructure
+    from test_experiment import make_experiment
+
+    matrix, offset = _transform(theta_deg=0.8, sx=1.01, sy=0.99, shear=0.0, offset=(0.6, -0.4))
+    path = tmp_path / "experiment"
+    path.mkdir()
+    with make_experiment(path, dummy_backend) as experiment:
+        experiment.plane_fit(plane=dummy_backend.world.sample.plane())
+        experiment.add_structure(StructureType.NORMAL, "galvo_calibration", axes="XYZ", power=0.7,
+                                 structure=GalvoCalibrationStructure(field_um=60.0, n=5))
+        experiment.build_programs()
+        experiment.print_experiment()
+        assert experiment.store.read().structures[-1].status == "printed"
+        pattern = GalvoCalibrationStructure(field_um=60.0, n=5).pattern
+        p2d = np.array(experiment.system.transform.P2D, dtype=float)
+        centre = np.array([256.0, 256.0])
+        to_px = lambda s: np.linalg.solve(p2d, s.T).T + centre  # noqa: E731 - camera as the system sees it
+        image = _render(np.vstack([to_px(pattern.stage_um), to_px(pattern.galvo_um @ matrix.T + offset)]))
+        monkeypatch.setattr(experiment.system.camera_service, "snapshot",
+                            lambda **kwargs: SimpleNamespace(image=image))
+        result = experiment.evaluate_galvo_calibration(folder=tmp_path / "cal")
+        assert np.allclose(result.matrix, matrix, atol=3e-3) and np.allclose(result.offset_um, offset, atol=0.05)
+        stored = experiment.store.read_galvo_measurement("galvo_calibration")
+        assert stored["image"].shape == image.shape and stored["file"].endswith("galvo_stage_zeiss_20x.json")
+        assert stored["result"]["source_images"] == ["experiment.h5:/calibration/galvo_measurement/galvo_calibration"]
+    loaded = gc.GalvoStageCalibration.load(tmp_path / "cal" / "galvo_stage_zeiss_20x.json")
+    assert loaded.matrix == result.matrix and loaded.objective == "Zeiss 20x"
+
+
+def test_evaluate_refuses_an_unknown_structure(test_config, dummy_backend, no_sleep, tmp_path):
+    from test_experiment import make_experiment
+
+    path = tmp_path / "experiment"
+    path.mkdir()
+    with make_experiment(path, dummy_backend) as experiment, pytest.raises(ValueError, match="GalvoCalibration"):
+        experiment.evaluate_galvo_calibration("nothing")
