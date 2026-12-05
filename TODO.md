@@ -628,21 +628,6 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
     - the cause of the early end itself is recorded (log of 2026-11-29 12:53, `resume/A3200_20261129-125319.log`).
   - Status 2026-12-02: item 1 done (`a1d19fe`: `Task.early_end_info()` — task mode, status words and axis faults in the early-end error of both loaders); item 2 done in T178; item 4: the cause is recorded in T176 (state of the ASCII load path that builds up over days; a full restart cures it; the library loader is the default since 2026-11-30). Open: item 3 waits for decision T174-a (golden programs). Lab check: `_system/LAB_PC_CHECKS.md` A9.2.
 
-- [ ] T96: Remove blocking user interaction from the run path [phase: 10]
-  - Decided 2026-12-05 (maintainer): `plot_experiment(show=False)` is the default; the entry scripts show the figure themselves (with T97).
-    They open the saved `experiment.png` in the Windows image viewer (`os.startfile`, a separate process: the print
-    continues and the viewer stays responsive); the blocking Matplotlib window stays available as an option.
-  - Priority: high
-  - Decided 2026-11-26 (maintainer): soon, together with T133: the injectable confirmation callback (default a
-    Tk pop-up) also asks for the recovery levels R2 and R3.
-  - Size: S
-  - Depends on: T74
-  - Done when:
-    - `messagebox_confirm` is an injectable callback (default as today);
-    - the `plt.show()` calls in `experiment.py` and `substrate_plan.py` return the figure instead;
-      the entry scripts show it.
-  - Status 2026-11-26: the confirmation for recovery level R2 is an injectable callback (`Experiment(confirm_recovery=)`, default Tk message box, `09b79d4`); the plots return their figure and never open a window with `show=False` (T120); `run_experiment` / `run_substrate` take `confirm`. Open: `plot_experiment(show=True)` is still the default (changing it changes every old script; decide with T97).
-
 - [ ] T148: Lab check: does `SET_POWER` inside a running program wait for the attenuator? (decision D9) [phase: 11]
   - Priority: high
   - Size: S
@@ -689,6 +674,7 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
 
 
 ## Done
+- [x] T96: Remove blocking user interaction from the run path — 2026-12-05 — `plot_experiment` / `plot_substrate` default `show=False`; `True` / `"viewer"` opens the saved PNG in the system viewer (`os.startfile`), the run continues; `"window"` keeps the blocking window; confirmation callbacks were already injectable (`09b79d4`) — commits: `dfa8e73` `48a0cd1` .
 - [x] T194: Structure editor with metadata form and height-map preview — 2026-12-05 — `StructureEditor`: `ParamForm` from the T186 metadata grouped by section, validated by the core, preview of the height map (µm axes) or the cell footprint, the core's message on invalid values — commits: `1c2a857` `859c66b` `269a959` .
 - [x] T193: Layout map and structure table (offline planning) — 2026-12-05 — `LayoutMap` (T184 tree in stage µm, one item for all cells, selection highlight, rectangle zoom, Shift-drag frame selection, hover tooltip, scale, optional camera mosaic) and `StructureTable` (two-way sync, multi-edit, `QUndoStack`); edits validated by the core with its messages; saved as `ExperimentSpec`; the substrate workspace draws a plan and runs `check_layout` (saving a substrate plan from the GUI is not included) — commits: `1c2a857` `859c66b` `269a959` .
 - [x] T192: GUI skeleton `nanofactorysystem.gui` — 2026-12-05 — entry point `nanofactory-gui`, extra `[gui]`, `SystemWindow` (nfqt `AppWindow`) with docks, session (never touches hardware), log dock, operator, header and four workspaces; import rules tested (no Qt in `import nanofactorysystem`, other GUIs only lazily); offscreen smoke tests skipped without the extra — commits: `1c2a857` `859c66b` `269a959` .
