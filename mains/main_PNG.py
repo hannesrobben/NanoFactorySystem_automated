@@ -90,7 +90,7 @@ ALTERNATING_HATCH = False
 CENTER: Optional[Point2D] = Point2D(
     0, 25000  # absolute stage position (µm); None: center of the resin drop
 )
-Z_MAX_UM: Optional[float] = None
+Z_MAX_UM: Optional[float] = 25800
 # Highest absolute z (µm) the controller may move to (safety limit zMax); None: the objective
 # default from experiment_spec.OBJECTIVE_DEFAULTS (Zeiss 20x: 24550, Zeiss 63x: 25480).
 # Raise it carefully: too high a value lets the objective touch the sample.
