@@ -1613,6 +1613,32 @@ class ExperimentStore:
             group.attrs["calibration_json"] = _json(calibration)
             group.attrs["tiles_json"] = _json(list(tiles or []))
 
+    def write_galvo_measurement(self, name: str, image: np.ndarray, result: dict, *, file: str = "") -> None:
+        """ Store the camera image and fit of a galvo ↔ stage calibration print (T213).
+
+        Under ``/calibration/galvo_measurement/<name>``: dataset ``image`` and the attributes ``result``
+        (the ``GalvoStageCalibration`` as dict) and ``file`` (where it was saved, empty if not saved).
+        """
+
+        with self._write() as f:
+            parent = _group(f, "calibration/galvo_measurement")
+            if name in parent:
+                del parent[name]
+            group = parent.create_group(name)
+            group.create_dataset("image", data=np.asarray(image), **COMPRESSION)
+            _set_attrs(group, {"time": utc_timestamp(), "session": self._session or "", "file": file})
+            group.attrs["result_json"] = _json(result)
+
+    def read_galvo_measurement(self, name: str) -> Optional[dict]:
+        """ ``{"image", "result", "file", "time"}`` of a stored calibration print, or None. """
+
+        with self._read() as f:
+            path = f"calibration/galvo_measurement/{name}"
+            if path not in f:
+                return None
+            group = f[path]
+            return {**_get_json_attrs(group), "image": np.asarray(group["image"])}
+
     def read_galvo_stage(self) -> dict[str, dict]:
         """ Return the galvo ↔ stage snapshots by structure name (``time``, ``source``, ``calibration``). """
 
