@@ -359,15 +359,6 @@ threads only through the `nfqt` building blocks, pyqtgraph views, provenance com
 OffAxisHolo or MIRA on the Work-PC (GUI-E2); it drives prints only through `RunControl` (T97); a GUI crash never
 stops a running print uncontrolled; hardware stays the default backend, every panel runs on the dummy backend first.
 
-- [ ] T196: Camera panel with layout overlay [phase: 12]
-  - Priority: medium
-  - Size: M
-  - Depends on: T95, T189, T192
-  - Template: Albameasure `camera.py`, `camera_window`, `overlay.py` / `overlay_panel`.
-  - Done when: the live image comes through the T95 subscription and the `nfqt` frame pump (latest frame only, stale
-    indicator after max(2 s, exposure + 1 s)); the target layout is drawn over it through the T189 calibration;
-    exposure / gain changes go through the camera service; works with the dummy camera.
-
 - [ ] T197: Stage and laser panels with explicit write confirmation [phase: 12]
   - Priority: medium
   - Size: M
@@ -651,6 +642,7 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
 
 
 ## Done
+- [x] T196: Camera panel with layout overlay — 2026-12-05 — `gui/panels/camera.py`: frames through the T95 subscription and the nfqt frame pump (latest only, stale rule), target layout over the image via the T189 calibration (formula of `Transform.camera_pos`), exposure / gain through the camera service; tested with the dummy camera. Docking into the run workspace follows with the system worker of T197 (it owns the camera service when idle) — commits: `706c7b2`.
 - [x] T195: Run view — 2026-12-05 — `RunPanel` + `RunHost`: start / pause / resume / abort / `stop_now()` only through `RunControl`; T97 events update the cell status in the map (running / printed / failed / stopped), progress, estimate and the event log; after an abort `Restart experiment` runs `restart_experiment()`; tests drive dummy dry runs from the GUI; closing the GUI ends the run after the current layer (P2 / S-G9 version 0) — commits: `3922fc6` `9b3d0d6` .
 - [x] T97: Run control and progress events — 2026-12-05 — `run_control.py` (`RunEvent`, `EventBus`, `RunControl`, `check_stop`) and `runner.py` (`ExperimentRunner`); checkpoints before steps / structures / layers and after captures; pause / abort from another thread; dummy test pauses, aborts and restarts with `restart_experiment()`; `stop_now()` stops the running part (no safety function), a stopped structure is `stopped` and resumed only with `resume_stopped=True` (P2); `max_pause_s` warns (P3) — commits: `09d25e6` `d2d3cdd` .
 - [x] T96: Remove blocking user interaction from the run path — 2026-12-05 — `plot_experiment` / `plot_substrate` default `show=False`; `True` / `"viewer"` opens the saved PNG in the system viewer (`os.startfile`), the run continues; `"window"` keeps the blocking window; confirmation callbacks were already injectable (`09b79d4`) — commits: `dfa8e73` `48a0cd1` .
