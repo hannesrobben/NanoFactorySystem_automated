@@ -29,7 +29,7 @@ def test_window_header_tabs_and_disconnected_start(window):
     assert [window.tabs.tabText(i) for i in range(4)] == ["Substrate", "Experiment", "Run",
                                                           "Results"]
     assert "backend disconnected" in window.header_label.text()
-    assert not window.connect_button.isEnabled()
+    assert window.connect_button.isEnabled() and window.backend == "disconnected"
     assert window.file_menu.actions()[0].text() == "&Open experiment spec…"
 
 

@@ -24,7 +24,9 @@ from nfqt.forms import ParamForm
 
 from .models import SpecModel, validation_messages
 from .panels.layout_map import LayoutMap
+from .panels.devices import DevicePanel
 from .panels.run import RunPanel
+from .workers import SystemWorker
 from .panels.structures import StructureEditor, StructureTable
 
 __all__ = ["APP_NAME", "SystemWindow", "ExperimentWorkspace", "SubstrateWorkspace", "main"]
@@ -190,19 +192,25 @@ class SystemWindow(AppWindow):
         header_layout = QHBoxLayout(header)
         self.header_label = QLabel(header)
         header_layout.addWidget(self.header_label, 1)
-        self.connect_button = QPushButton(self.tr("Connect…"), header)
-        self.connect_button.setEnabled(False)
-        self.connect_button.setToolTip(self.tr("Device connection comes with the run and device "
-                                               "workspaces (T195–T198)."))
+        self.connect_button = QPushButton(self.tr("Connect devices…"), header)
+        self.connect_button.setToolTip(self.tr("Manual stage / laser control while no print runs "
+                                               "(S-G3: the GUI starts disconnected)."))
         header_layout.addWidget(self.connect_button)
+        self.system_worker = SystemWorker(self)
+        self._device_dry_run = None
         self.tabs = QTabWidget(self)
         self.substrate_ws = SubstrateWorkspace(self)
         self.experiment_ws = ExperimentWorkspace(self)
         self.run_ws = RunPanel(lambda: self.experiment_ws.model.spec if self.experiment_ws.model else None,
                                lambda: self.operator, parent=self)
+        self.run_ws.devices_connected = lambda: self.system_worker.connected
         self.run_ws.state_changed.connect(self._on_run_state)
         self.run_ws.structure_status.connect(self._on_structure_status)
-        self.shutdown_hooks = [self.run_ws.shutdown]
+        self.devices = DevicePanel(self.system_worker, lambda: self.run_ws.host.running)
+        self.add_dock(self.devices, self.tr("Devices"), "devices")
+        self.connect_button.clicked.connect(self.ask_connect)
+        self.system_worker.done.connect(self._on_device_done)
+        self.shutdown_hooks = [self.run_ws.shutdown, self._shutdown_devices]
         self._cell_status: dict = {}
         self.results_ws = QLabel(self.tr("Results: comes with T199."), self)
         for widget, title in ((self.substrate_ws, self.tr("Substrate")),
@@ -227,6 +235,75 @@ class SystemWindow(AppWindow):
             self.file_menu.insertAction(first, action)
         self.recent_requested.connect(self.open_spec)
         self.update_header()
+
+    # -- devices (T197) ---------------------------------------------------------------------
+    def ask_connect(self) -> None:
+        from PySide6.QtWidgets import QInputDialog
+
+        if self.system_worker.connected:
+            self.disconnect_devices()
+            return
+        backend, ok = QInputDialog.getItem(self, self.tr("Connect devices"), self.tr("Backend"),
+                                           ["DUMMY", "REAL"], 0, False)
+        if ok:
+            self.connect_devices(backend)
+
+    def connect_devices(self, backend: str, *, user: str | None = None, objective: str | None = None,
+                        ask=None) -> bool:
+        """Open a ``System`` for manual control (DUMMY dry run or REAL after a confirmation)."""
+        import contextlib
+
+        from ..system import System
+
+        if self.run_ws.host.running:
+            self.show_status(self.tr("A print runs: the devices belong to it."))
+            return False
+        user = user or self.run_ws.user_edit.text().strip() or self.operator
+        from ..experiment_spec import OBJECTIVE_DEFAULTS
+
+        model = self.experiment_ws.model
+        objective = objective or (model.spec.objective if model else "Zeiss 20x")
+        z_max = (model.spec.z_max_um if model and model.spec.z_max_um else None)             or OBJECTIVE_DEFAULTS[objective].z_max_um
+        sys_args = {"controller": {"zMax": float(z_max)}}  # the z limit of the objective (safety)
+        if backend == "REAL":
+            ask = ask or (lambda q: QMessageBox.question(self, "NanoFactory", q) == QMessageBox.Yes)
+            if not ask(self.tr("Connect to the REAL hardware (user {u}, {o})? Only after the lab check "
+                               "with the maintainer.").format(u=user, o=objective)):
+                return False
+            factory = lambda: System(user, objective, **sys_args)  # noqa: E731
+        else:
+            from ..backends.dummy.dry_run import dry_run
+
+            self._device_dry_run = contextlib.ExitStack()
+            simulated = self._device_dry_run.enter_context(dry_run(user))
+            factory = lambda: System(user, objective, backend=simulated.backend, **sys_args)  # noqa: E731
+        if not self.system_worker.connect_system(factory):
+            return False
+        self._device_backend = backend
+        self.connect_button.setText(self.tr("Disconnect devices"))
+        return True
+
+    def disconnect_devices(self) -> None:
+        self.system_worker.disconnect_system()
+
+    def _on_device_done(self, description: str, result) -> None:
+        if description == "connect":
+            self.backend = self._device_backend
+            self.update_header()
+            self.devices.read_position()
+        elif description == "disconnect":
+            if self._device_dry_run is not None:
+                self._device_dry_run.close()
+                self._device_dry_run = None
+            self.backend = "disconnected"
+            self.connect_button.setText(self.tr("Connect devices…"))
+            self.update_header()
+
+    def _shutdown_devices(self) -> None:
+        self.system_worker.shutdown()
+        if self._device_dry_run is not None:
+            self._device_dry_run.close()
+            self._device_dry_run = None
 
     def _on_structure_status(self, name: str, status: str) -> None:
         """Colour the cell of a structure in the experiment map by its run state (T195)."""

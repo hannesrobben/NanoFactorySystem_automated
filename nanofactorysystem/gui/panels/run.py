@@ -76,6 +76,7 @@ class RunPanel(QWidget):
         self.state = "idle"
         self.last_folder: Optional[str] = None
         self._last_dummy_backend: Any = None
+        self.devices_connected: Callable[[], bool] = lambda: False
 
         form = QFormLayout()
         self.user_edit = QLineEdit(self)
@@ -143,6 +144,10 @@ class RunPanel(QWidget):
         spec = self.spec_provider()
         if spec is None:
             self.status_label.setText(self.tr("Open an experiment spec first (Experiment)."))
+            return False
+        if self.devices_connected():
+            self.status_label.setText(self.tr("Disconnect the devices first: the print needs to own "
+                                              "them."))
             return False
         operator = self.operator().strip()
         if not operator or operator == "unknown":

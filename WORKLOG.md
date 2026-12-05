@@ -4053,3 +4053,13 @@ Format and rules: see "Work log (mandatory)" in CLAUDE.md.
 - **Tests:** GUI venv: test/gui → 20 passed
 - **Commits:** `706c7b2`
 - **Follow-ups:** docked with T197; lab check A9.8/A9.9 for the real camera
+
+### 2026-12-05 16:41 CET — [T197] Stage and laser panels with explicit write confirmation
+- **Status:** done
+- **Changes:**
+  - `nanofactorysystem/gui/{workers,app}.py`, `gui/panels/devices.py` (new), `gui/panels/run.py`
+  - `test/gui/test_panel_devices.py` (new)
+  - `TODO.md`: T197 moved to Done
+- **Tests:** GUI venv: test/gui → 25 passed
+- **Commits:** `e99ccef`
+- **Follow-ups:** lab check of the panels with the maintainer before REAL use; camera panel docking with the system worker's camera service

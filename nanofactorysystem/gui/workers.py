@@ -129,3 +129,124 @@ class RunHost(QObject):
     def wait(self, timeout: float | None = None) -> Any:
         """Wait for the run (tests, closing the window)."""
         return None if self.runner is None else self.runner.result(timeout)
+
+
+class SystemWorker(QObject):
+    """Owner of the devices while no run is active (T197; design §4.3, decision S-G4).
+
+    One worker thread creates the ``System`` and executes every device command; the command queue
+    has length 1 (a second command while one runs is refused — Albameasure ``stage.py`` pattern).
+    LASER OFF is never refused: it is executed right after the running command.
+
+    Signals
+    -------
+    done(str, object)
+        Description and result of a finished command.
+    failed(str, str)
+        Description and message (traceback in the log).
+    busy(bool)
+    """
+
+    done = Signal(str, object)
+    failed = Signal(str, str)
+    busy = Signal(bool)
+
+    def __init__(self, parent: QObject | None = None):
+        super().__init__(parent)
+        self.system: Any = None
+        self._command: Optional[tuple[str, Callable]] = None
+        self._priority: Optional[tuple[str, Callable]] = None
+        self._condition = threading.Condition()
+        self._running = False
+        self._stop = False
+        self._thread = threading.Thread(target=self._loop, name="nanofactory-system-worker",
+                                        daemon=True)
+        self._thread.start()
+
+    @property
+    def connected(self) -> bool:
+        """A ``System`` is open."""
+        return self.system is not None
+
+    def submit(self, description: str, fn: Callable[[Any], Any]) -> bool:
+        """Run ``fn(system)`` in the worker; False (refused) while another command runs or waits."""
+        with self._condition:
+            if self._running or self._command is not None:
+                return False
+            self._command = (description, fn)
+            self._condition.notify()
+        return True
+
+    def submit_priority(self, description: str, fn: Callable[[Any], Any]) -> None:
+        """Run ``fn(system)`` as soon as the running command ends (LASER OFF)."""
+        with self._condition:
+            self._priority = (description, fn)
+            self._condition.notify()
+
+    def connect_system(self, factory: Callable[[], Any]) -> bool:
+        """Create the ``System`` in the worker thread (``factory()``)."""
+        def open_system(_system):
+            self.system = factory()
+            return self.system
+        return self.submit("connect", open_system)
+
+    def disconnect_system(self) -> bool:
+        """Close the ``System`` (laser off and devices closed by ``System.close``)."""
+        def close(system):
+            if system is not None:
+                system.close()
+            self.system = None
+        return self.submit("disconnect", close)
+
+    def wait_idle(self, timeout: float = 30.0) -> bool:
+        """Wait until nothing runs or waits (tests, shutdown)."""
+        import time
+
+        end = time.monotonic() + timeout
+        while time.monotonic() < end:
+            with self._condition:
+                if not self._running and self._command is None and self._priority is None:
+                    return True
+            time.sleep(0.01)
+        return False
+
+    def shutdown(self) -> None:
+        """Close the system and stop the thread."""
+        if self.system is not None:
+            self.wait_idle()
+            self.disconnect_system()
+            self.wait_idle()
+        with self._condition:
+            self._stop = True
+            self._condition.notify()
+        self._thread.join(5.0)
+
+    def _loop(self) -> None:
+        import logging
+
+        log = logging.getLogger("nanofactorysystem.gui")
+        while True:
+            with self._condition:
+                while self._command is None and self._priority is None and not self._stop:
+                    self._condition.wait()
+                if self._stop and self._command is None and self._priority is None:
+                    return
+                item = self._priority if self._priority is not None else self._command
+                if item is self._priority:
+                    self._priority = None
+                else:
+                    self._command = None
+                self._running = True
+            self.busy.emit(True)
+            description, fn = item
+            try:
+                result = fn(self.system)
+            except Exception as exc:  # noqa: BLE001 - shown in the panel, traceback in the log
+                log.exception("Device command %s failed", description)
+                self.failed.emit(description, f"{type(exc).__name__}: {exc}")
+            else:
+                self.done.emit(description, result)
+            finally:
+                with self._condition:
+                    self._running = False
+                self.busy.emit(False)
