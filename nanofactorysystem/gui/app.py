@@ -1,0 +1,283 @@
+"""Main window of the system GUI (T192; design ``docs/design/SYSTEM_GUI.md``, approved 2026-12-05).
+
+One window with four workspaces in work order — Substrate, Experiment, Run, Results — and a header
+that is always visible (substrate, experiment, operator, objective, backend, run state; decision
+S-G2). The GUI starts **disconnected** (S-G3): nothing here connects to or moves hardware; the run
+and device workspaces come with T195–T198 (they need T97). Built on ``nfqt.app.AppWindow``.
+"""
+
+from __future__ import annotations
+
+import logging
+import sys
+from pathlib import Path
+from typing import Any
+
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QAction, QKeySequence
+from PySide6.QtWidgets import (QApplication, QFileDialog, QHBoxLayout, QLabel, QListWidget,
+                               QMessageBox, QPushButton, QSplitter, QTabWidget, QVBoxLayout,
+                               QWidget)
+
+from nfqt.app import AppWindow
+from nfqt.forms import ParamForm
+
+from .models import SpecModel, validation_messages
+from .panels.layout_map import LayoutMap
+from .panels.structures import StructureEditor, StructureTable
+
+__all__ = ["APP_NAME", "SystemWindow", "ExperimentWorkspace", "SubstrateWorkspace", "main"]
+
+APP_NAME = "nanofactory-gui"
+
+
+class ExperimentWorkspace(QWidget):
+    """Structure table | layout map | experiment properties and structure editor (T193, T194)."""
+
+    def __init__(self, window: "SystemWindow", parent: QWidget | None = None):
+        super().__init__(parent)
+        self.window = window
+        self.model: SpecModel | None = None
+        self.map = LayoutMap(self)
+        self.table: StructureTable | None = None
+        self.editor = StructureEditor(self)
+        self.properties: ParamForm | None = None
+        self.left = QWidget(self)
+        self.left_layout = QVBoxLayout(self.left)
+        self.right = QTabWidget(self)
+        self.right.addTab(self.editor, self.tr("Structure"))
+        self.messages = QLabel("", self)
+        self.messages.setWordWrap(True)
+        self.messages.setStyleSheet("color: #c0392b")
+        splitter = QSplitter(Qt.Horizontal, self)
+        splitter.addWidget(self.left)
+        splitter.addWidget(self.map)
+        splitter.addWidget(self.right)
+        splitter.setStretchFactor(1, 3)
+        layout = QVBoxLayout(self)
+        layout.addWidget(splitter, 1)
+        layout.addWidget(self.messages)
+        self.map.selection_changed.connect(self._map_selected)
+        self.editor.edited.connect(self._structure_edited)
+
+    def set_model(self, model: SpecModel) -> None:
+        """Show a spec model."""
+        from ..experiment_spec import ExperimentSpec
+
+        self.model = model
+        if self.table is not None:
+            self.table.setParent(None)
+        self.table = StructureTable(model, self.left)
+        self.left_layout.addWidget(self.table)
+        self.table.selection_changed.connect(self._table_selected)
+        self.table.spec_changed.connect(self._spec_changed)
+        if self.properties is not None:
+            self.right.removeTab(1)
+        self.properties = ParamForm(ExperimentSpec, model.spec,
+                                    exclude=("structures", "sys_args", "dhm_recipes", "materials",
+                                             "corner", "tags", "voxel_database"), parent=self)
+        self.properties.changed.connect(self._experiment_edited)
+        self.properties.invalid.connect(self.messages.setText)
+        self.right.addTab(self.properties, self.tr("Experiment"))
+        self._spec_changed(model.spec)
+
+    # -- sync --------------------------------------------------------------------------------
+    def _spec_changed(self, spec: Any) -> None:
+        try:
+            self.map.set_layout(self.model.layout())
+        except Exception as exc:  # noqa: BLE001 - core message
+            self.messages.setText(f"{type(exc).__name__}: {exc}")
+            return
+        self.messages.setText("\n".join(validation_messages(spec)))
+        if self.properties is not None:
+            self.properties.set_value(spec)
+        self.window.update_header()
+
+    def _table_selected(self, indices: list[int]) -> None:
+        names = {self.model.spec.structures[i].name for i in indices}
+        cells = [c.index for c in self.map.layout_data.cells if names & set(c.structures)]
+        self.map.select(cells, emit=False)
+        if len(indices) == 1:
+            i = indices[0]
+            cell = next((c for c in self.map.layout_data.cells
+                         if self.model.spec.structures[i].name in c.structures), None)
+            self.editor.show_structure(i, self.model.spec.structures[i], cell)
+
+    def _map_selected(self, cells: set[int]) -> None:
+        indices = self.model.structures_in(cells)
+        self.table.select(indices)
+        if len(indices) == 1:
+            self._table_selected(indices)
+
+    def _structure_edited(self, index: int, structure: Any) -> None:
+        self.table.run(self.tr("edit structure"),
+                       lambda: self.model.replace_structure(index, structure))
+
+    def _experiment_edited(self, spec: Any) -> None:
+        changes = {f: getattr(spec, f) for f in self.properties.editors}
+        self.table.run(self.tr("edit experiment"), lambda: self.model.set_experiment(**changes))
+
+
+class SubstrateWorkspace(QWidget):
+    """Substrate plan: substrate settings, experiment spec files, map and the core's check."""
+
+    def __init__(self, window: "SystemWindow", parent: QWidget | None = None):
+        super().__init__(parent)
+        self.window = window
+        self.substrate: Any = None
+        self.experiments: list[Any] = []
+        self.info = QLabel(self.tr("no substrate plan"), self)
+        self.info.setWordWrap(True)
+        self.list = QListWidget(self)
+        self.add_button = QPushButton(self.tr("+ Experiment spec…"), self)
+        self.check_button = QPushButton(self.tr("Check layout"), self)
+        self.result = QLabel(self.tr("Load a substrate plan to check it."), self)
+        self.result.setWordWrap(True)
+        self.map = LayoutMap(self)
+        left = QVBoxLayout()
+        left.addWidget(self.info)
+        left.addWidget(QLabel(self.tr("Experiments"), self))
+        left.addWidget(self.list, 1)
+        left.addWidget(self.add_button)
+        left.addWidget(self.check_button)
+        left.addWidget(self.result)
+        layout = QHBoxLayout(self)
+        layout.addLayout(left, 1)
+        layout.addWidget(self.map, 3)
+        self.check_button.clicked.connect(self.check)
+
+    def set_plan(self, substrate: Any, experiments: list[Any]) -> None:
+        """Show a substrate and its ``SubstrateExperiment`` list."""
+        self.substrate, self.experiments = substrate, list(experiments)
+        from ..layout import plan_substrate_layout
+
+        self.list.clear()
+        for e in self.experiments:
+            self.list.addItem(e.spec.name)
+        self.info.setText(self.tr("Substrate {label}").format(label=getattr(substrate, "label", "")))
+        try:
+            self.map.set_substrate_layout(plan_substrate_layout(substrate, self.experiments))
+        except Exception as exc:  # noqa: BLE001 - core message
+            self.result.setText(f"{type(exc).__name__}: {exc}")
+        self.check()
+        self.window.update_header()
+
+    def check(self) -> bool:
+        """Run the core's ``check_layout``; show its message or the areas."""
+        from ..substrate_plan import check_layout
+
+        if self.substrate is None:
+            return False
+        try:
+            areas = check_layout(self.substrate, self.experiments)
+        except Exception as exc:  # noqa: BLE001 - the core lists every problem
+            self.result.setText(str(exc))
+            return False
+        self.result.setText(self.tr("{n} experiment(s), no overlap, inside the drop.").format(
+            n=len(areas)))
+        return True
+
+
+class SystemWindow(AppWindow):
+    """The system GUI main window."""
+
+    def __init__(self, **kwargs: Any):
+        super().__init__(APP_NAME, "NanoFactory", logger="nanofactorysystem", **kwargs)
+        self.backend = "disconnected"
+        self.run_state = "idle"
+        header = QWidget(self)
+        header_layout = QHBoxLayout(header)
+        self.header_label = QLabel(header)
+        header_layout.addWidget(self.header_label, 1)
+        self.connect_button = QPushButton(self.tr("Connect…"), header)
+        self.connect_button.setEnabled(False)
+        self.connect_button.setToolTip(self.tr("Device connection comes with the run and device "
+                                               "workspaces (T195–T198)."))
+        header_layout.addWidget(self.connect_button)
+        self.tabs = QTabWidget(self)
+        self.substrate_ws = SubstrateWorkspace(self)
+        self.experiment_ws = ExperimentWorkspace(self)
+        self.run_ws = QLabel(self.tr("Run view: comes with T195 (needs run control, T97)."), self)
+        self.results_ws = QLabel(self.tr("Results: comes with T199."), self)
+        for widget, title in ((self.substrate_ws, self.tr("Substrate")),
+                              (self.experiment_ws, self.tr("Experiment")),
+                              (self.run_ws, self.tr("Run")), (self.results_ws, self.tr("Results"))):
+            self.tabs.addTab(widget, title)
+        central = QWidget(self)
+        layout = QVBoxLayout(central)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(header)
+        layout.addWidget(self.tabs, 1)
+        self.set_central(central)
+        self.operator_changed.connect(lambda *_: self.update_header())
+        first = self.file_menu.actions()[0]
+        for text, slot, key in ((self.tr("&Open experiment spec…"), self.ask_open, QKeySequence.Open),
+                                (self.tr("&Save experiment spec"), self.save, QKeySequence.Save),
+                                (self.tr("Save experiment spec &as…"), self.ask_save_as, None)):
+            action = QAction(text, self)
+            if key:
+                action.setShortcut(key)
+            action.triggered.connect(slot)
+            self.file_menu.insertAction(first, action)
+        self.recent_requested.connect(self.open_spec)
+        self.update_header()
+
+    def update_header(self) -> None:
+        """Substrate · experiment · operator · objective · backend · run state."""
+        model = self.experiment_ws.model
+        spec = model.spec if model else None
+        substrate = getattr(self.substrate_ws.substrate, "label", "–")
+        dirty = " *" if model is not None and model.dirty else ""
+        colour = {"disconnected": "#7f8c8d", "DUMMY": "#2980b9", "REAL": "#c0392b"}[self.backend]
+        self.header_label.setText(
+            f"Substrate {substrate} · Experiment {spec.name if spec else '–'}{dirty} · operator "
+            f"{self.operator} · {spec.objective if spec else '–'} · "
+            f"<b style='color:{colour}'>backend {self.backend}</b> · {self.run_state}")
+
+    def open_spec(self, path: str | Path) -> SpecModel:
+        """Load an experiment spec into the Experiment workspace."""
+        model = SpecModel.load(path)
+        self.experiment_ws.set_model(model)
+        self.tabs.setCurrentWidget(self.experiment_ws)
+        self.add_recent(path)
+        return model
+
+    def ask_open(self) -> None:
+        path, _ = QFileDialog.getOpenFileName(self, self.tr("Open experiment spec"), "",
+                                              "Experiment specs (*.json)")
+        if path:
+            self._guard(self.open_spec, path)
+
+    def save(self) -> None:
+        if self.experiment_ws.model is not None:
+            if self.experiment_ws.model.path is None:
+                return self.ask_save_as()
+            self._guard(self.experiment_ws.model.save)
+            self.update_header()
+
+    def ask_save_as(self) -> None:
+        if self.experiment_ws.model is None:
+            return
+        path, _ = QFileDialog.getSaveFileName(self, self.tr("Save experiment spec"), "",
+                                              "Experiment specs (*.json)")
+        if path:
+            self._guard(self.experiment_ws.model.save, path)
+            self.update_header()
+
+    def _guard(self, fn, *args):
+        try:
+            return fn(*args)
+        except Exception as exc:  # noqa: BLE001 - shown, traceback in the log
+            logging.getLogger("nanofactorysystem.gui").exception("action failed")
+            QMessageBox.warning(self, "NanoFactory", str(exc))
+            return None
+
+
+def main(argv: list[str] | None = None) -> int:
+    """Entry point ``nanofactory-gui``."""
+    argv = list(sys.argv if argv is None else argv)
+    app = QApplication.instance() or QApplication(argv)
+    logging.basicConfig(level=logging.INFO)
+    window = SystemWindow()
+    window.show()
+    return app.exec()
