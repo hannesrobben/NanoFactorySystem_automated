@@ -359,16 +359,6 @@ threads only through the `nfqt` building blocks, pyqtgraph views, provenance com
 OffAxisHolo or MIRA on the Work-PC (GUI-E2); it drives prints only through `RunControl` (T97); a GUI crash never
 stops a running print uncontrolled; hardware stays the default backend, every panel runs on the dummy backend first.
 
-- [ ] T195: Run view [phase: 12]
-  - Priority: medium
-  - Size: L
-  - Depends on: T97, T193
-  - Template: Albameasure `runner.py`, `map_run.py`, `video_stops.py`.
-  - Done when: start, pause, resume, abort and `stop_now()` go only through `RunControl`; the events of T97 update
-    the status per cell in the map (planned / running / done / failed / stopped), progress, time estimate and log; a
-    restart offers `restart_experiment()`; a test drives a dummy dry run from the GUI; closing or crashing the GUI
-    leaves the print running or ends it as P2 defines.
-
 - [ ] T196: Camera panel with layout overlay [phase: 12]
   - Priority: medium
   - Size: M
@@ -661,6 +651,7 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
 
 
 ## Done
+- [x] T195: Run view — 2026-12-05 — `RunPanel` + `RunHost`: start / pause / resume / abort / `stop_now()` only through `RunControl`; T97 events update the cell status in the map (running / printed / failed / stopped), progress, estimate and the event log; after an abort `Restart experiment` runs `restart_experiment()`; tests drive dummy dry runs from the GUI; closing the GUI ends the run after the current layer (P2 / S-G9 version 0) — commits: `3922fc6` `9b3d0d6` .
 - [x] T97: Run control and progress events — 2026-12-05 — `run_control.py` (`RunEvent`, `EventBus`, `RunControl`, `check_stop`) and `runner.py` (`ExperimentRunner`); checkpoints before steps / structures / layers and after captures; pause / abort from another thread; dummy test pauses, aborts and restarts with `restart_experiment()`; `stop_now()` stops the running part (no safety function), a stopped structure is `stopped` and resumed only with `resume_stopped=True` (P2); `max_pause_s` warns (P3) — commits: `09d25e6` `d2d3cdd` .
 - [x] T96: Remove blocking user interaction from the run path — 2026-12-05 — `plot_experiment` / `plot_substrate` default `show=False`; `True` / `"viewer"` opens the saved PNG in the system viewer (`os.startfile`), the run continues; `"window"` keeps the blocking window; confirmation callbacks were already injectable (`09b79d4`) — commits: `dfa8e73` `48a0cd1` .
 - [x] T194: Structure editor with metadata form and height-map preview — 2026-12-05 — `StructureEditor`: `ParamForm` from the T186 metadata grouped by section, validated by the core, preview of the height map (µm axes) or the cell footprint, the core's message on invalid values — commits: `1c2a857` `859c66b` `269a959` .
