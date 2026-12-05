@@ -4082,3 +4082,12 @@ Format and rules: see "Work log (mandatory)" in CLAUDE.md.
 - **Tests:** GUI venv: test/gui → 30 passed
 - **Commits:** `d588505`
 - **Follow-ups:** remote MIRA comparison call (M-G6) as a later DHMConnect todo
+
+### 2026-12-05 16:50 CET — [T198] DHM operation panel
+- **Status:** done
+- **Changes:**
+  - `nanofactorysystem/gui/panels/dhm.py`, `test/gui/test_panel_dhm.py`
+  - `TODO.md`: T198 moved to Done
+- **Tests:** GUI venv: test/gui → all passed
+- **Commits:** `6a973fe`
+- **Follow-ups:** docking with a service connection in the run workspace; real DHM after DL-H2
