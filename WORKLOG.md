@@ -4229,3 +4229,11 @@ Format and rules: see "Work log (mandatory)" in CLAUDE.md.
 - **Tests:** full suite 1080 passed, 14 skipped
 - **Commits:** `e6988ab` feat(stitching): print slicer structures in FOV tiles [T214], `28fcc97` docs(stitching): describe stitched slicer structures [T214]
 - **Follow-ups:** a single program file per layer (maintainer's wording) would need the splitter and the continuation to replay the last tile move; not done, one program per (layer, tile) keeps the same print order
+
+### 2026-12-06 14:02 CET — [T107, T165, T167] Maintainer decisions of 2026-12-06
+- **Status:** done
+- **Changes:**
+  - `TODO.md`: T107 z sweep in the DHM service (DHMConnect DL-B20), T165 task-2 parameters approved with backup, T167 base set of program types
+- **Tests:** none (todo bookkeeping only)
+- **Commits:** see `docs(todo): record the maintainer decisions of 2026-12-06`
+- **Follow-ups:** overview of open decisions, data and lab tests in `_system/UEBERSICHT_LABOR_DATEN_ENTSCHEIDUNGEN_2026-12-06.md`
