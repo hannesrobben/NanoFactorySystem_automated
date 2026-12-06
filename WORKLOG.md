@@ -4248,3 +4248,18 @@ Format and rules: see "Work log (mandatory)" in CLAUDE.md.
 - **Tests:** `test/lab_checks/test_program_loading_lab.py` 29 passed
 - **Commits:** `c674088` feat(lab_checks): add the task2-loaded step for the task-2 feasibility check [T215], `45b53a9` docs(guides): add the T215 task-2 feasibility check to the lab guide [T215]
 - **Follow-ups:** lab run of T215 (lab block LP2 in `_system/LABORTESTS_ANLEITUNG_2026-12-06.md`)
+
+### 2026-12-06 18:57 CET — [T216, T217] Golden Print GP-01 and golden base tooling
+- **Status:** done (code); the prints and captures are the maintainer's lab block M1
+- **Changes:**
+  - `mains/Experiments/golden_base/gp01.py` (new): Golden Print GP-01 per objective
+  - `mains/Experiments/golden_base/gb_campaign.py` (new): capture protocols B–F, `gb_campaign.jsonl`
+  - `nanofactorysystem/storage/golden_base.py` (new): manifest build / verify, `export_raw`, protocol labels
+  - `test/integration/test_gp01.py`, `test/integration/test_gb_campaign.py`, `test/storage/test_golden_base.py` (new)
+  - `test/README.md`: three entries
+  - `docs/guides/GOLDEN_BASE.md` (new): print, capture, export, freeze
+  - `CLAUDE.md`: GP-01, campaign script, storage module
+  - `TODO.md`: T216, T217 done; new T218 (GB-products / GB-analysis / regression tests)
+- **Tests:** new tests 23 passed, 1 skipped (real golden base); full suite without slow tests: 1030 passed, 15 skipped
+- **Commits:** `45baf53`, `c95e82f`, `0e39df6`, `5122816`, `d0d40c9`, `7ae3758`, `868ff92`
+- **Follow-ups:** T218; S3 design from the publication data (D1); LP4 parameters into GP-01
