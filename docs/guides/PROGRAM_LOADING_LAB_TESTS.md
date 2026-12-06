@@ -1,7 +1,48 @@
-# Lab tests: loading layer programs through the A3200 library (T129, T134, T153)
+# Lab tests: loading layer programs through the A3200 library (T129, T134, T153, T215)
 
-Session 3b comes first, then session 3 (T153), session 2 (2026-11-25) and session 1 (2026-11-24). The
+The T215 check comes first, then session 3b, session 3 (T153), session 2 (2026-11-25) and session 1 (2026-11-24). The
 results are in section 6 of `docs/design/PROGRAM_LOADING.md`.
+
+## T215: task 2 with the task-1 parameters — feasibility (before T165)
+
+Purpose: find out whether the controller can run task 2 with the tuned parameters of task 1 before T165 changes
+them for good (maintainer, 2026-12-06). Time: about 1 h, no laser (shutter closed, laser gate forced off).
+
+Parameters that differ (`PROGRAM_LOADING.md` §6.2, task 1 / task 2): `MaxLookaheadMoves` 10000 / 100,
+`ExecuteNumLines` 100 / 1, `MotionUpdateRate` 48 / 1, `DefaultCoordinatedSpeed` 12.5 / 50,
+`DefaultCoordinatedRampRate` 2000 / 500, `DefaultCoordinatedRampTime` 0.1 / 0.5.
+
+### Before the lab (A3200 help 6.04)
+
+Answer and write into `checklist.txt` of the session folder:
+
+1. Are these parameters task parameters (one value per task)?
+2. Can they be changed at runtime without saving to the parameter file (volatile, e.g. `SETPARM`, or "apply" in
+   the Configuration Manager without commit)? Which of them need `~RESETCONTROLLER` (R2: axes disabled, not homed)?
+3. Are there limits for `ExecuteNumLines` / `MotionUpdateRate` / lookahead when more than one task is tuned
+   (real-time load, INtime memory)?
+
+### Steps
+
+| # | Step | What it shows |
+|---|---|---|
+| 1 | Back up the active parameter file (Configuration Manager → export, or copy the `.prma`); write path and SHA-256 (`Get-FileHash`) into `checklist.txt` | The original can be restored |
+| 2 | `python -m lab_checks.program_loading_lab taskspeed --axes-safe` | Reference before the change (expected: ratio about 1.79) |
+| 3 | Set the six task-2 parameters to the task-1 values (volatile if step "before the lab" 2 allows it); enable and home the axes again if a reset was needed | – |
+| 4 | `python -m lab_checks.program_loading_lab taskspeed --axes-safe` | Ratio task 2 / task 1, target 1.00 ± 0.02 |
+| 5 | `python -m lab_checks.program_loading_lab task2-loaded --axes-safe --file <full layer .ogm>` | Task 2 runs while a full layer stays loaded on task 1 (use pattern of T165); paste the INtime memory and the A3200 status when asked; note faults, task errors or overruns |
+| 6 | Restore the backup unless the change was volatile; `taskspeed` once more | Task 1 again 1.40 ms per line (± 2 %), nothing left changed |
+
+Galvo programs never run on both tasks at the same time (same axes A/B); the base programs run on task 2 while a
+layer program is only loaded on task 1.
+
+### What the results decide
+
+| Result | Consequence |
+|---|---|
+| Ratio 1.00 ± 0.02, no fault, memory fits | Feasible: T165 starts (permanent change with backup) |
+| Works only with a reset or with lower values | Feasible with conditions: values and procedure into T165 |
+| Faults, overruns or memory errors | Not feasible: base programs stay on task 1 (T135 protection), T165 closed by decision |
 
 ## Session 3b (T153)
 

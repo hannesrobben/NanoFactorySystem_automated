@@ -4237,3 +4237,14 @@ Format and rules: see "Work log (mandatory)" in CLAUDE.md.
 - **Tests:** none (todo bookkeeping only)
 - **Commits:** see `docs(todo): record the maintainer decisions of 2026-12-06`
 - **Follow-ups:** overview of open decisions, data and lab tests in `_system/UEBERSICHT_LABOR_DATEN_ENTSCHEIDUNGEN_2026-12-06.md`
+
+### 2026-12-06 18:33 CET — [T215, T165] Feasibility check of task 2 before the parameter change
+- **Status:** partial (prepared; the lab run is the maintainer's)
+- **Changes:**
+  - `TODO.md`: new lab todo T215 (controller-side feasibility of task 2 with the task-1 parameters); T165 amended (maintainer 2026-12-06: only after T215) and depends on T215; phase plan row B
+  - `mains/lab_checks/program_loading_lab.py`: new step `task2-loaded`
+  - `test/lab_checks/test_program_loading_lab.py`: test for the new step
+  - `docs/guides/PROGRAM_LOADING_LAB_TESTS.md`: section "T215"
+- **Tests:** `test/lab_checks/test_program_loading_lab.py` 29 passed
+- **Commits:** `c674088` feat(lab_checks): add the task2-loaded step for the task-2 feasibility check [T215], `45b53a9` docs(guides): add the T215 task-2 feasibility check to the lab guide [T215]
+- **Follow-ups:** lab run of T215 (lab block LP2 in `_system/LABORTESTS_ANLEITUNG_2026-12-06.md`)

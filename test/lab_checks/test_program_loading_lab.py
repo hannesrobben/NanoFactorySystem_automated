@@ -245,3 +245,15 @@ def test_padded_program_paths_have_the_requested_length(lab, root):
         assert len(str(lab.padded_program_path(Path(root), length))) == length
     with pytest.raises(ValueError):
         lab.padded_program_path(Path(root), 10)
+
+
+def test_task2_loaded_step_is_registered_and_refuses_without_safety(lab, tmp_path, capsys):
+    """T215: the step exists and stops before touching the controller without --axes-safe / --file."""
+    assert "task2-loaded" in lab.STEPS
+    session = lab.Session(tmp_path / "session")
+    import argparse
+
+    with pytest.raises(SystemExit):
+        lab.step_task2_loaded(session, argparse.Namespace(axes_safe=False, file="layer.pgm"))
+    with pytest.raises(SystemExit):
+        lab.step_task2_loaded(session, argparse.Namespace(axes_safe=True, file=None))
