@@ -66,6 +66,12 @@ Added for lab session 3b (todo review 2026-11-26):
 ``path-limit``      T154: the tiny program loaded over ASCII at path lengths of 160 to 259 characters: where is
                     the limit of ``PROGRAM LOAD``? No motion.
 
+Added for T215 (feasibility of task 2 with the task-1 parameters, maintainer 2026-12-06):
+
+``task2-loaded``    dry: a layer program (``--file``) stays loaded on task 1 while task 2 runs the synthetic
+                    ``taskspeed`` program with the real layer header (the use pattern of T165); ms per line and the
+                    operator's INtime / A3200 status notes before, with both loaded, and after.
+
 Since lab session 3 the ``system`` step lists the names of the added programs, and the INtime prompts of
 ``hold`` take a pasted block (end with an empty line).
 
@@ -1271,6 +1277,56 @@ def step_taskspeed(session: Session, args) -> None:
             session.log(f"{style} header: task 2 / task 1 = {times[2] / times[1]:.2f}")
 
 
+def step_task2_loaded(session: Session, args) -> None:
+    """ Dry (T215): task 2 runs the taskspeed program while a layer program stays loaded on task 1. """
+
+    if not args.axes_safe:
+        session.log("task2-loaded moves the galvo axes A/B (laser gate forced off). Close the shutter, make sure the "
+                    "galvo may move, then repeat with --axes-safe.")
+        sys.exit(1)
+    if not args.file:
+        session.log("task2-loaded needs --file: the layer program (or .ogm) that stays loaded on task 1.")
+        sys.exit(1)
+    require_axes_ready(session, args)
+    lib = Library(args.dll)
+    for task_id in (1, 2):
+        require_idle(lib, task_id, session)
+    held_path = Path(args.file)
+    lines = source_line_count(held_path)
+    if held_path.suffix.lower() != ".ogm":
+        ok, text = fits_budget(session, lines or 0, args.budget_gb)
+        if not ok:
+            session.log(f"{held_path.name} over budget ({text}). Stopped.")
+            lib.close()
+            return
+    notes = {"before": read_block("INtime memory and A3200 status before loading")}
+    held = load_part(session, args, held_path, 1, source_lines=lines)
+    row = {"held_file": str(held_path), "held": held}
+    if held.get("ok"):
+        path = write_program(session.programs / "task2_loaded.pgm",
+                             synthetic_program(args.speed_lines, header_style="real", title="task2 under load"))
+        expected = count_lines(path)
+        loaded = load_part(session, args, path, 2)
+        if loaded.get("ok"):
+            notes["loaded"] = read_block("INtime memory and A3200 status with both programs loaded")
+            ascii_client = try_ascii(args.reply_timeout)
+            state, last_line, run_s = run_and_wait(lib, ascii_client, 2)
+            if ascii_client:
+                ascii_client.close()
+            row.update(task=2, state=state, last_line=last_line, file_lines=expected, run_s=run_s,
+                       ms_per_line=round(1000 * run_s / expected, 3))
+            session.log(f"task 2 with task 1 loaded: {state}, line {last_line} of {expected}, {run_s} s "
+                        f"({row['ms_per_line']} ms per line; task 1: 1.399 ms per line in lab session 2, PROGRAM_LOADING.md §6.2)")
+            notes["faults"] = read_block("Faults, task errors or overruns seen during the run (empty if none)")
+            row.update(unload_part(session, lib, path, 2))
+        path.unlink(missing_ok=True)
+        row["held_unload"] = unload_part(session, lib, held_path, 1)
+    notes["after"] = read_block("INtime memory and A3200 status after removing both")
+    row["notes"] = notes
+    lib.close()
+    session.record("task2-loaded", row)
+
+
 def step_runner(session: Session, args) -> None:
     """ Dry: the package's LibraryLoader + ProgramRunner (T129) with synthetic galvo parts on task 1 (add-ahead, T132). """
 
@@ -2181,13 +2237,15 @@ STEPS = {"system": step_system, "ladder": step_ladder, "precision": step_precisi
          "taskspeed": step_taskspeed, "runner": step_runner, "recover-ascii": step_recover_ascii, "reset": step_reset,
          "restart-service": step_restart_service, "ascii-names": step_ascii_names,
          "recover-blocked": step_recover_blocked, "dotnet-build": step_dotnet_build, "layer-dry": step_layer_dry,
-         "states": step_states, "camera": step_camera, "path-limit": step_path_limit}
+         "states": step_states, "camera": step_camera, "path-limit": step_path_limit,
+         "task2-loaded": step_task2_loaded}
 
 
 def main(argv: Optional[list[str]] = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("step", choices=[*STEPS, "_worker"])
-    parser.add_argument("--file", help="layer program (ladder, ogm-clean), .ogm (ogm), first program (hold)")
+    parser.add_argument("--file", help="layer program (ladder, ogm-clean), .ogm (ogm), first program (hold), "
+                             "program kept on task 1 (task2-loaded)")
     parser.add_argument("--file2", help="second program (hold)")
     parser.add_argument("--speed-lines", type=int, default=100_000, help="lines per program (taskspeed)")
     parser.add_argument("--reply-timeout", type=float, default=ASCII_REPLY_TIMEOUT,
