@@ -302,6 +302,9 @@ distance comes from the experiment focus (T107) or the parameter set and is stor
       `propagation_index`;
     - fallback: z per objective from the parameter set (63x: −2.6 µm at n = 1.0 until K10);
     - per-capture autofocus values are only reported in `quality`; a dummy test with a synthetic stack.
+  - Decided 2026-12-06 (maintainer): the z sweep runs in the DHM service as a new request `focus_sweep` (DHMConnect
+    DL-B20, rule GUI-E2: nothing is computed on the Work-PC); nanofactorysystem stores z and `propagation_index` under
+    `/calibration/dhm/focus`.
 
 ### Phase 9 — Camera live feed
 
@@ -390,6 +393,8 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
       ended; if not, a todo for a defined overview Z), and a restart after Ctrl+C prints only the missing layers.
 
 - [ ] T165: Align the task-2 parameters with task 1 and run the base programs of an experiment on task 2 (maintainer request 2026-11-26) [phase: B]
+  - Decided 2026-12-06 (maintainer): yes, change the task-2 parameters to the task-1 values with a backup of the
+    parameter file first (lab block LP2 of `_system/LABORTESTS_ANLEITUNG_2026-12-06.md`).
   - Priority: medium
   - Size: M
   - Depends on: T135 (interim protection), lab PC
@@ -407,6 +412,9 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
       command logs re-recorded with the reason.
 
 - [ ] T167: Prepare and run an intensive lab day: new features and program types / commands (maintainer request 2026-11-26) [phase: B]
+  - Decided 2026-12-06 (maintainer): the base set of program types is enough for now: CW / CCW arcs (radius 2 / 5 / 20 µm),
+    velocity series 0.1–5 mm/s on fine structures, `LASEROVERRIDE` timing at line ends, `VELOCITY ON` / `OFF` at corners;
+    further commands become new todos later.
   - Priority: low (second priority until the parameter tests and program loading are done)
   - Size: L
   - Depends on: T112, T148
