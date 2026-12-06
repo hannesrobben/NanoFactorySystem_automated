@@ -44,7 +44,7 @@ with an evaluation after every layer capture; a camera live feed; a core that a 
 | 10 | Core ready for a GUI | T96, T97, T183–T188, T200 | T185 waits for the result of T183; axis rule below |
 | 11 | Standard test prints (PTD-01), **priority** (decision D7 of `TEST_PRINT_PTD01.md`) | T136–T161, T163 (done; T148/T149 open), T162 (in progress, T164), T164 | T148 before T149 |
 | 12 | System GUI version 0 (F15) | T191–T199 | T191 approved by the maintainer; needs T97, T184, T186 and OffAxisHolo L10 (`nfqt`) |
-| B | Backlog (from T19 `todo_notes.md`, lab checks, follow-ups) | T67, T69, T109, T111, T112, T114, T165, T166, T167; maintainer requests of 2026-12-02: T201–T204 (high), T206 (in progress); T207, T208 | T201 approved before T203 |
+| B | Backlog (from T19 `todo_notes.md`, lab checks, follow-ups) | T67, T69, T109, T111, T112, T114, T215 → T165, T166, T167; maintainer requests of 2026-12-02: T201–T204 (high), T206 (in progress); T207, T208 | T201 approved before T203 |
 
 Phases 6, 9 and 10 are independent of each other. Phase 7 can start with T82, T83 and T85 before
 `dhmconnect` exists. Phase 8 needs T83 and T85. Phase 11 is independent of phases 7–10 (it builds only on
@@ -392,12 +392,39 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
     - in particular: the overview before printing is in focus (it is taken at the Z where the plane fit
       ended; if not, a todo for a defined overview Z), and a restart after Ctrl+C prints only the missing layers.
 
+- [ ] T215: Lab check: can the controller run task 2 with the task-1 parameters? (feasibility before T165, maintainer 2026-12-06) [phase: B]
+  - Priority: medium
+  - Size: S
+  - Depends on: lab PC (maintainer); parameter list in `docs/design/PROGRAM_LOADING.md` §6.2
+  - Status 2026-12-06: prepared: lab step `program_loading_lab task2-loaded` (`c674088`) and guide section "T215" in
+    `docs/guides/PROGRAM_LOADING_LAB_TESTS.md` (`45b53a9`); open: the lab run (maintainer).
+  - Background: the maintainer approved T165 only after a controller-side check. The parameters that differ (every
+    `.prma` file 2021–2025, task 1 / task 2): `MaxLookaheadMoves` 10000 / 100, `ExecuteNumLines` 100 / 1,
+    `MotionUpdateRate` 48 / 1, `DefaultCoordinatedSpeed` 12.5 / 50, `DefaultCoordinatedRampRate` 2000 / 500,
+    `DefaultCoordinatedRampTime` 0.1 / 0.5. Risks: the real-time core (INtime) may not keep up with a second tuned
+    task (more memory for 10000 lookahead moves, more lines per cycle); a change may need a controller reset (R2: axes
+    disabled, not homed); the Femtika configuration may restrict task 2 on purpose. In use the base programs run on
+    task 2 while a layer program is loaded on task 1, never both moving the galvo at the same time (same axes).
+  - Done when:
+    - A3200 help 6.04 researched and noted in the work order: are these task parameters per task, can they be changed
+      at runtime without saving (volatile, e.g. `SETPARM` or the Configuration Manager "apply" without commit), does a
+      change need `~RESETCONTROLLER`, are there limits on `ExecuteNumLines` / `MotionUpdateRate` with several tasks;
+    - lab, without laser, with a backup of the active parameter file (path and SHA-256 in the WORKLOG): task 2 gets
+      the task-1 values (volatile if possible); `program_loading_lab taskspeed` gives the time ratio task 2 / task 1
+      (target 1.00 ± 0.02); `program_loading_lab hold` keeps a full layer loaded on task 1 while task 2 runs the
+      `taskspeed` program, and the INtime / A3200 status shows no overrun, fault or task error (INtime memory noted
+      before / during / after); afterwards the backup is restored and `taskspeed` reproduces task 1 = 1.40 ms per
+      line (± 2 %) if the change was not volatile;
+    - result: feasible / feasible with conditions / not feasible, with the numbers, in `PROGRAM_LOADING.md` §6 and
+      the WORKLOG; T165 starts only if feasible.
+
 - [ ] T165: Align the task-2 parameters with task 1 and run the base programs of an experiment on task 2 (maintainer request 2026-11-26) [phase: B]
   - Decided 2026-12-06 (maintainer): yes, change the task-2 parameters to the task-1 values with a backup of the
-    parameter file first (lab block LP2 of `_system/LABORTESTS_ANLEITUNG_2026-12-06.md`).
+    parameter file first; amended the same day: **only after the controller-side feasibility check T215**
+    (lab block LP2 of `_system/LABORTESTS_ANLEITUNG_2026-12-06.md`).
   - Priority: medium
   - Size: M
-  - Depends on: T135 (interim protection), lab PC
+  - Depends on: T215 (feasibility), T135 (interim protection), lab PC
   - Background: the base programs of an experiment (interface scan z-line `Plane` → `Layer` → `Focus` →
     `System.zline`, corner markers, QR code) share task 1 with the layer programs. The maintainer wants them on
     task 2. Task 2 has the default parameters of the controller (T132: `MaxLookaheadMoves` 100, `ExecuteNumLines`
