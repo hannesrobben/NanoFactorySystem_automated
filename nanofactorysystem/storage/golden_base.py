@@ -12,8 +12,10 @@ Command line::
     python -m nanofactorysystem.storage.golden_base build <root> --version GB-v1 \
         --objective "Zeiss 63x" --structure S1_a ... --software nanofactorysystem=<commit> ...
     python -m nanofactorysystem.storage.golden_base verify <root>
+    python -m nanofactorysystem.storage.golden_base export <experiment folder> <root>/GB-raw/<objective>
 
-Standard library only, so the other repositories can copy the verification.
+The manifest part uses the standard library only, so the other repositories can copy the verification;
+:func:`export_raw` (experiment file → ``GB-raw``) needs h5py and OpenCV like the rest of the package.
 """
 from __future__ import annotations
 
@@ -193,6 +195,95 @@ def golden_base_root() -> Optional[Path]:
     return Path(value) if value and Path(value).is_dir() else None
 
 
+def _plain(value):
+    if isinstance(value, dict):
+        return {str(k): _plain(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_plain(v) for v in value]
+    if hasattr(value, "tolist"):
+        return value.tolist()
+    if isinstance(value, (str, int, float, bool)) or value is None:
+        return value
+    return str(value)
+
+
+def export_raw(experiment_folder: Path, target: Path, *, kinds: Iterable[str] = ("dhm", "camera")) -> list[Path]:
+    """ Export the captures of one experiment into a ``GB-raw`` folder.
+
+    Every capture becomes ``<structure>_<phase>_L<layer>_<kind>_<capture id>.tiff`` (all frames of a
+    hologram series as pages, native bit depth, lossless) with a ``.json`` sidecar (capture record,
+    device parameters, experiment UUID, objective, materials). ``experiment_record.json`` holds the
+    experiment metadata without the captures. Captures without raw frames (DHM service products) are
+    listed in ``skipped_captures.json``. Nothing is overwritten.
+
+    Parameters
+    ----------
+    experiment_folder : Path
+        Folder with ``experiment.h5``.
+    target : Path
+        Output folder, e.g. ``<root>/GB-raw/Zeiss 63x/<experiment name>``.
+    kinds : iterable of {"dhm", "camera"}
+        Capture kinds to export.
+
+    Returns
+    -------
+    list of Path
+        The written TIFF files.
+
+    Raises
+    ------
+    FileExistsError
+        If an output file exists.
+    """
+
+    import dataclasses
+
+    import cv2
+    import numpy as np
+
+    from .experiment_file import ExperimentFile
+
+    source = ExperimentFile(Path(experiment_folder) / "experiment.h5")
+    record = source.record(include_captures=True)
+    target = Path(target)
+    target.mkdir(parents=True, exist_ok=True)
+    summary = target / "experiment_record.json"
+    if summary.exists():
+        raise FileExistsError(f"{summary} exists; GB-raw is never overwritten")
+    meta = dataclasses.asdict(record)
+    meta.pop("captures", None)
+    summary.write_text(json.dumps(_plain(meta), indent=2, ensure_ascii=False), encoding="utf-8")
+    written, skipped = [], []
+    wanted = set(kinds)
+    for capture in record.captures:
+        if capture.kind not in wanted:
+            continue
+        stem = f"{capture.structure}_{capture.phase}_L{capture.layer_id}_{capture.kind}_{capture.capture_id}"
+        image_path, json_path = target / f"{stem}.tiff", target / f"{stem}.json"
+        for path in (image_path, json_path):
+            if path.exists():
+                raise FileExistsError(f"{path} exists; GB-raw is never overwritten")
+        try:
+            _, data, device = source.capture(capture.capture_id)
+        except KeyError:
+            # DHM service capture: products only, the raw frames stay on the DHM-PC (exported there)
+            skipped.append({"capture_id": capture.capture_id, "structure": capture.structure,
+                            "phase": capture.phase, "reason": "no raw data in the experiment file"})
+            continue
+        frames = np.asarray(data)
+        pages = [frames] if frames.ndim == 2 else list(frames)
+        if not cv2.imwritemulti(str(image_path), pages):
+            raise OSError(f"could not write {image_path}")
+        sidecar = {"capture": capture.to_dict(), "device": _plain(device), "experiment_uuid": record.uuid,
+                   "objective": _plain(record.objective), "materials": _plain(record.materials),
+                   "frames": len(pages), "shape": list(pages[0].shape), "dtype": str(pages[0].dtype)}
+        json_path.write_text(json.dumps(sidecar, indent=2, ensure_ascii=False), encoding="utf-8")
+        written.append(image_path)
+    if skipped:
+        (target / "skipped_captures.json").write_text(json.dumps(skipped, indent=2), encoding="utf-8")
+    return written
+
+
 def _main(argv: Optional[list[str]] = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     commands = parser.add_subparsers(dest="command", required=True)
@@ -207,7 +298,15 @@ def _main(argv: Optional[list[str]] = None) -> int:
     verify = commands.add_parser("verify", help="compare the files with manifest.json")
     verify.add_argument("root", type=Path)
     verify.add_argument("--layer", action="append", choices=LAYERS)
+    export = commands.add_parser("export", help="experiment.h5 captures -> GB-raw (TIFF + JSON)")
+    export.add_argument("experiment", type=Path)
+    export.add_argument("target", type=Path)
+    export.add_argument("--kind", action="append", choices=("dhm", "camera"))
     args = parser.parse_args(argv)
+    if args.command == "export":
+        files = export_raw(args.experiment, args.target, kinds=args.kind or ("dhm", "camera"))
+        print(f"{len(files)} captures written to {args.target}")
+        return 0
     if args.command == "build":
         software = dict(item.split("=", 1) for item in args.software)
         parameters = json.loads(args.parameters.read_text(encoding="utf-8")) if args.parameters else {}
