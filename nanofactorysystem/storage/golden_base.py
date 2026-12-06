@@ -207,12 +207,31 @@ def _plain(value):
     return str(value)
 
 
+CAMPAIGN_FILE = "gb_campaign.jsonl"
+
+
+def campaign_protocols(experiment_folder: Path) -> dict[str, dict]:
+    """ Capture id → protocol entry of ``gb_campaign.jsonl`` (written by
+    ``mains/Experiments/golden_base/gb_campaign.py``, T217); empty without the file. """
+
+    path = Path(experiment_folder) / CAMPAIGN_FILE
+    result = {}
+    if path.is_file():
+        for line in path.read_text(encoding="utf-8").splitlines():
+            if line.strip():
+                entry = json.loads(line)
+                for capture_id in entry.pop("capture_ids", []):
+                    result[capture_id] = entry
+    return result
+
+
 def export_raw(experiment_folder: Path, target: Path, *, kinds: Iterable[str] = ("dhm", "camera")) -> list[Path]:
     """ Export the captures of one experiment into a ``GB-raw`` folder.
 
     Every capture becomes ``<structure>_<phase>_L<layer>_<kind>_<capture id>.tiff`` (all frames of a
     hologram series as pages, native bit depth, lossless) with a ``.json`` sidecar (capture record,
-    device parameters, experiment UUID, objective, materials). ``experiment_record.json`` holds the
+    device parameters, experiment UUID, objective, materials, golden-base protocol: from
+    ``gb_campaign.jsonl`` (B–F) or A for the captures taken while printing). ``experiment_record.json`` holds the
     experiment metadata without the captures. Captures without raw frames (DHM service products) are
     listed in ``skipped_captures.json``. Nothing is overwritten.
 
@@ -255,6 +274,7 @@ def export_raw(experiment_folder: Path, target: Path, *, kinds: Iterable[str] = 
     summary.write_text(json.dumps(_plain(meta), indent=2, ensure_ascii=False), encoding="utf-8")
     written, skipped = [], []
     wanted = set(kinds)
+    protocols = campaign_protocols(experiment_folder)
     for capture in record.captures:
         if capture.kind not in wanted:
             continue
@@ -276,7 +296,10 @@ def export_raw(experiment_folder: Path, target: Path, *, kinds: Iterable[str] = 
             raise OSError(f"could not write {image_path}")
         sidecar = {"capture": capture.to_dict(), "device": _plain(device), "experiment_uuid": record.uuid,
                    "objective": _plain(record.objective), "materials": _plain(record.materials),
-                   "frames": len(pages), "shape": list(pages[0].shape), "dtype": str(pages[0].dtype)}
+                   "frames": len(pages), "shape": list(pages[0].shape), "dtype": str(pages[0].dtype),
+                   # protocol A is taken while printing: before = empty field (background), after = object
+                   "protocol": protocols.get(capture.capture_id) or {
+                       "protocol": "A", "role": "background" if capture.phase == "before" else "object"}}
         json_path.write_text(json.dumps(sidecar, indent=2, ensure_ascii=False), encoding="utf-8")
         written.append(image_path)
     if skipped:
