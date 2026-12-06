@@ -26,22 +26,35 @@ Script: `mains/Experiments/golden_base/gp01.py` (run from `mains/`).
    Each structure gets 32 DHM frames before (empty field = in-situ background) and after printing (protocol A).
 5. Repeat with `--objective 20x` on a second substrate.
 
-## 3. Export to GB-raw
+## 3. Capture protocols B–F
+
+Script: `mains/Experiments/golden_base/gb_campaign.py` (run from `mains/`), on the printed GP-01 experiment:
+
+- in situ, right after GP-01 on the same mount: `python -m Experiments.golden_base.gb_campaign --experiment <folder> --protocols C D E F`
+  (C z stack ±4 µm, D 9 positions × 3 over 30 min, E 3 × 3 offsets with camera, F dark and flat frames: the script
+  asks before each state change);
+- after development and remounting: find a corner marker, compute its shift against the stored position, then
+  `--protocols B --shift-um DX DY` (translation only; a rotation of the remounted sample is not corrected).
+
+Every capture is listed with its protocol in `gb_campaign.jsonl` next to `experiment.h5`.
+`python -m Experiments.golden_base.gb_campaign --dry-run` runs everything on simulated hardware.
+
+## 4. Export to GB-raw
 
 ```bash
 python -m nanofactorysystem.storage.golden_base export "<experiment folder>" "D:\DATA\golden_base\GB-v1\GB-raw\Zeiss 63x\gp01_63x"
 ```
 
 Every capture becomes a lossless multi-page TIFF (native bit depth) with a JSON sidecar; DHM service captures
-without raw frames are listed in `skipped_captures.json`. The captures of protocols B–F (developed, z stack,
-positions, calibration offsets, dark and flat frames) follow the same export once they are recorded (T217).
+without raw frames are listed in `skipped_captures.json`. Each sidecar names the protocol (A for the captures of
+GP-01, B–F from `gb_campaign.jsonl`).
 
-## 4. Reference heights (GB-ref)
+## 5. Reference heights (GB-ref)
 
 Original files of the confocal / Sensofar and SEM measurements plus one CSV of the step heights per structure
 (`structure,height_um,method,repetition`).
 
-## 5. Freeze
+## 6. Freeze
 
 After GB-products (OffAxisHolo) and GB-analysis (MIRA) exist and the maintainer has approved the numbers and the
 debug plots:
