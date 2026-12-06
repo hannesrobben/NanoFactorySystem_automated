@@ -305,6 +305,9 @@ distance comes from the experiment focus (T107) or the parameter set and is stor
   - Decided 2026-12-06 (maintainer): the z sweep runs in the DHM service as a new request `focus_sweep` (DHMConnect
     DL-B20, rule GUI-E2: nothing is computed on the Work-PC); nanofactorysystem stores z and `propagation_index` under
     `/calibration/dhm/focus`.
+  - Status 2026-12-06: the service side exists: DHMConnect DL-B20 (`preview.focus_sweep`, client
+    `ServiceDhmAdapter`-usable method `dhmconnect.client.PreviewClient.focus_sweep(job_source(<marker job>), z_start_um=,
+    z_stop_um=, z_step_um=, propagation_index=)` → `best_z_um`, `at_edge`, curve); the marker capture needs `keep_raw`.
 
 ### Phase 9 — Camera live feed
 
@@ -451,6 +454,9 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
   - Decided 2026-12-06 (maintainer): the base set of program types is enough for now: CW / CCW arcs (radius 2 / 5 / 20 µm),
     velocity series 0.1–5 mm/s on fine structures, `LASEROVERRIDE` timing at line ends, `VELOCITY ON` / `OFF` at corners;
     further commands become new todos later.
+  - Status 2026-12-06: work order `docs/design/LAB_DAY_T167.md` (c28f436); open: answers to its §3 (A3200 help: arcs on the
+    galvo in IFOV, arc speed, `LASEROVERRIDE` semantics, blending in IFOV), CW / CCW in the dummy controller, then the
+    script `mains/lab_checks/program_types_check.py` and the lab guide; T148 first.
   - Priority: low (second priority until the parameter tests and program loading are done)
   - Size: L
   - Depends on: T112, T148
