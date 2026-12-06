@@ -1639,6 +1639,33 @@ class ExperimentStore:
             group = f[path]
             return {**_get_json_attrs(group), "image": np.asarray(group["image"])}
 
+    def write_vernier_check(self, name: str, images: dict, result: dict) -> None:
+        """ Store the camera images and offsets of a 2 × 2 vernier check (T213).
+
+        Under ``/calibration/galvo_vernier/<name>``: one dataset per vernier (its name) and the attribute
+        ``result`` (per-vernier offsets, summary, camera matrix used, calibration checked).
+        """
+
+        with self._write() as f:
+            parent = _group(f, "calibration/galvo_vernier")
+            if name in parent:
+                del parent[name]
+            group = parent.create_group(name)
+            for key, image in images.items():
+                group.create_dataset(key, data=np.asarray(image), **COMPRESSION)
+            _set_attrs(group, {"time": utc_timestamp(), "session": self._session or ""})
+            group.attrs["result_json"] = _json(result)
+
+    def read_vernier_check(self, name: str) -> Optional[dict]:
+        """ ``{"result", "time", "images": {vernier: image}}`` of a stored vernier check, or None. """
+
+        with self._read() as f:
+            path = f"calibration/galvo_vernier/{name}"
+            if path not in f:
+                return None
+            group = f[path]
+            return {**_get_json_attrs(group), "images": {k: np.asarray(group[k]) for k in group}}
+
     def read_galvo_stage(self) -> dict[str, dict]:
         """ Return the galvo ↔ stage snapshots by structure name (``time``, ``source``, ``calibration``). """
 

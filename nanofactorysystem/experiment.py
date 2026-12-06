@@ -1924,6 +1924,80 @@ class Experiment(object):
             self.log.warning(message)
         return calibration
 
+    def evaluate_vernier_check(self, name: str = "vernier_check", *, camera_um_per_px=None,
+                               camera_offset_um=None) -> dict:
+        """ Measure the border offsets of a printed 2 × 2 vernier check (T213, S5).
+
+        The structure ``name`` must be a printed :class:`~nanofactorysystem.stitching.vernier_check.
+        VernierCheckStructure`. For every vernier the galvo goes to A = B = 0, the stage to the vernier
+        centre and the camera takes one image; :func:`~nanofactorysystem.stitching.vernier_check.
+        evaluate_vernier_image` gives the offset of the neighbour tile along the measured axis. The camera
+        matrix is, in this order: the arguments, the in-situ camera fit stored with the checked calibration
+        (no sign convention assumed), else ``Transform.P2D`` with a warning (its sign convention is
+        unchecked, T183). Images and offsets go to ``/calibration/galvo_vernier/<name>``; offsets above the
+        residual limit only warn (S6).
+
+        Parameters
+        ----------
+        name : str
+            Name of the vernier-check structure.
+        camera_um_per_px, camera_offset_um : array_like, optional
+            Camera affine ``s = C · (column, row) + t`` to use instead of the stored one.
+
+        Returns
+        -------
+        dict
+            ``{"verniers": [VernierResult as dict, ...], "summary": {...}, "camera": {...}}``
+
+        Raises
+        ------
+        ValueError
+            If the structure is unknown or not a vernier check, or a scale is not found.
+        """
+
+        from nanofactorysystem.stitching import vernier_check as vc
+
+        entry = next((s for s in self.structures if s["name"] == name), None)
+        config = next((c for c in (self.structure_configs or []) if c["name"] == name), None)
+        if entry is None or config is None or not isinstance(entry["structure"], vc.VernierCheckStructure):
+            raise ValueError(f"no built VernierCheckStructure named {name!r} in this experiment")
+        structure = entry["structure"]
+        layout = structure.layout
+        calibration = structure.calibration
+        if camera_um_per_px is not None:
+            camera, offset, source = camera_um_per_px, camera_offset_um or (0.0, 0.0), "argument"
+        elif calibration is not None and calibration.camera_um_per_px is not None:
+            camera, offset = calibration.camera_um_per_px, calibration.camera_offset_um or (0.0, 0.0)
+            source = f"in-situ camera fit of the calibration of {calibration.date}"
+        else:
+            camera, offset, source = np.array(self.system.transform.P2D, dtype=float), (0.0, 0.0), "Transform.P2D"
+            self.log.warning(f"{name}: no in-situ camera fit available, using Transform.P2D; its sign convention "
+                             f"is unchecked (T183), so the signs of the offsets may be wrong")
+        x0, y0 = float(config["center_x"]), float(config["center_y"])
+        results, images = [], {}
+        for vernier in layout.verniers:
+            cx, cy = vernier.center_um
+            self.a3200.api.LINEAR(A=0.0, B=0.0, F=20)
+            self.a3200.api.LINEAR(X=(x0 + cx) / 1000, Y=(y0 + cy) / 1000, F=20)
+            image = np.asarray(self.system.camera_service.snapshot(requested_by="vernier_check").image)
+            images[vernier.name] = image
+            results.append(vc.evaluate_vernier_image(image, vernier, layout, camera, offset))
+        summary = vc.summarise(results)
+        result = {"verniers": [r.to_dict() for r in results], "summary": summary,
+                  "camera": {"um_per_px": np.asarray(camera, float).tolist(),
+                             "offset_um": np.asarray(offset, float).tolist(), "source": source},
+                  "calibration": None if calibration is None else calibration.to_json(),
+                  "layout": {"tile_um": layout.tile_um, "pitch_um": layout.pitch_um, "divisions": layout.divisions,
+                             "n_lines": layout.n_lines}}
+        self.store.write_vernier_check(name, images, result)
+        for r in results:
+            self.log.info(f"{name} {r.name}: tile {tuple(r.vernier_tile)} vs {tuple(r.main_tile)} offset "
+                          f"{r.offset_um:+.3f} µm along {r.axis} (vernier index {r.coincidence_index:+d})")
+        self.log.info(f"{name}: largest border offset {summary['max_abs_um']:.3f} µm, RMS {summary['rms_um']:.3f} µm")
+        for message in summary["warnings"] + [n for r in results for n in r.notes]:
+            self.log.warning(message)
+        return result
+
     def capture_overview(self, phase: str, *, overlap: float = 0.2) -> Mosaic:
         """ Take a camera mosaic of the experiment area and store the stitched overview (T28).
 
@@ -2578,16 +2652,22 @@ class Experiment(object):
         from nanofactorysystem.aerobasic.programs.drawings.height_function_structures.structures import \
             HeightFunctionStructure
         from nanofactorysystem.stitching import galvo_calibration as galvo
+        from nanofactorysystem.stitching.slicer_tiles import StitchedSlicerStructure
         from nanofactorysystem.stitching.tiling import SETTLE_DWELL_S, check_tile_pitch
 
-        if not isinstance(structure, HeightFunctionStructure):
-            raise ValueError(f"{name}: only height-function structures are stitched (decision S8); "
+        if not isinstance(structure, (HeightFunctionStructure, StitchedSlicerStructure)):
+            raise ValueError(f"{name}: only height-function and slicer structures are stitched (decision S8); "
                              f"{type(structure).__name__} must fit into one field")
         if self.setup != "IFOV_off" or printing_axes != "ABZ":
             raise ValueError(f"{name}: stitched structures are printed with setup 'IFOV_off' and axes 'ABZ' "
                              f"(got {self.setup!r}, {printing_axes!r})")
+        dhm = self.system.dhm_measurement is not None
+        if isinstance(structure, StitchedSlicerStructure):
+            tile = structure.resolve_tile_size(self.objective, dhm=dhm)  # T214: grid = printable field (S2)
+            self.log.info(f"{name}: slicer structure stitched in {tile:g} µm tiles "
+                          f"({'with' if dhm else 'without'} the DHM)")
         pitch = [f * structure.usable_fov_fraction for f in structure.fov_size]
-        check_tile_pitch(pitch, self.objective, dhm=self.system.dhm_measurement is not None, name=name)
+        check_tile_pitch(pitch, self.objective, dhm=dhm, name=name)
 
         setting = self.galvo_calibration
         if isinstance(setting, str) and setting == "identity":

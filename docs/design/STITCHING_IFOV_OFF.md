@@ -102,6 +102,14 @@ stage frame; a least-squares fit gives `M`, `t` and the residuals. Synthetic tes
 check the fit (dummy test). The fit itself is a small numeric routine here (it is a calibration of this machine, not a
 registration of products; MIRA is not needed).
 
+**Implementation of the check (T213, 2026-12-06).** `stitching/vernier_check.py`: eight verniers at the inner
+borders of a 2 × 2 tiling (per border segment one along and one across the border; main scale from one tile, vernier
+scale of pitch `p (1 − 1/N)` from the neighbour, longer zero lines). Reading under the microscope `δ = k · p / N`;
+from camera images: both scales resampled in stage µm with the in-situ camera fit of the calibration print (no camera
+sign convention assumed), the line centres fitted in two half bands and the zero position extrapolated to the border
+(a rotated print tilts the lines). The identity print is the "before" value of T204, the calibrated print the "after"
+value; lab script `mains/lab_checks/galvo_stage_check.py`.
+
 ## 6. Structure families and program sources
 
 | Family | Tiling in V1 | How |
@@ -114,6 +122,13 @@ registration of products; MIRA is not needed).
 Clipping rules: a path piece shorter than a minimum length (proposal 0.5 µm) is dropped; a hatch line is cut exactly
 at the border (no extension into the neighbour); laser on / off at the cut follows the existing segment rules
 (`LaserSegments`).
+
+**Slicer structures (T214, maintainer decision 2026-12-06).** Whatever the input (PNG height map, STL or other
+mesh), a grid whose cell is the printable field (S2: with or without the DHM) is laid over the sliced structure; every
+layer is cut at the grid lines and printed tile after tile (layer first, snake). Implementation
+`stitching/slicer_tiles.py`: one program per non-empty (layer, tile) with the tile move in its header, because the
+splitter and the layer continuation repeat only the header (a single file per layer with stage moves in its body
+would continue at the wrong tile after a split or an error); the print order is the same.
 
 ## 7. Program splitting, continuation and restart
 

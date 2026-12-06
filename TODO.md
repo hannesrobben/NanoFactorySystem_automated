@@ -129,6 +129,7 @@ session 2026-11-17/18, master plan v0.4). Still deferred and relevant here:
 | T67 | 2026-12-05 | First evaluation: structure heights from the DHM `LayerProduct` against the target (MIRA `evaluate_layer`); further evaluations (voxel sizes, camera before / after, DHM coverage) later. |
 | S1–S8 (T201) | 2026-12-05 | S1 `LAYER_FIRST` with snake order, `TILE_FIRST` selectable; S2 tile size: with the DHM it is bounded by the DHM field of view — 63x at most 70 × 70 µm (DHM FOV ≈ 85 µm), other objectives with the same ratio (≈ 0.82 × DHM FOV; 20x estimated ≈ 270 µm DHM FOV → ≈ 220 µm tile, marked `unverified` until measured); without the DHM up to 0.95 of the objective field of view; objective FOV (63x 150 µm, 20x 500 µm) and DHM FOV become configuration parameters; S3 hard mid-line cut; S4 option A (program generator); S5 automated calibration: a program prints a differential point grid (stage-written grid and galvo-written grid in one camera field) plus a 2 × 2 tiling with verniers, the camera captures it after the print, a least-squares affine fit (rotation, scale per axis, shear, offset, residuals) writes `galvo_stage_<objective>.json` next to the attenuator calibration (path in `nanofactory.json`), loadable as the IFOV_off stitching setting; synthetic test; S6 the current calibration file is loaded at every experiment start and every restart (it may have changed) and stored as a snapshot in `experiment.h5`; residual and age limits only warn; S7 settle dwell 0.2 s (checked in T204); S8 height-function structures first, then slicer-based; basic drawings are never tiled. |
 | T183 | 2026-12-05 | The frame names of the coordinate document are approved only after lab check A9.7 (camera and DHM orientation). |
+| S8 / T203 / T213 (2026-12-06) | 2026-12-06 | Slicer structures: a grid whose cell is the printable field (S2, with or without the DHM) is laid over any input (PNG, STL, other 3D files), every layer is cut at the grid lines and the tiles of a layer are printed one after another (implemented with one program per (layer, tile), because the splitter and the continuation repeat only the header); a changed galvo calibration at a restart only warns and a started structure keeps its built transform (the calibration does not change the print itself); the 2 × 2 vernier check becomes a lab check (T204) and is fully programmed beforehand. |
 
 ## Open
 
@@ -427,6 +428,7 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
   - Done when: a stitched test structure (e.g. a grating across a 2 × 2 tiling) is printed with the maintainer and the
     stitching error at the tile borders is measured (microscope / confocal) and recorded in WORKLOG.md, before and
     after the calibration of T202; every problem found is a new todo `(found during T204)`.
+  - Ready 2026-12-06: `mains/lab_checks/galvo_stage_check.py` prints the calibration grid and the uncalibrated vernier check, writes the calibration file, then prints the calibrated vernier check and prints the border offsets before / after (also read the verniers under the microscope: offset = index × pitch / divisions). Afterwards a stitched slicer structure (T214) across 2 × 2 tiles.
 
 ## In Progress
 <!-- Claude Code moves a todo here when starting work. -->
@@ -441,44 +443,6 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
     (GUI-E3); UI metadata (GUI-E4); delivery (GUI-E8); English UI with `tr()` (GUI-E9); the coordinate frames of
     T183; `_system/TASK_DISTRIBUTION.md` §5 is updated.
   - Partial 2026-12-05 (`354b67a`; copies OffAxisHolo / MIRA / DHMConnect merged): master plan v0.5 with `nfqt`, the dependency edges, GUI-E2/E3/E4/E7/E8/E9/E10/E11 (§12); `_system/TASK_DISTRIBUTION` §5 updated. Remaining gap: the coordinate frames of T183 (after A9.7).
-
-- [ ] T213: Run the galvo ↔ stage calibration as one automated step (follow-up of T202) [phase: B]
-  - Priority: high
-  - Size: M
-  - Depends on: T202 (partial), T203 (tiling for the 2 × 2 vernier check)
-  - Done when: one call prints the calibration pattern of `galvo_calibration` as an IFOV_off structure in the experiment, moves to the field centre, takes the camera image(s) through `System.camera_service`, runs `evaluate_image` and saves the calibration file with the image paths; a 2 × 2 tiling with verniers at the tile borders checks the fitted transform; the image and the result are stored in `experiment.h5` under `/calibration/galvo_stage`; dry run on the dummy backend with a synthetic image.
-  - Partial 2026-12-05 (`5bfc061`, `6217598`): `GalvoCalibrationStructure` prints the pattern as a NORMAL structure, `Experiment.evaluate_galvo_calibration()` takes the camera image, fits (no camera sign convention assumed), saves the file and stores image and result in `/calibration/galvo_measurement/<name>`; dry run with a synthetic image. Remaining gap: the 2 × 2 vernier check of the fitted transform.
-
-- [ ] T214: Stitched IFOV_off printing, remaining parts (follow-up of T203) [phase: B]
-  - Priority: high
-  - Size: M
-  - Depends on: T203 (partial)
-  - Done when: slicer-based structures are tiled by clipping each layer's toolpath at the tile mid-lines (design §6, S8 second); with `LAYER_FIRST_SNAKE` the layer capture runs after the last tile of a z layer (§7); the time estimate shows the tile moves and settle time per stitched structure (§8); a golden program of one small stitched structure (calibrated, 2 × 2) is recorded.
-  - Partial 2026-12-05 (`43a76ab`, `703e478`): layer capture after the last tile of a z layer (§7), tile moves / distance / settle per stitched structure in `/time_estimate` (§8), golden program `stitched_grating_ifov_off_63x`. Remaining gap: slicer-based structures (clip each layer's toolpath at the tile mid-lines, design §6, S8 second family).
-
-- [ ] T203: Stitched IFOV_off printing (follow-up of T201) [phase: B]
-  - Decided 2026-12-05 (maintainer, S1–S8): tile size from the DHM FOV when the DHM is used (63x ≤ 70 × 70 µm), else ≤ 0.95 of the objective FOV; objective and DHM FOV as configuration parameters (today fixed in `SetupIFOV`); the current calibration file is loaded at every experiment start and restart and snapshotted in `experiment.h5`. Details: Decided table, S1–S8.
-  - Priority: high (maintainer, 2026-12-02)
-  - Size: L
-  - Depends on: T201 (approved), T202
-  - Done when: structures larger than the galvo field of view are printed with `setup="IFOV_off"` as tiles in the
-    order of T201, using the calibrated transform of T202 (no fixed angle in the setup any more, or the setup takes it
-    from the calibration); it is a per-structure option (`StructureSpec`), off by default; IFOV_on structures and all
-    existing golden files are unchanged; dummy tests check tile positions, overlap and the stage moves between tiles;
-    new golden program for one stitched structure.
-  - Partial 2026-12-05 (`fe81b9e`, `edd6235`, `25ce565`, `08b97fa`): height-function structures as `StructureType.STITCHING` — S2 tile limits from the configuration, S1 snake order, S4 calibrated galvo coordinates, calibration loaded at build (missing file = error, `identity` explicit), tile move + `WAIT MOVEDONE` + 0.2 s settle in the header of every tile layer (repeated by split parts and continuations), snapshot in `/calibration/galvo_stage`, restart compares and warns (S6); dry run of a 2 × 2 grating. Remaining gap: T214.
-
-- [ ] T202: Calibrate the galvo ↔ stage transform per objective (follow-up of T201) [phase: B]
-  - Decided 2026-12-05 (maintainer, S5/S6): automated: the calibration program prints, the camera captures afterwards and the evaluation writes the calibration file itself (differential stage / galvo point grid plus 2 × 2 vernier check, affine least-squares fit); the file is loadable as the IFOV_off stitching setting; residual and age limits only warn (no error, overrides "is an error" below).
-  - Priority: high (maintainer, 2026-12-02)
-  - Size: M
-  - Depends on: T201
-  - Done when: a calibration print (e.g. crossing lines or verniers at the tile borders of a 2 × 2 tiling) and its
-    evaluation from camera images fit rotation, scale per axis and offset of the galvo frame against the stage frame;
-    the result is stored per objective with date, RMS residual and source images (calibration file in the pattern of
-    the other calibrations), and a residual above a limit is an error; dummy test with synthetic images of known
-    rotation.
-  - Partial 2026-12-05 (`eb2a6e2`): `nanofactorysystem/stitching/galvo_calibration.py` — differential point grid, its layer program (`calibration_pattern_program`), spot detection, self-calibrating affine fit (camera calibrated in situ by the stage grid), `galvo_stage_<objective>.json` next to the attenuator calibration or in `system.galvoCalibrationFolder`, `load_current()` with warnings only; synthetic tests with a rotated and mirrored camera. Remaining gap: T213 (run it from the experiment flow, 2 × 2 vernier check) and the lab print (T204).
 
 - [ ] T183: Document the existing coordinate conventions and check the axes, camera and DHM orientation (GUI-E11, documentation and lab check only) [phase: 10]
   - Priority: high
@@ -581,6 +545,10 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
 
 
 ## Done
+- [x] T214: Stitched IFOV_off printing, remaining parts (follow-up of T203) — 2026-12-06 — slicer structures stitched as decided by the maintainer: `stitching/slicer_tiles.StitchedSlicerStructure` lays a grid of printable-field cells (S2, with or without the DHM) over any sliced input (PNG height map, STL, other meshes), cuts every layer at the grid lines (hard cut, length kept, nothing twice) and yields one program per (layer, tile) in layer-first snake order with the tile move in its header (split and continuation stay at the right tile); `StructureSpec(STITCHING)` with SLICER; earlier parts: layer capture after the last tile, time estimate, golden program — commits: `43a76ab`, `703e478`, `e6988ab`, `28fcc97`.
+- [x] T213: Run the galvo ↔ stage calibration as one automated step (follow-up of T202) — 2026-12-06 — calibration print and evaluation (`5bfc061`, `6217598`) plus the 2 × 2 vernier check: `stitching/vernier_check.py` (eight verniers at the inner borders, identity print = "before", calibrated print = "after"), `Experiment.evaluate_vernier_check()` measures the border offsets with the in-situ camera fit (no camera sign convention) into `/calibration/galvo_vernier`; lab script `mains/lab_checks/galvo_stage_check.py` (maintainer: becomes a lab check, fully programmed beforehand; the print itself is T204) — commits: `2d81928`, `1727973`, `77c0493`, `689b788`.
+- [x] T203: Stitched IFOV_off printing (follow-up of T201) — 2026-12-06 — height-function structures (`fe81b9e`, `edd6235`, `25ce565`, `08b97fa`) and slicer structures (T214) as `StructureType.STITCHING`; restart behaviour confirmed by the maintainer 2026-12-06 (a changed calibration only warns, a started structure keeps its built transform); lab check T204.
+- [x] T202: Calibrate the galvo ↔ stage transform per objective (follow-up of T201) — 2026-12-06 — differential point grid, self-calibrating affine fit and calibration file (`eb2a6e2`), run from the experiment with the vernier check (T213); limits only warn (S6, overrides "is an error"); the lab print is T204.
 - [x] T67: Evaluation pipeline on top of `ExperimentFile` — 2026-12-05 — first evaluation (maintainer): structure heights; `nanofactorysystem/evaluation.py` compares every stored `LayerProduct` with its target through MIRA `evaluate_layer`, stores the report with its parameters under `/analysis/structures/<s>/structure_heights_layer<NNN>` and compares over a substrate; targets from the caller until T89 — commits: `b780f2a`.
 - [x] T210: Choose optical configuration and parameter set of the DHM service per experiment (found during T86) — 2026-12-05 — `measurement/configurations.py` (`DhmConfigurations`: per objective and phase with `default` fallback, instrument constants checked, unknown configuration refused); `DhmServiceFlow.ensure_configured` configures once per session and phase and stores each parameter set once per `config_hash`; `Experiment` / `run_experiment(dhm_configurations=)`; dummy test on the fake service — commits: `bc52181`.
 - [x] T174: After an early end, leave the controller in a clean state and say why (found during T173) — 2026-12-05 — all items done: early-end report (`a1d19fe`), IFOV off before continuations (T178), cause recorded (T176), and T174-a (`48ecae9`): the layer's stage move follows its own `IFOV OFF` (setup block, repeated by every part / continuation); layer programs without an IFOV block keep the move first. Lab check A9.2 stays in LAB_PC_CHECKS.

@@ -165,7 +165,8 @@ def evaluate_image(image: np.ndarray, pattern: CalibrationPattern, p2d_um_per_px
         rotation_deg=parts["rotation_deg"], scale_x=parts["scale_x"], scale_y=parts["scale_y"],
         shear=parts["shear"], mirror=parts["mirror"], rms_residual_um=float(np.sqrt(np.mean(lengths ** 2))),
         max_residual_um=float(lengths.max()), n_points=int(ok_g.sum()), source_images=list(source_images),
-        method="differential point grid, affine least squares (T202, S5)")
+        method="differential point grid, affine least squares (T202, S5)",
+        camera_um_per_px=camera.tolist(), camera_offset_um=camera_offset.tolist(), camera_image_shape=list(shape[:2]))
 
 
 # ------------------------------------------------------------------------------------- record
@@ -188,6 +189,20 @@ class GalvoStageCalibration:
     method: str = ""
     date: str = field(default_factory=lambda: _dt.datetime.now(_dt.timezone.utc).isoformat(timespec="seconds"))
     software_version: str = ""
+    #: Camera fitted in situ by the stage grid (T213): ``s = C · (column, row) + t``, stage µm relative to the
+    #: stage position of the image; None in files written before the vernier check.
+    camera_um_per_px: Optional[list] = None
+    camera_offset_um: Optional[list] = None
+    camera_image_shape: Optional[list] = None
+
+    def to_json(self) -> dict:
+        """The record as plain data (structure JSON, ``encode_json_value``)."""
+        return asdict(self)
+
+    @classmethod
+    def from_json(cls, data: dict) -> "GalvoStageCalibration":
+        """Inverse of :meth:`to_json`."""
+        return cls(**data)
 
     def apply(self, galvo_um: np.ndarray) -> np.ndarray:
         """Stage positions of commanded galvo positions."""

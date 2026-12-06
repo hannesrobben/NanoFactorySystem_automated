@@ -4200,3 +4200,32 @@ Format and rules: see "Work log (mandatory)" in CLAUDE.md.
 - **Tests:** full suite before the fix: 1 failed (this test), 1061 passed, 14 skipped; after the fix structure / height-function JSON tests pass
 - **Commits:** `c6002a8` fix(test): skip the stitched golden case in the structure round trip [T214]
 - **Follow-ups:** none
+
+### 2026-12-06 01:09 CET — [T213] 2 × 2 vernier check of the galvo ↔ stage calibration (lab check fully programmed)
+- **Status:** done (the print itself is the lab check T204)
+- **Changes:**
+  - `nanofactorysystem/stitching/vernier_check.py` (new): eight verniers at the inner borders of a 2 × 2 tiling, layer program (tile moves + calibrated galvo lines, identity = uncalibrated reference), `VernierCheckStructure`, image evaluation (scales resampled in stage µm with the in-situ camera fit, zero position extrapolated to the border), summary (warn only)
+  - `nanofactorysystem/stitching/galvo_calibration.py`: calibration keeps the in-situ camera fit (`camera_um_per_px`, `camera_offset_um`, `camera_image_shape`, optional); `to_json` / `from_json`
+  - `nanofactorysystem/storage/experiment_store.py`: `write_vernier_check` / `read_vernier_check` (`/calibration/galvo_vernier/<name>`)
+  - `nanofactorysystem/experiment.py`: `Experiment.evaluate_vernier_check()`
+  - `nanofactorysystem/experiment_spec.py`: `run_experiment(after_print=)`
+  - `mains/lab_checks/galvo_stage_check.py` (new): calibration grid + uncalibrated check, then calibrated check, before / after table
+  - `test/test_vernier_check.py` (new, 10 tests), `test/integration/test_galvo_stage_check.py` (new, 2 tests)
+  - `CLAUDE.md`, `test/README.md`, `docs/design/STITCHING_IFOV_OFF.md` (§5): documentation
+  - `TODO.md`: T202, T203, T213 → Done; T204 note; Decided row of 2026-12-06
+- **Tests:** full suite 1080 passed, 14 skipped
+- **Commits:** `2d81928` feat(stitching): check the galvo-stage transform with a 2 x 2 vernier print [T213], `1727973` feat(spec): run a callable on the open experiment after printing [T213], `77c0493` feat(lab_checks): lab script for the galvo-stage calibration and vernier check [T213], `689b788` docs(stitching): describe the vernier check and its lab script [T213]
+- **Follow-ups:** T204 (lab print with the maintainer, microscope reading of the verniers)
+
+### 2026-12-06 01:09 CET — [T214] Stitched slicer structures
+- **Status:** done
+- **Changes:**
+  - `nanofactorysystem/stitching/slicer_tiles.py` (new): grid of printable-field cells over the sliced structure (S2 size, with or without the DHM), hard cut with half-open cells (length kept, nothing twice, power / speed kept), `StitchedSlicerStructure` with one program per (layer, tile) in layer-first snake order
+  - `nanofactorysystem/experiment.py`: `_stitching_setup` accepts slicer structures and resolves their tile size
+  - `nanofactorysystem/experiment_spec.py`: `StructureSpec(STITCHING)` with program source SLICER wraps the slicer
+  - `test/test_slicer_stitching.py` (new, 7 tests)
+  - `CLAUDE.md`, `test/README.md`, `docs/design/STITCHING_IFOV_OFF.md` (§6): documentation
+  - `TODO.md`: T214 → Done
+- **Tests:** full suite 1080 passed, 14 skipped
+- **Commits:** `e6988ab` feat(stitching): print slicer structures in FOV tiles [T214], `28fcc97` docs(stitching): describe stitched slicer structures [T214]
+- **Follow-ups:** a single program file per layer (maintainer's wording) would need the splitter and the continuation to replay the last tile move; not done, one program per (layer, tile) keeps the same print order
