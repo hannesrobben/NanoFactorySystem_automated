@@ -1,0 +1,229 @@
+"""Manifest of the golden base: build once, verify always (T216).
+
+The golden base (``_system/DATENBEDARF_UND_GOLDEN_BASE_2026-12-06.md`` §5) is a versioned, read-only
+folder outside the repositories (``GOLDEN_BASE_ROOT``, e.g. ``D:\\DATA\\golden_base\\GB-v1``) with the
+layers ``GB-raw``, ``GB-ref``, ``GB-products`` and ``GB-analysis``. ``manifest.json`` in its root lists
+every file with SHA-256 and size, plus version, objectives, structures, software commits and the
+parameters used. Data are never overwritten: a manifest that exists is never rebuilt; new data get a new
+version folder (GB-v2).
+
+Command line::
+
+    python -m nanofactorysystem.storage.golden_base build <root> --version GB-v1 \
+        --objective "Zeiss 63x" --structure S1_a ... --software nanofactorysystem=<commit> ...
+    python -m nanofactorysystem.storage.golden_base verify <root>
+
+Standard library only, so the other repositories can copy the verification.
+"""
+from __future__ import annotations
+
+import argparse
+import datetime
+import hashlib
+import json
+import os
+import sys
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Iterable, Mapping, Optional
+
+SCHEMA = "nanofactory.golden_base_manifest/1"
+MANIFEST = "manifest.json"
+LAYERS = ("GB-raw", "GB-ref", "GB-products", "GB-analysis")
+ENV_ROOT = "GOLDEN_BASE_ROOT"
+_CHUNK = 1 << 20
+
+
+def sha256_of(path: Path) -> str:
+    """ SHA-256 of a file (hex), read in 1 MiB chunks. """
+
+    digest = hashlib.sha256()
+    with open(path, "rb") as f:
+        for block in iter(lambda: f.read(_CHUNK), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def _data_files(root: Path) -> list[Path]:
+    files = []
+    for layer in LAYERS:
+        folder = root / layer
+        if folder.is_dir():
+            files.extend(p for p in sorted(folder.rglob("*")) if p.is_file())
+    return files
+
+
+def build_manifest(root: Path, *, version: str, objectives: Iterable[str] = (), structures: Iterable[str] = (),
+                   software: Optional[Mapping[str, str]] = None, parameters: Optional[Mapping] = None,
+                   notes: str = "") -> dict:
+    """ Write ``manifest.json`` for the files below the four layers of ``root``.
+
+    Parameters
+    ----------
+    root : Path
+        Version folder of the golden base.
+    version : str
+        Version name, e.g. ``"GB-v1"``.
+    objectives, structures : iterable of str
+        What the base covers (e.g. ``"Zeiss 63x"``, ``"S1_a"``).
+    software : mapping, optional
+        Repository → commit of every package that produced data.
+    parameters : mapping, optional
+        Print parameters, material registry export, calibration files (names or contents).
+    notes : str
+        Free text.
+
+    Returns
+    -------
+    dict
+        The manifest as written.
+
+    Raises
+    ------
+    FileExistsError
+        If ``manifest.json`` exists (data are never overwritten).
+    ValueError
+        If no layer folder holds a file.
+    """
+
+    root = Path(root)
+    target = root / MANIFEST
+    if target.exists():
+        raise FileExistsError(f"{target} exists; the golden base is never rebuilt, use a new version folder")
+    files = _data_files(root)
+    if not files:
+        raise ValueError(f"no files below {', '.join(LAYERS)} in {root}")
+    manifest = {
+        "schema": SCHEMA,
+        "version": version,
+        "created_utc": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "objectives": list(objectives),
+        "structures": list(structures),
+        "software": dict(software or {}),
+        "parameters": dict(parameters or {}),
+        "notes": notes,
+        "files": [{"path": p.relative_to(root).as_posix(), "sha256": sha256_of(p), "size": p.stat().st_size}
+                  for p in files],
+    }
+    target.write_text(json.dumps(manifest, indent=2, ensure_ascii=False), encoding="utf-8")
+    return manifest
+
+
+@dataclass
+class Verification:
+    """ Result of :func:`verify_manifest`.
+
+    Attributes
+    ----------
+    version : str
+    checked : int
+        Files listed and compared.
+    missing, changed, extra : list of str
+        Listed files that are gone, whose SHA-256 or size differs, and files below the layers that the
+        manifest does not list.
+    """
+
+    version: str
+    checked: int = 0
+    missing: list = field(default_factory=list)
+    changed: list = field(default_factory=list)
+    extra: list = field(default_factory=list)
+
+    @property
+    def ok(self) -> bool:
+        """ True when nothing is missing, changed or extra. """
+        return not (self.missing or self.changed or self.extra)
+
+
+def load_manifest(root: Path) -> dict:
+    """ Read and check the schema of ``manifest.json``.
+
+    Raises
+    ------
+    FileNotFoundError, ValueError
+    """
+
+    data = json.loads((Path(root) / MANIFEST).read_text(encoding="utf-8"))
+    if data.get("schema") != SCHEMA:
+        raise ValueError(f"unknown manifest schema {data.get('schema')!r} (expected {SCHEMA})")
+    return data
+
+
+def verify_manifest(root: Path, *, layers: Optional[Iterable[str]] = None) -> Verification:
+    """ Compare the files of ``root`` with its manifest.
+
+    Parameters
+    ----------
+    root : Path
+        Version folder of the golden base.
+    layers : iterable of str, optional
+        Only these layers (default all four).
+
+    Returns
+    -------
+    Verification
+    """
+
+    root = Path(root)
+    manifest = load_manifest(root)
+    wanted = tuple(layers) if layers is not None else LAYERS
+    result = Verification(version=manifest["version"])
+    listed = set()
+    for entry in manifest["files"]:
+        if entry["path"].split("/", 1)[0] not in wanted:
+            continue
+        listed.add(entry["path"])
+        path = root / entry["path"]
+        result.checked += 1
+        if not path.is_file():
+            result.missing.append(entry["path"])
+        elif path.stat().st_size != entry["size"] or sha256_of(path) != entry["sha256"]:
+            result.changed.append(entry["path"])
+    for path in _data_files(root):
+        relative = path.relative_to(root).as_posix()
+        if relative.split("/", 1)[0] in wanted and relative not in listed:
+            result.extra.append(relative)
+    return result
+
+
+def golden_base_root() -> Optional[Path]:
+    """ ``GOLDEN_BASE_ROOT`` as a path, or None when unset or not a folder (tests then skip). """
+
+    value = os.environ.get(ENV_ROOT)
+    return Path(value) if value and Path(value).is_dir() else None
+
+
+def _main(argv: Optional[list[str]] = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    commands = parser.add_subparsers(dest="command", required=True)
+    build = commands.add_parser("build", help="write manifest.json (never overwrites)")
+    build.add_argument("root", type=Path)
+    build.add_argument("--version", required=True)
+    build.add_argument("--objective", action="append", default=[])
+    build.add_argument("--structure", action="append", default=[])
+    build.add_argument("--software", action="append", default=[], help="repository=commit")
+    build.add_argument("--parameters", type=Path, help="JSON file with the parameters used")
+    build.add_argument("--notes", default="")
+    verify = commands.add_parser("verify", help="compare the files with manifest.json")
+    verify.add_argument("root", type=Path)
+    verify.add_argument("--layer", action="append", choices=LAYERS)
+    args = parser.parse_args(argv)
+    if args.command == "build":
+        software = dict(item.split("=", 1) for item in args.software)
+        parameters = json.loads(args.parameters.read_text(encoding="utf-8")) if args.parameters else {}
+        manifest = build_manifest(args.root, version=args.version, objectives=args.objective,
+                                  structures=args.structure, software=software, parameters=parameters,
+                                  notes=args.notes)
+        print(f"{args.root / MANIFEST}: {len(manifest['files'])} files, version {manifest['version']}")
+        return 0
+    result = verify_manifest(args.root, layers=args.layer)
+    print(f"{result.version}: {result.checked} files checked; missing {len(result.missing)}, "
+          f"changed {len(result.changed)}, extra {len(result.extra)}")
+    for label, items in (("missing", result.missing), ("changed", result.changed), ("extra", result.extra)):
+        for item in items:
+            print(f"  {label}: {item}")
+    return 0 if result.ok else 1
+
+
+if __name__ == "__main__":
+    sys.exit(_main())
