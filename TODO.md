@@ -44,7 +44,7 @@ with an evaluation after every layer capture; a camera live feed; a core that a 
 | 10 | Core ready for a GUI | T96, T97, T183–T188, T200 | T185 waits for the result of T183; axis rule below |
 | 11 | Standard test prints (PTD-01), **priority** (decision D7 of `TEST_PRINT_PTD01.md`) | T136–T161, T163 (done; T148/T149 open), T162 (in progress, T164), T164 | T148 before T149 |
 | 12 | System GUI version 0 (F15) | T191–T199 | T191 approved by the maintainer; needs T97, T184, T186 and OffAxisHolo L10 (`nfqt`) |
-| B | Backlog (from T19 `todo_notes.md`, lab checks, follow-ups) | T67, T69, T109, T111, T112, T114, T215 → T165, T166, T167; maintainer requests of 2026-12-02: T201–T204 (high), T206 (in progress); T207, T208 | T201 approved before T203 |
+| B | Backlog (from T19 `todo_notes.md`, lab checks, follow-ups) | T67, T69, T109, T111, T112, T114, T215 → T165, T218, T166, T167; maintainer requests of 2026-12-02: T201–T204 (high), T206 (in progress); T207, T208 | T201 approved before T203 |
 
 Phases 6, 9 and 10 are independent of each other. Phase 7 can start with T82, T83 and T85 before
 `dhmconnect` exists. Phase 8 needs T83 and T85. Phase 11 is independent of phases 7–10 (it builds only on
@@ -418,6 +418,15 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
     - result: feasible / feasible with conditions / not feasible, with the numbers, in `PROGRAM_LOADING.md` §6 and
       the WORKLOG; T165 starts only if feasible.
 
+- [ ] T218: Golden base: GB-products and GB-analysis, regression tests in all repositories (follow-up of T216 / T217) [phase: B]
+  - Priority: medium
+  - Size: L
+  - Depends on: GP-01 printed and captured (lab, M1), reference heights (D7), OffAxisHolo / MIRA tooling
+  - Done when: GB-raw exported for 20x and 63x; OffAxisHolo writes GB-products from GB-raw with a fixed software state
+    (`.npz` + JSON); MIRA writes GB-analysis (Δn, regression, Bland-Altman, ICC, noise against N); the maintainer
+    approves; the manifest is built (`golden_base build`); regression tests in OffAxisHolo, MIRA, DHMConnect and here
+    read `GOLDEN_BASE_ROOT` and skip without it (tolerances in `_system/DATENBEDARF_UND_GOLDEN_BASE_2026-12-06.md` §5).
+
 - [ ] T165: Align the task-2 parameters with task 1 and run the base programs of an experiment on task 2 (maintainer request 2026-11-26) [phase: B]
   - Decided 2026-12-06 (maintainer): yes, change the task-2 parameters to the task-1 values with a backup of the
     parameter file first; amended the same day: **only after the controller-side feasibility check T215**
@@ -580,6 +589,8 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
 
 
 ## Done
+- [x] T216: Golden Print GP-01 and golden base tooling — 2026-12-06 — `mains/Experiments/golden_base/gp01.py` (S1 ×3, S2, S3 placeholder until the publication design (D1), S4, S5, optional S6; IFOV height maps on a 1 µm socket; 4 × 4 checkerboard with background cells; DHM 32 frames before / after; 20x × 3; lab run refused until the LP4 parameters are entered; dry run 63x: 7 structures, estimated 22 min); `storage/golden_base.py` (manifest build / verify with SHA-256, never rebuilt; `export_raw` to lossless TIFF + JSON); guide `docs/guides/GOLDEN_BASE.md` — commits: `45baf53`, `c95e82f`, `0e39df6`, `5122816`.
+- [x] T217: Golden base capture protocols B–F — 2026-12-06 — `mains/Experiments/golden_base/gb_campaign.py` on the reopened GP-01 experiment (C z stack, D 9 positions × 3, E offsets with camera, F dark / flat after confirmation, B developed with an operator shift), `gb_campaign.jsonl`, protocol labels in the GB-raw sidecars; dry run of all protocols — commits: `d0d40c9`, `7ae3758`, `868ff92`. Lab run: M1 (maintainer).
 - [x] T214: Stitched IFOV_off printing, remaining parts (follow-up of T203) — 2026-12-06 — slicer structures stitched as decided by the maintainer: `stitching/slicer_tiles.StitchedSlicerStructure` lays a grid of printable-field cells (S2, with or without the DHM) over any sliced input (PNG height map, STL, other meshes), cuts every layer at the grid lines (hard cut, length kept, nothing twice) and yields one program per (layer, tile) in layer-first snake order with the tile move in its header (split and continuation stay at the right tile); `StructureSpec(STITCHING)` with SLICER; earlier parts: layer capture after the last tile, time estimate, golden program — commits: `43a76ab`, `703e478`, `e6988ab`, `28fcc97`.
 - [x] T213: Run the galvo ↔ stage calibration as one automated step (follow-up of T202) — 2026-12-06 — calibration print and evaluation (`5bfc061`, `6217598`) plus the 2 × 2 vernier check: `stitching/vernier_check.py` (eight verniers at the inner borders, identity print = "before", calibrated print = "after"), `Experiment.evaluate_vernier_check()` measures the border offsets with the in-situ camera fit (no camera sign convention) into `/calibration/galvo_vernier`; lab script `mains/lab_checks/galvo_stage_check.py` (maintainer: becomes a lab check, fully programmed beforehand; the print itself is T204) — commits: `2d81928`, `1727973`, `77c0493`, `689b788`.
 - [x] T203: Stitched IFOV_off printing (follow-up of T201) — 2026-12-06 — height-function structures (`fe81b9e`, `edd6235`, `25ce565`, `08b97fa`) and slicer structures (T214) as `StructureType.STITCHING`; restart behaviour confirmed by the maintainer 2026-12-06 (a changed calibration only warns, a started structure keeps its built transform); lab check T204.
