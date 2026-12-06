@@ -4263,3 +4263,12 @@ Format and rules: see "Work log (mandatory)" in CLAUDE.md.
 - **Tests:** new tests 23 passed, 1 skipped (real golden base); full suite without slow tests: 1030 passed, 15 skipped
 - **Commits:** `45baf53`, `c95e82f`, `0e39df6`, `5122816`, `d0d40c9`, `7ae3758`, `868ff92`
 - **Follow-ups:** T218; S3 design from the publication data (D1); LP4 parameters into GP-01
+
+### 2026-12-06 19:04 CET — [T167, T107] Work order of the lab day; T107 service status
+- **Status:** partial (T167: work order done; questions, dummy support, script and guide open)
+- **Changes:**
+  - `docs/design/LAB_DAY_T167.md` (new): blocks A (T69) and B1–B4 (program types), questions, evaluation
+  - `TODO.md`: T167 status; T107 status (DHMConnect DL-B20 `preview.focus_sweep` is available)
+- **Tests:** none (documentation)
+- **Commits:** `c28f436` docs(design): add the work order of the lab day T167 [T167]
+- **Follow-ups:** answer §3 of the work order from the A3200 help (lab PC), then the script
