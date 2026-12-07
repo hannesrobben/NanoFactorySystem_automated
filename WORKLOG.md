@@ -4272,3 +4272,35 @@ Format and rules: see "Work log (mandatory)" in CLAUDE.md.
 - **Tests:** none (documentation)
 - **Commits:** `c28f436` docs(design): add the work order of the lab day T167 [T167]
 - **Follow-ups:** answer §3 of the work order from the A3200 help (lab PC), then the script
+
+### 2026-12-04 21:44 CET — [T184] PNG height maps with the fast moves on y only
+- **Status:** done
+- **Changes:**
+  - `mains/main_PNG.py`: setting `HATCHING_DIRECTION` (default `HatchingDirection.X`: lines along y, stepped along x), `ALTERNATING_HATCH` default `False` (the alternation put the fast moves of every second layer on x); maintainer request because of problems with the X axis
+  - `test/integration/test_main_png.py`: new test, every raster line of every layer (socket and structure) runs along y with the defaults
+  - `test/README.md`: entry of `test_main_png.py` extended
+  - `TODO.md`: T184 to Done, new T183 in Open (phase B, phase table updated)
+- **Tests:** `python -m pytest test/integration/test_main_png.py`: 8 passed; the full suite was not run (only the script and its test changed)
+- **Commits:** `f12f9f6` feat(mains): print PNG height maps with the fast moves on y only [T184], plus the docs(todo) commit of this entry
+- **Follow-ups:** T183 (found during T184): `Rectangle2D` swaps x and y and uses the opposite meaning of `HatchingDirection`
+
+### 2026-12-04 22:26 CET — [T185] Set the zMax safety limit in main_PNG.py
+- **Status:** done
+- **Changes:**
+  - `mains/main_PNG.py`: setting `Z_MAX_UM` (default `None`: objective default, Zeiss 63x 25480 µm), passed to `ExperimentSpec` as `z_max_um`; maintainer request because the PNG print stopped at zMax
+  - `TODO.md`: T185 to Done
+- **Tests:** `python main_PNG.py --help` and a parse check of the script; no pytest run (only a script setting whose default keeps the old behaviour)
+- **Commits:** `8237686` feat(mains): let main_PNG.py set the zMax safety limit [T185], plus the docs(todo) commit of this entry
+- **Follow-ups:** none
+
+### 2026-12-05 11:27 CET — [T186] Library loader refused the first part after the plane fit
+- **Status:** done
+- **Changes:**
+  - `nanofactorysystem/devices/aerotech/loader.py`: `ProgramRunner.run` stops its task before the first part; the z-line program of the plane fit (kept on task 1, T135) made `A3200ProgramAssociate` fail on the lab PC (2026-12-04, `corner_tr` of `DOE_circle_V3-A_20261204-2233`)
+  - `nanofactorysystem/backends/dummy/loader.py`: `DummyLoader.associate` refuses on a task that is not idle, with the controller's message (reproduced the lab failure in `test_library_loader_prints_every_layer_on_task_1` before the fix)
+  - `test/devices/test_program_loader.py`: new test, a program left on task 1 (program_complete) is stopped before the first part
+  - `test/README.md`: entry of `test_program_loader.py` extended
+  - `TODO.md`: T186 to Done, new T187 in Open
+- **Tests:** `python -m pytest`: 795 passed, 15 skipped (30 min); the new test fails without the fix
+- **Commits:** `fa53b32` fix(loader): stop task 1 before the first library part is associated [T186], plus the docs(todo) commit of this entry
+- **Follow-ups:** T187 (found during T186): a restart refuses a layer that never started when its body switches the laser gate; the lab experiment is restarted with `--from-start` (nothing was exposed)

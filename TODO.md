@@ -44,7 +44,7 @@ with an evaluation after every layer capture; a camera live feed; a core that a 
 | 10 | Core ready for a GUI | T96, T97, T183–T188, T200 | T185 waits for the result of T183; axis rule below |
 | 11 | Standard test prints (PTD-01), **priority** (decision D7 of `TEST_PRINT_PTD01.md`) | T136–T161, T163 (done; T148/T149 open), T162 (in progress, T164), T164 | T148 before T149 |
 | 12 | System GUI version 0 (F15) | T191–T199 | T191 approved by the maintainer; needs T97, T184, T186 and OffAxisHolo L10 (`nfqt`) |
-| B | Backlog (from T19 `todo_notes.md`, lab checks, follow-ups) | T67, T69, T109, T111, T112, T114, T215 → T165, T218, T166, T167; maintainer requests of 2026-12-02: T201–T204 (high), T206 (in progress); T207, T208 | T201 approved before T203 |
+| B | Backlog (from T19 `todo_notes.md`, lab checks, follow-ups) | T67, T69, T109, T111, T112, T114, T215 → T165, T218, T166, T167, T219, T223; maintainer requests of 2026-12-02: T201–T204 (high), T206 (in progress); T207, T208 | T201 approved before T203 |
 
 Phases 6, 9 and 10 are independent of each other. Phase 7 can start with T82, T83 and T85 before
 `dhmconnect` exists. Phase 8 needs T83 and T85. Phase 11 is independent of phases 7–10 (it builds only on
@@ -480,6 +480,37 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
     after the calibration of T202; every problem found is a new todo `(found during T204)`.
   - Ready 2026-12-06: `mains/lab_checks/galvo_stage_check.py` prints the calibration grid and the uncalibrated vernier check, writes the calibration file, then prints the calibrated vernier check and prints the border offsets before / after (also read the verniers under the microscope: offset = index × pitch / divisions). Afterwards a stitched slicer structure (T214) across 2 × 2 tiles.
 
+- [ ] T223: A restart refuses a layer that never started when its body switches the laser gate (found during T222) [phase: B]
+  - ID: Committed online as T187; renumbered at the merge of 2026-12-07 because T187 was taken locally.
+  - Priority: medium
+  - Size: S
+  - Depends on: –
+  - Background: when the first part of a layer fails before it starts (e.g. the associate failure of T222), the
+    stored stop is layer line 0 and nothing was exposed. `_failed_layer_stops` still plans a continuation with
+    `plan_from_stop`, which refuses layers whose body switches the laser gate (corner markers), so
+    `restart_experiment.py` stops and asks for `--from-start` although printing the layer from its start is safe.
+  - Done when:
+    - a failed layer whose every recorded run never started (stop 0, no journal start) is printed from its start
+      by a normal restart, without `--from-start`; a layer with an exposed part keeps today's behaviour;
+    - test on the dummy backend with a corner layer that fails before its first part starts.
+
+- [ ] T219: `Rectangle2D` swaps x and y and draws its lines along the hatching axis (found during T220) [phase: B]
+  - ID: Committed online as T183; renumbered at the merge of 2026-12-07 because T183 was taken locally.
+  - Priority: medium
+  - Size: S
+  - Depends on: –
+  - Background: in `aerobasic/programs/drawings/lines.py` `Rectangle2D.iterate_layers`, `HatchingDirection.X`
+    builds `XLines` (lines along X) but passes `bottom_left.X + i·hatch` as their `y` and starts the lines at
+    `bottom_left.Y`; `Y` builds `YLines` with the same swap. A rectangle whose center is not on the diagonal
+    x = y is drawn at the wrong place, and the meaning of `HatchingDirection` is the opposite of the IFOV
+    structures and `HeightMap_IFOV` (there `X` = lines along y, stepped along x). `Rectangle3D` and the
+    structures built on it (`DOE.py`, `gratings.py`, `height_function_structures_fixed.py`) inherit it.
+  - Done when:
+    - `Rectangle2D` draws its lines inside its own bounds for any center (test with a center off the diagonal);
+    - `HatchingDirection` means the step direction in `Rectangle2D` as in the IFOV structures (documented at the
+      enum), or the maintainer decided to keep the stage convention and the enum docstring names both;
+    - golden programs that change are re-recorded with the reason in WORKLOG.md.
+
 ## In Progress
 <!-- Claude Code moves a todo here when starting work. -->
 - [ ] T200: Record the GUI decisions GUI-E1–E11 in the master plan [phase: 10]
@@ -639,6 +670,9 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
 - [x] T190: `fresnel_lens` derives the zone height from wavelength and index contrast (D11 of the review of 2026-12-02) — 2026-12-02 — `fresnel_zone_height()`, `HeightFunctions.fresnel_lens_from_index()`, `FresnelLens(n_structure=, n_surround=)` derives the height; the old signature warns above 1 % deviation when the indices are given; test: 2π step at 29 zone boundaries within 1e-6 rad; golden files unchanged. — commits: `9033dc4`
 - [x] T179: Continue a stopped layer behind its stop also with the library loader (found during T178) — 2026-12-02 — already implemented with T129 (`97c6f16`): `ProgramRunError` carries part and last line, `_print_layers_with_library` continues behind the stop in the run and on restart; tests `test_library_loader_continues_a_layer_that_ends_early_in_the_same_run`, `test_library_loader_restart_continues_behind_the_stop`; closed in the todo review of 2026-12-02. — commits: `97c6f16`
 - [x] T205: The interface search always ends on a hit (maintainer request 2026-12-02, safety) — 2026-12-02 — `Locator` exposes the resolved range once more and reports it only after a hit; a miss / ambiguous result reopens the search (range / beta²), after `confirmRetries` (default 3) `LayerDetectionError`; result keys `confirmed`, `confirmExposure`, `confirmRetries`. The coarse `Scanner` reports no position, so the rule lives in the locator; no golden log contains a layer detection. Lab check: `_system/LAB_PC_CHECKS.md` A9.1. — commits: `f38982a`
+- [x] T222: The library loader could not start after the plane fit: the z-line program stayed associated with task 1 (lab 2026-12-04) — 2026-12-05 — `ProgramRunner.run` stops the task before the first part (as between parts); the dummy loader now refuses to associate on a task that is not idle, like the controller. — commits: `fa53b32` (committed online as T186; renumbered at the merge of 2026-12-07 because T186 was taken locally)
+- [x] T221: Set the zMax safety limit in `main_PNG.py` (maintainer request 2026-12-04: the print stopped at zMax) — 2026-12-04 — setting `Z_MAX_UM` is passed to `ExperimentSpec(z_max_um=)`; `None` keeps the objective default (Zeiss 63x: 25480 µm). — commits: `8237686` (committed online as T185; renumbered at the merge of 2026-12-07 because T185 was taken locally)
+- [x] T220: Print PNG height maps with the fast moves on y only (maintainer request 2026-12-04) — 2026-12-04 — `main_PNG.py` has the setting `HATCHING_DIRECTION` (default `HatchingDirection.X`: lines along y, x only steps) and `ALTERNATING_HATCH` is off by default, so no layer puts its fast moves on the X axis; test checks every raster line. — commits: `f12f9f6` (committed online as T184; renumbered at the merge of 2026-12-07 because T184 was taken locally)
 - [x] T182: A restart after a crash or Ctrl+C printed the running layer from its start (found during T129) — 2026-11-30 — print journal `print_journal.jsonl` (start/end of every part, fsync'ed) for both loaders; Ctrl+C stops the running part; the restart treats a part without a known end as printed up to its end and continues behind it (gap possible, never double). Open lab question: does `ProgramLineNumber` survive `PROGRAM STOP`? — commits: `d4d71ba`, `a6809ad`
 - [x] T181: `early_end_probe.py` left its program added and failed while task 1 still ran (found during T153) — 2026-11-30 — Ctrl+C stops and removes the probe, a probe does not start while task 1 runs, `--from-line` behind the end of a part is a clear error, `--from-fraction`, `controller_health.py --remove-program NAME`. — commits: `f83f13e`, `dcb3167`
 - [x] T129: Load layer programs through the A3200 C library instead of `PROGRAM LOAD` over ASCII (found during T125) — 2026-11-30 — lab session 3b passed (runner 4 × 100k, P5 3 × 200k lines of layer 68 on task 1 to the last line, gaps 0.31–0.36 s); the library loader is the default (`program_loader="ascii"` and `restart_experiment.py --loader ascii` stay), with the T178 continuation behind a stop. — commits: `7a53769`, `97c6f16`, `b758059`

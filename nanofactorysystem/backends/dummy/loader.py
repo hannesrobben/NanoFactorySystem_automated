@@ -75,14 +75,21 @@ class DummyLoader:
         Raises
         ------
         TaskFailedError
-            If no program of that name is added.
+            If no program of that name is added, or if the task is not idle: like the real controller,
+            which refuses while another program (e.g. the z-line program of the plane fit, loaded with
+            ``PROGRAM LOAD``) is still associated with the task (lab 2026-12-04, T186).
         """
 
         path = self.transport.loaded_programs.get(Path(name).name.lower())
-        self.world.calllog.record("loader", "associate", (task_id, name), {"ok": path is not None},
+        busy = self.world.task(task_id).state != TaskState.idle.value
+        self.world.calllog.record("loader", "associate", (task_id, name), {"ok": path is not None and not busy},
                                   self.world.clock.now)
         if path is None:
             raise TaskFailedError(f"A3200ProgramAssociate({task_id}, {name}) failed: program not added")
+        if busy:
+            raise TaskFailedError(f"A3200ProgramAssociate({task_id}, {name}) failed: An error occurred loading a "
+                                  f"program: The program cannot be associated because a program is already "
+                                  f"associated with the specified task.")
         self.transport._program_load(task_id, path, True)
 
     def start(self, task_id: int) -> None:

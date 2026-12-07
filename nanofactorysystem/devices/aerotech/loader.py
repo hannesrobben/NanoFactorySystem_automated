@@ -462,6 +462,13 @@ class ProgramRunner:
             raise error
         running: list = []  # (key, part) of the part started last and not ended yet (T182)
         try:
+            # A program loaded on the task before (the z-line program of the plane fit stays on task 1, T135)
+            # makes A3200ProgramAssociate fail; the stop frees the task, as between two parts (T186)
+            try:
+                self.loader.stop(task_id)
+            except AerotechError as error:
+                raise fail(f"Could not stop task {task_id} before the first part: {error}", queue[0][0],
+                           queue[0][1]) from error
             begin_add(0)
             for index, (key, part, item_done) in enumerate(queue):
                 exec_path = upcoming

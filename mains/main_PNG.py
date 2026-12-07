@@ -80,10 +80,20 @@ SUBSTRATE_DEPTH_UM = 1.0  # the socket starts this far inside the substrate (adh
 ADAPTIVE_SLICING = (
     False  # True: every distinct height of the image is hit exactly (multi-level DOEs)
 )
-ALTERNATING_HATCH = True  # turn the raster lines by 90° from layer to layer
+HATCHING_DIRECTION = HatchingDirection.X
+# Step direction of the raster lines (socket and structure): X = lines along y, stepped along x
+# (the fast exposure moves run on y, x only steps by the line distance); Y = lines along x,
+# stepped along y.
+ALTERNATING_HATCH = False
+# True: turn the raster lines by 90° from layer to layer (every second layer then has its fast
+# moves on the other axis); False: every layer uses HATCHING_DIRECTION
 CENTER: Optional[Point2D] = Point2D(
-    0, 19000  # absolute stage position (µm); None: center of the resin drop
+    0, 25000  # absolute stage position (µm); None: center of the resin drop
 )
+Z_MAX_UM: Optional[float] = 25800
+# Highest absolute z (µm) the controller may move to (safety limit zMax); None: the objective
+# default from experiment_spec.OBJECTIVE_DEFAULTS (Zeiss 20x: 24550, Zeiss 63x: 25480).
+# Raise it carefully: too high a value lets the objective touch the sample.
 CAMERA_CAPTURE = False  # camera image after every layer
 OVERVIEW_CAPTURE = True  # stitched camera mosaic of the area before and after printing
 MARGIN_AROUND_UM = 1000.0  # free space around the image inside the experiment area
@@ -94,7 +104,7 @@ SHOW_PLOTS = (
     False  # preview and layout windows (must be closed to continue); False: none,
 )
 # experiment.png is written into the folder anyway
-SUBSTRATE_LABEL: Optional[str] = "DOE_circle_V2"
+SUBSTRATE_LABEL: Optional[str] = "DOE_circle_V3"
 # Substrate (folder below dataRoot of the user in ~/nanofactory.json) the experiment is entered
 # into: created if new, otherwise the experiment is added and checked for overlap with the
 # experiments already on it; substrate_layout.json/.png are updated.
@@ -123,7 +133,7 @@ def structure() -> HeightMap_IFOV:
         adaptive_slicing=ADAPTIVE_SLICING,
         power=POWER_MW,
         objective=settings.OBJECTIVE,
-        hatching_direction=HatchingDirection.Y,
+        hatching_direction=HATCHING_DIRECTION,
         alternating_hatch=ALTERNATING_HATCH,
     )
 
@@ -163,6 +173,7 @@ def experiment_spec(height_map: HeightMap_IFOV) -> ExperimentSpec:
         structure_size_um=max(width, length) + MARGIN_AROUND_UM,
         setup="IFOV_on",
         plane_fit_mode=PlaneFitMode.CORNERS,
+        z_max_um=Z_MAX_UM,
         dhm_usage=False,
         camera_capture=CAMERA_CAPTURE,
         overview_capture=OVERVIEW_CAPTURE,
