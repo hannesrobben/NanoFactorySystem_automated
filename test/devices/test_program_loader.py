@@ -4,6 +4,7 @@ from pathlib import Path
 import pytest
 
 from nanofactorysystem.aerobasic.ascii import AerotechAsciiInterface, TaskFailedError
+from nanofactorysystem.aerobasic.constants.tasks import TaskState
 from nanofactorysystem.backends.dummy import FakeA3200Transport, SimulatedWorld
 from nanofactorysystem.backends.dummy.loader import DummyLoader
 from nanofactorysystem.devices.aerotech import loader as loader_module
@@ -90,6 +91,23 @@ def test_parts_run_on_task_1_with_add_ahead(tmp_path, transport, api, world, low
     assert not list((tmp_path / "exec").iterdir())
     runs = world.calllog.filter(device="program")
     assert len(runs) == 6 and all(run.result["not_simulated"] == 0 for run in runs)
+
+
+def test_a_program_left_on_task_1_is_stopped_before_the_first_part(tmp_path, transport, api, world,
+                                                                     low_memory_use):
+    # T222 (lab 2026-12-04): the z-line program of the plane fit stays associated with task 1
+    # (program_complete); A3200ProgramAssociate refuses until the task is stopped
+    zline = tmp_path / "__zline__.pgm"
+    zline.write_text("DWELL 0.1\n")
+    transport._program_load(1, str(zline), True)
+    transport._program_start(1)
+    assert world.task(1).state == TaskState.program_complete.value
+    items = layer_parts(tmp_path, n_layers=1, n_parts=2)
+
+    runner(transport, api, tmp_path).run(items)
+
+    assert [c.result["ok"] for c in world.calllog.filter(device="loader", call="associate")] == [True, True]
+    assert len([r for r in world.calllog.filter(device="program") if "nfs_" in r.call]) == 2
 
 
 def test_next_part_is_compiled_while_the_current_one_runs(tmp_path, transport, api, world, low_memory_use):

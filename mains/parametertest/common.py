@@ -36,12 +36,13 @@ HERE = Path(__file__).resolve().parent
 USER = "Hannes"                                      # user key "user:<name>" of ~/nanofactory.json
 OBJECTIVE = "Zeiss 63x"                              # IFOV setup and fixed writing speed of the 63x
 SETUP = "IFOV_on"
-RESIN = "IP-DIP2"                                     # LAB: registry name of the resin
+RESIN = "IP-S"                                     # LAB: registry name of the resin
 INPUTS_FILE = HERE / f"parameter_tests_{RESIN}.json"  # material start file (one per material)
 # LAB: edges of the resin drop measured with the camera: right, left, near, far (as in T113)
 # RESIN_EDGES = [[-2500, 17000], [-100, 27000], [5300, 21100], [-6000, 22000]]
-RESIN_EDGES = [[5700, 19000], [-3200, 22100], [2600, 14200], [200, 25800]]
-SUBSTRATE_LABEL: Optional[str] = "IP_DIP2_test"          # None: the next free label of the user
+RESIN_EDGES = [[-850, 26500], [-4750, 21600], [6200, 18000], [0, 16000]]
+   
+SUBSTRATE_LABEL: Optional[str] = "IP_S_Parametertest"          # None: the next free label of the user
 CORNER_POWER_MW = 0.7                                # corners and QR code (as in T113)
 # Reduced corner markers with QR code (D2) and a margin that keeps the markers out of the grid: the QR code
 # (140 µm, centred on the upper edge of the rectangle) reaches 70 µm inside; maintainer requirement
@@ -55,6 +56,9 @@ ASK_EACH_STEP = False                                 # confirm plane fit and pr
 ASK_BETWEEN = False                                   # confirm before starting the next experiment
 SHOW_PLOTS = False                                    # layout plot windows (must be closed to continue)
 SKIP_CORNER = True                                        # skip the corner markers and QR code (for dry runs)
+
+CAMERA_CAPTURE = False  # capture the camera image of every structre 
+OVERVIEW_CAPTURE = True  # capture the overview image of the whole experiment
 
 # LAB: centre of every experiment (columns 800 µm apart, rows 900 µm; checked by check_layout)
 # _COLUMNS = [-2800, -2000, -1200, -400, 400, 1200, 2000, 2800]
@@ -128,7 +132,7 @@ def _spec(name: str, test: str, tags: list, center: Point2D, grid: tuple, struct
         grid=grid, structure_size_um=structure_size_um, padding_um=padding_um, margin_um=MARGIN_UM,
         skip_corner=SKIP_CORNER, corner=FIELD_CORNER, structures=structures, program_source=ProgramSource.DRAWING,
         setup=SETUP, default_power_mw=CORNER_POWER_MW, plane_fit_mode=PlaneFitMode.CORNERS, dhm_usage=False,
-        camera_capture=True, overview_capture=True, materials={"resin": RESIN}, layer_overhead_s=5.0,
+        camera_capture=CAMERA_CAPTURE, overview_capture=OVERVIEW_CAPTURE, materials={"resin": RESIN}, layer_overhead_s=5.0,
         sys_args=_sys_args(name))
     check_marker_clearance(spec)
     return spec

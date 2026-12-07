@@ -8,6 +8,7 @@ import cv2
 import numpy as np
 import pytest
 
+from nanofactorysystem.aerobasic.programs.drawings.lines import HatchingDirection
 from nanofactorysystem.devices.coordinate_system import Point2D
 from nanofactorysystem.experiment import StructureType
 from nanofactorysystem.resin_drop import ellipse_through
@@ -44,6 +45,18 @@ def test_structure_from_the_image_settings(main_png):
     assert height_map.center.Z == -main_png.SUBSTRATE_DEPTH_UM
     assert height_map.objective == main_png.settings.OBJECTIVE
     assert height_map.png_sha256 is not None
+
+
+def test_default_hatching_keeps_the_fast_moves_on_y(main_png):
+    # T220: lines along y in every layer (socket and structure), x only steps between lines
+    height_map = main_png.structure()
+    assert height_map.hatching_direction == HatchingDirection.X
+    assert not height_map.alternating_hatch
+    directions = height_map._directions()
+    for kind, _, mask in height_map.layers():
+        segments = height_map.raster_segments(mask, next(directions), height_map._layer_hatch(kind))
+        assert segments
+        assert all(start.X == end.X and start.Y != end.Y for start, end in segments)
 
 
 def test_spec_is_one_ifov_structure_in_the_drop_center(main_png, monkeypatch):
