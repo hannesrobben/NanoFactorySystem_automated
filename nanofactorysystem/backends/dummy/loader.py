@@ -77,7 +77,7 @@ class DummyLoader:
         TaskFailedError
             If no program of that name is added, or if the task is not idle: like the real controller,
             which refuses while another program (e.g. the z-line program of the plane fit, loaded with
-            ``PROGRAM LOAD``) is still associated with the task (lab 2026-12-04, T186).
+            ``PROGRAM LOAD``) is still associated with the task (lab 2026-12-04, T222).
         """
 
         path = self.transport.loaded_programs.get(Path(name).name.lower())

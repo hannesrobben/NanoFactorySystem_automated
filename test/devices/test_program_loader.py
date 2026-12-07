@@ -95,7 +95,7 @@ def test_parts_run_on_task_1_with_add_ahead(tmp_path, transport, api, world, low
 
 def test_a_program_left_on_task_1_is_stopped_before_the_first_part(tmp_path, transport, api, world,
                                                                      low_memory_use):
-    # T186 (lab 2026-12-04): the z-line program of the plane fit stays associated with task 1
+    # T222 (lab 2026-12-04): the z-line program of the plane fit stays associated with task 1
     # (program_complete); A3200ProgramAssociate refuses until the task is stopped
     zline = tmp_path / "__zline__.pgm"
     zline.write_text("DWELL 0.1\n")

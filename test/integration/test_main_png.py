@@ -48,7 +48,7 @@ def test_structure_from_the_image_settings(main_png):
 
 
 def test_default_hatching_keeps_the_fast_moves_on_y(main_png):
-    # T184: lines along y in every layer (socket and structure), x only steps between lines
+    # T220: lines along y in every layer (socket and structure), x only steps between lines
     height_map = main_png.structure()
     assert height_map.hatching_direction == HatchingDirection.X
     assert not height_map.alternating_hatch

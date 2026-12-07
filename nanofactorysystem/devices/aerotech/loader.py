@@ -463,7 +463,7 @@ class ProgramRunner:
         running: list = []  # (key, part) of the part started last and not ended yet (T182)
         try:
             # A program loaded on the task before (the z-line program of the plane fit stays on task 1, T135)
-            # makes A3200ProgramAssociate fail; the stop frees the task, as between two parts (T186)
+            # makes A3200ProgramAssociate fail; the stop frees the task, as between two parts (T222)
             try:
                 self.loader.stop(task_id)
             except AerotechError as error:
