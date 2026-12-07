@@ -4304,3 +4304,13 @@ Format and rules: see "Work log (mandatory)" in CLAUDE.md.
 - **Tests:** `python -m pytest`: 795 passed, 15 skipped (30 min); the new test fails without the fix
 - **Commits:** `fa53b32` fix(loader): stop task 1 before the first library part is associated [T186], plus the docs(todo) commit of this entry
 - **Follow-ups:** T187 (found during T186): a restart refuses a layer that never started when its body switches the laser gate; the lab experiment is restarted with `--from-start` (nothing was exposed)
+
+### 2026-12-07 08:03 CET — [T219–T223] Merge of the online changes and renumbering of their IDs
+- **Status:** done
+- **Changes:**
+  - merge of `origin/main_HR` (12 commits of 2026-12-04/05: `main_PNG.py` raster along y and zMax, library loader stops task 1 before the first part, parameter test file IP-S, `Rectangle2D` bug and never-started-layer restart as open todos); code merged without conflicts
+  - `TODO.md`: online IDs renumbered, because they were taken locally: T183 → T219, T184 → T220, T185 → T221, T186 → T222, T187 → T223 (note in each entry); the WORKLOG entries above of 2026-12-04 21:44, 22:26 and 2026-12-05 11:27 and the online commit subjects keep the old IDs
+  - `nanofactorysystem/devices/aerotech/loader.py`, `nanofactorysystem/backends/dummy/loader.py`, `test/devices/test_program_loader.py`, `test/integration/test_main_png.py`, `test/README.md`: references to the new IDs
+- **Tests:** see the merge check below
+- **Commits:** `8ef78e0` Merge origin/main_HR …, `05179f2` docs: point the online T184 / T186 references to their new IDs [T220, T222]
+- **Follow-ups:** none
