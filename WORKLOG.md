@@ -4314,3 +4314,14 @@ Format and rules: see "Work log (mandatory)" in CLAUDE.md.
 - **Tests:** see the merge check below
 - **Commits:** `8ef78e0` Merge origin/main_HR …, `05179f2` docs: point the online T184 / T186 references to their new IDs [T220, T222]
 - **Follow-ups:** none
+
+### 2026-12-09 19:15 CET — [T225] Device-panel GUI tests errored on `from test.conftest import`
+- **Status:** done
+- **Changes:**
+  - `test/conftest.py`: new fixture `dummy_system_factory` (function that builds the `System` of user `Test` on the dummy backend; the GUI worker owns and closes it)
+  - `test/gui/test_panel_devices.py`: fixture `connected` uses it instead of `from test.conftest import TEST_USER_KEY, dummy_sys_args`
+  - `TODO.md`: T225 (new, found during the GUI acceptance test of 2026-12-09) → Done
+  - `WORKLOG.md`: this entry
+- **Tests:** `test/gui` 26 passed, 2 skipped (`zmq`; embedded views need `offaxisholo.gui`, `mira.gui`, `dhmconnect`); `test/test_conftest.py` passed. Before: 3 errors at setup (`ModuleNotFoundError: No module named 'test.conftest'`) in the baseline run (1020 passed, 21 skipped, 3 errors). Cause: `test/` has no `__init__.py`, so `test` is the standard-library package of CPython from python.org
+- **Commits:** `c3d32d7` fix(test): build the device-panel system through a conftest fixture [T225]; this `docs(todo)` commit
+- **Follow-ups:** none
