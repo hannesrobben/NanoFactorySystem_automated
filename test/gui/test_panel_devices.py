@@ -97,8 +97,12 @@ def test_window_connects_dummy_devices_and_locks_the_run(qtbot, tmp_path):
     qtbot.waitUntil(lambda: win.backend == "DUMMY", timeout=20000)
     assert "backend DUMMY" in win.header_label.text()
     qtbot.waitUntil(lambda: win.devices.positions != {}, timeout=10000)
+    assert win.devices.position_labels["x"].text() != "–" and win.devices.stage_box.isEnabled()
     win.run_ws.edges_edit.setText("5720, 22330; -3333, 22420; 1660, 17212; 1200, 27190")
     assert not win.run_ws.start()  # no spec, and the devices are connected
     win.disconnect_devices()
     qtbot.waitUntil(lambda: win.backend == "disconnected", timeout=20000)
+    qtbot.waitUntil(lambda: not win.devices.stage_box.isEnabled(), timeout=5000)
+    # no stale positions after disconnecting (T229 a)
+    assert win.devices.positions == {} and win.devices.position_labels["x"].text() == "–"
     win.close()

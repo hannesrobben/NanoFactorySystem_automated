@@ -115,10 +115,14 @@ class DevicePanel(QWidget):
     def update_enabled(self) -> None:
         """Grey out stage and laser controls while the devices are disconnected.
 
-        LASER OFF stays enabled. The guards of every action still apply; this only shows
+        The stage positions are cleared then, so no old values remain on screen. LASER OFF stays enabled. The guards of every action still apply; this only shows
         the operator what can be used.
         """
         connected = self.worker.connected
+        if not connected and self.positions:  # no stale positions after a disconnect
+            self.positions = {}
+            for label in self.position_labels.values():
+                label.setText("–")
         self.stage_box.setEnabled(connected)
         for widget in (self.power_box, self.power_button, self.laser_on_button):
             widget.setEnabled(connected)
