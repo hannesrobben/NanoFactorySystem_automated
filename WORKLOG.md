@@ -4314,3 +4314,16 @@ Format and rules: see "Work log (mandatory)" in CLAUDE.md.
 - **Tests:** see the merge check below
 - **Commits:** `8ef78e0` Merge origin/main_HR …, `05179f2` docs: point the online T184 / T186 references to their new IDs [T220, T222]
 - **Follow-ups:** none
+
+### 2026-12-09 23:07 CET — [T226, T224] HollowRectangle fix and HollowRect chain
+- **Status:** done
+- **Changes:**
+  - `nanofactorysystem/aerobasic/programs/drawings/hollow_structure.py`: `HollowLayer`, `hollow_rect_layer_plan`, rewritten `HollowRectangle` (one program per layer, explicit z, no z gap, floor / ceiling with `XLines` / `YLines`, optional gap and side opening, `total_height` and the plot fixed) (T226)
+  - `test/test_aerobasic/test_drawings/test_hollow_structure.py` (new): 15 tests (T226)
+  - `mains/Experiments/hollow_rect/chain_hollow_rect.py` (new): chain reference / gap / side opening (T224)
+  - `test/integration/test_hollow_rect_chain.py` (new): 8 tests incl. a slow dry run (T224)
+  - `docs/guides/HOLLOW_RECT_CHAIN.md` (new), `test/README.md`: guide and test rows
+  - `TODO.md`: T224, T226 to Done
+- **Tests:** new tests 15 + 8 passed; `test/test_aerobasic`, `test/golden`, `test/integration`, `test/test_experiment_spec_json.py` without slow: 241 passed (golden files unchanged). `--layout`: three areas, no overlap, inside the drop. `--dry-run` of the whole chain on the dummy backend: three experiments `finished`, 9 NORMAL structures each, estimated printing time 81.5 / 75.8 / 81.5 min (238.8 min; plane fit and overviews on top). Toolpath plots of the three variants checked visually. The old script `old_experiment/DHM_tomography/hollow_rect_first_print_63xobj.py` (unchanged) builds its specs with the corrected class.
+- **Commits:** `9f0c43e` fix(drawings): compute the HollowRectangle layers from one plan [T226]; `57b0abf` feat(experiments): add the HollowRect chain of three experiments [T224]; `1ded9ae` docs(guides): describe the HollowRect chain and its tests [T224]
+- **Follow-ups:** lab block LP12 / A9.16 (positions, print, SEM); the DHM layer captures (10 per layer, as in 2026-04) are switchable with `LAYER_CAPTURES`; data of the HollowRect print of 2026-04 do not show the intended structure.
