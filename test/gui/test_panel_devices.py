@@ -26,6 +26,7 @@ def _panel(qtbot, worker, *, answer=True, running=False):
 def test_moves_need_confirmation_and_show_reported_positions(qtbot, connected):
     worker, backend = connected
     panel, asked = _panel(qtbot, worker)
+    assert panel.stage_box.isEnabled() and panel.laser_on_button.isEnabled()
     assert panel.read_position() and worker.wait_idle()
     qtbot.waitUntil(lambda: panel.positions != {}, timeout=5000)
     start = dict(panel.positions)
@@ -73,6 +74,9 @@ def test_laser_power_on_and_off(qtbot, connected):
 def test_not_connected(qtbot):
     worker = SystemWorker()
     panel, _ = _panel(qtbot, worker)
+    # greyed out while disconnected, except LASER OFF
+    assert not panel.stage_box.isEnabled() and not panel.laser_on_button.isEnabled()
+    assert not panel.power_button.isEnabled() and panel.laser_off_button.isEnabled()
     assert not panel.jog("x", 1) and "Connect" in panel.message.text()
     panel.laser_off()
     assert "not connected" in panel.message.text()
