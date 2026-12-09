@@ -7,13 +7,9 @@ from nanofactorysystem.gui.workers import SystemWorker
 
 
 @pytest.fixture
-def connected(qtbot, test_config, dummy_backend, no_sleep):
-    from nanofactorysystem import System
-    from test.conftest import TEST_USER_KEY, dummy_sys_args  # noqa: F401 - shared helpers
-
+def connected(qtbot, dummy_system_factory, dummy_backend):
     worker = SystemWorker()
-    worker.connect_system(lambda: System(TEST_USER_KEY, "Zeiss 20x", backend=dummy_backend,
-                                         **dummy_sys_args()))
+    worker.connect_system(dummy_system_factory)
     assert worker.wait_idle()
     assert worker.connected
     yield worker, dummy_backend

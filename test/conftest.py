@@ -206,3 +206,21 @@ def dummy_system(test_config, dummy_backend, no_sleep):
     from nanofactorysystem import System
     with System(TEST_USER_KEY, "Zeiss 20x", backend=dummy_backend, **dummy_sys_args()) as system:
         yield system
+
+
+@pytest.fixture
+def dummy_system_factory(test_config, dummy_backend, no_sleep):
+    """ Function ``(objective="Zeiss 20x") -> System`` for user ``Test`` on ``dummy_backend``.
+
+    For tests that hand the construction to another owner (e.g. the GUI
+    worker thread), which also closes the system. Test modules cannot
+    import the helpers of this file: ``test`` is the name of a
+    standard-library package, so ``from test.conftest import …`` fails
+    wherever Python ships it.
+    """
+
+    from nanofactorysystem import System
+
+    def make(objective="Zeiss 20x"):
+        return System(TEST_USER_KEY, objective, backend=dummy_backend, **dummy_sys_args())
+    return make
