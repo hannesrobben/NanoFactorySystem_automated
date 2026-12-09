@@ -176,6 +176,7 @@ class RunPanel(QWidget):
                           path=simulated.workdir / "out")
             self._last_dummy_backend = simulated.backend
         self.events_list.clear()
+        self.last_error = None
         self.structures_total = len(spec.structures)
         self.structures_done = 0
         self.progress.setRange(0, max(self.structures_total, 1))
@@ -189,6 +190,8 @@ class RunPanel(QWidget):
     # -- events ------------------------------------------------------------------------------
     def _on_event(self, event: Any) -> None:
         kind = event.kind
+        if kind == "run_finished":
+            self.last_error = (event.data or {}).get("error")
         if kind == "structure_started":
             self.structure_status.emit(event.structure, "running")
             self.structures_total = event.total or self.structures_total
@@ -231,7 +234,10 @@ class RunPanel(QWidget):
         if self._dry_run is not None:
             self._dry_run.close()
             self._dry_run = None
-        self.status_label.setText(self.tr("Run ended: {reason}").format(reason=reason))
+        text = self.tr("Run ended: {reason}").format(reason=reason)
+        if reason == "failed" and getattr(self, "last_error", None):
+            text += " — " + self.last_error
+        self.status_label.setText(text)
         if reason != "finished" and self.last_folder is None and self.host.runner is not None:
             folder = self.host.runner.restart_folder or self.host.runner.kwargs.get("path")
             spec = self.host.runner.spec

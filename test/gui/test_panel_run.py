@@ -134,3 +134,14 @@ def test_window_colours_cells_estimates_and_closing_ends_the_run(qtbot, tmp_path
     run.start()
     qtbot.waitUntil(lambda: not run.host.running, timeout=120000)
     assert run.host.runner.reason in ("aborted", "finished")
+
+
+def test_a_failed_run_shows_its_cause(qtbot):
+    """Regression: the panel said only "Run ended: failed"; the cause was in the log traceback."""
+    panel, _ = _panel(qtbot)
+    panel.edges_edit.setText("55720, 22330; 46667, 22420; 51660, 17212; 51200, 27190")  # far away
+    assert panel.start()
+    with qtbot.waitSignal(panel.host.finished, timeout=120000):
+        pass
+    qtbot.waitUntil(lambda: "outside the resin drop" in panel.status_label.text(), timeout=5000)
+    assert panel.status_label.text().startswith("Run ended: failed")

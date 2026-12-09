@@ -130,10 +130,13 @@ class ExperimentRunner:
             self.reason, self._error = "aborted", error
         except BaseException as error:  # noqa: BLE001 - reported as event and by result()
             self.reason, self._error = "failed", error
-            logging.getLogger(__name__).exception("Run failed")
+            # the cause goes into the message: the GUI event log shows messages, not tracebacks
+            logging.getLogger(__name__).exception("Run failed: %s: %s", type(error).__name__, error)
         finally:
             root.removeHandler(handler)
             self.events.emit("run_finished", data={
                 "reason": self.reason, "paused_s": self.control.paused_total_s,
-                "folder": None if self._result is None else str(self._result)})
+                "folder": None if self._result is None else str(self._result),
+                "error": None if self._error is None else f"{type(self._error).__name__}: "
+                                                         f"{self._error}"})
             unbind()
