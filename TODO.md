@@ -511,6 +511,27 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
       enum), or the maintainer decided to keep the stage convention and the enum docstring names both;
     - golden programs that change are re-recorded with the reason in WORKLOG.md.
 
+- [ ] T228: Dock the camera and DHM panels in the system GUI (found during the GUI acceptance test of 2026-12-09) [phase: 10]
+  - Priority: medium
+  - Size: M
+  - Depends on: T196, T197, T198 (done)
+  - Background: `CameraPanel` (T196) and `DhmPanel` (T198) exist and are tested, but `SystemWindow` creates neither:
+    the operator cannot reach them. `docs/design/SYSTEM_GUI.md` §4 places "Camera live" and "DHM live" as docks
+    of the Run workspace; T196 says the docking follows with the system worker of T197.
+  - Done when: both panels are docks of the window (View menu), the camera panel gets its service from the connected
+    `System` (DUMMY or REAL) and is disabled while disconnected, the DHM panel connects through `dhmconnect.client`
+    when DHMConnect is installed and explains the missing extra otherwise; GUI test on the dummy backend and
+    `dhmconnect.testing`.
+- [ ] T229: Minor findings of the system GUI acceptance test of 2026-12-09 (found during T227) [phase: 10]
+  - Priority: low
+  - Size: S
+  - Depends on: –
+  - Done when: (a) the Devices dock shows "–" for the stage position after "Disconnect devices" instead of the last
+    values; (b) "Restart experiment…" stays disabled after a run that failed before its first structure (nothing to
+    continue); (c) the Run workspace offers the resin edges of the loaded substrate plan instead of a second manual
+    entry; (d) `LayoutMap.cell_status` exists (empty) before the first status; (e) the structure editor's cell
+    footprint preview draws the footprint of a `Rectangle3D` cell (it showed empty axes for `chain_rectangle`).
+    Each with a test.
 ## In Progress
 <!-- Claude Code moves a todo here when starting work. -->
 - [ ] T200: Record the GUI decisions GUI-E1–E11 in the master plan [phase: 10]
@@ -626,6 +647,7 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
 
 
 ## Done
+- [x] T227: A failed run names its cause (found during the GUI acceptance test of 2026-12-09) — 2026-12-09 — the runner logs "Run failed: <type>: <message>" (error event) and adds `error` to `run_finished`; the Run panel shows "Run ended: failed — <cause>" instead of only "failed" — commits: `c9673dd`.
 - [x] T216: Golden Print GP-01 and golden base tooling — 2026-12-06 — `mains/Experiments/golden_base/gp01.py` (S1 ×3, S2, S3 placeholder until the publication design (D1), S4, S5, optional S6; IFOV height maps on a 1 µm socket; 4 × 4 checkerboard with background cells; DHM 32 frames before / after; 20x × 3; lab run refused until the LP4 parameters are entered; dry run 63x: 7 structures, estimated 22 min); `storage/golden_base.py` (manifest build / verify with SHA-256, never rebuilt; `export_raw` to lossless TIFF + JSON); guide `docs/guides/GOLDEN_BASE.md` — commits: `45baf53`, `c95e82f`, `0e39df6`, `5122816`.
 - [x] T217: Golden base capture protocols B–F — 2026-12-06 — `mains/Experiments/golden_base/gb_campaign.py` on the reopened GP-01 experiment (C z stack, D 9 positions × 3, E offsets with camera, F dark / flat after confirmation, B developed with an operator shift), `gb_campaign.jsonl`, protocol labels in the GB-raw sidecars; dry run of all protocols — commits: `d0d40c9`, `7ae3758`, `868ff92`. Lab run: M1 (maintainer).
 - [x] T214: Stitched IFOV_off printing, remaining parts (follow-up of T203) — 2026-12-06 — slicer structures stitched as decided by the maintainer: `stitching/slicer_tiles.StitchedSlicerStructure` lays a grid of printable-field cells (S2, with or without the DHM) over any sliced input (PNG height map, STL, other meshes), cuts every layer at the grid lines (hard cut, length kept, nothing twice) and yields one program per (layer, tile) in layer-first snake order with the tile move in its header (split and continuation stay at the right tile); `StructureSpec(STITCHING)` with SLICER; earlier parts: layer capture after the last tile, time estimate, golden program — commits: `43a76ab`, `703e478`, `e6988ab`, `28fcc97`.

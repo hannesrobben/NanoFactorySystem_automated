@@ -4314,3 +4314,14 @@ Format and rules: see "Work log (mandatory)" in CLAUDE.md.
 - **Tests:** see the merge check below
 - **Commits:** `8ef78e0` Merge origin/main_HR …, `05179f2` docs: point the online T184 / T186 references to their new IDs [T220, T222]
 - **Follow-ups:** none
+
+### 2026-12-09 22:30 CET — [T227] System GUI acceptance test (DUMMY backend) and the cause of a failed run
+- **Status:** done
+- **Changes:**
+  - `nanofactorysystem/runner.py`: "Run failed: <type>: <message>" in the log / error event, `error` in `run_finished`
+  - `nanofactorysystem/gui/panels/run.py`: "Run ended: failed — <cause>"
+  - `test/test_run_control.py`, `test/gui/test_panel_run.py`: regression tests
+  - `TODO.md`: T227 to Done; new T228 (camera / DHM docks not reachable), T229 (minor findings)
+- **Tests:** `test/gui` + `test/test_run_control.py`: 38 passed, 3 errors (the `conftest` import of `test_panel_devices.py`, fixed by T225 on `fix/gui-test-conftest-import`). `nanofactory-gui` driven offscreen with the DUMMY backend only: spec `chain_rectangle` (9 cells) on the map, structure editor, substrate check, devices connect / read position / disconnect, dry run finished in 213 s with all cells "printed", Results workspace; never REAL.
+- **Commits:** `c9673dd` fix(runner): name the cause of a failed run in its events [T227]
+- **Follow-ups:** T228, T229
