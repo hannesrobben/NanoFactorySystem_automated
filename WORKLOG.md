@@ -4336,16 +4336,6 @@ Format and rules: see "Work log (mandatory)" in CLAUDE.md.
 - **Commits:** `c3d32d7` fix(test): build the device-panel system through a conftest fixture [T225]; this `docs(todo)` commit
 - **Follow-ups:** none
 
-### 2026-12-09 23:27 CET — [T229] Devices dock: disabled controls, no stale positions
-- **Status:** partial (T229 a done; b, c open)
-- **Changes:**
-  - `nanofactorysystem/gui/panels/devices.py`: `stage_box`, `update_enabled()` — stage and laser controls greyed out while disconnected, LASER OFF always enabled, positions cleared ("–") after disconnect (T229 a)
-  - `test/gui/test_panel_devices.py`: tests for the enabled state and for cleared positions after disconnect
-  - `TODO.md`: new T230 (GUI design pass findings)
-- **Tests:** `test/gui` 31 passed; also 31 passed against nfqt Q7
-- **Commits:** `ff0e59e` fix(gui): grey out stage and laser controls while disconnected [T229]; `6ef2b1c` fix(gui): clear the stage positions after disconnecting [T229] (branch `fix/devices-panel-enabled`, on top of `fix/gui-test-conftest-import`, which it needs for the device-panel tests)
-- **Follow-ups:** T229 is defined on `fix/run-failed-reason`; after both merges mark (a) as done there. T230 open.
-
 ### 2026-12-09 22:30 CET — [T227] System GUI acceptance test (DUMMY backend) and the cause of a failed run
 - **Status:** done
 - **Changes:**
@@ -4356,3 +4346,26 @@ Format and rules: see "Work log (mandatory)" in CLAUDE.md.
 - **Tests:** `test/gui` + `test/test_run_control.py`: 38 passed, 3 errors (the `conftest` import of `test_panel_devices.py`, fixed by T225 on `fix/gui-test-conftest-import`). `nanofactory-gui` driven offscreen with the DUMMY backend only: spec `chain_rectangle` (9 cells) on the map, structure editor, substrate check, devices connect / read position / disconnect, dry run finished in 213 s with all cells "printed", Results workspace; never REAL.
 - **Commits:** `c9673dd` fix(runner): name the cause of a failed run in its events [T227]
 - **Follow-ups:** T228, T229
+
+### 2026-12-09 23:07 CET — [T226, T224] HollowRectangle fix and HollowRect chain
+- **Status:** done
+- **Changes:**
+  - `nanofactorysystem/aerobasic/programs/drawings/hollow_structure.py`: `HollowLayer`, `hollow_rect_layer_plan`, rewritten `HollowRectangle` (one program per layer, explicit z, no z gap, floor / ceiling with `XLines` / `YLines`, optional gap and side opening, `total_height` and the plot fixed) (T226)
+  - `test/test_aerobasic/test_drawings/test_hollow_structure.py` (new): 15 tests (T226)
+  - `mains/Experiments/hollow_rect/chain_hollow_rect.py` (new): chain reference / gap / side opening (T224)
+  - `test/integration/test_hollow_rect_chain.py` (new): 8 tests incl. a slow dry run (T224)
+  - `docs/guides/HOLLOW_RECT_CHAIN.md` (new), `test/README.md`: guide and test rows
+  - `TODO.md`: T224, T226 to Done
+- **Tests:** new tests 15 + 8 passed; `test/test_aerobasic`, `test/golden`, `test/integration`, `test/test_experiment_spec_json.py` without slow: 241 passed (golden files unchanged). `--layout`: three areas, no overlap, inside the drop. `--dry-run` of the whole chain on the dummy backend: three experiments `finished`, 9 NORMAL structures each, estimated printing time 81.5 / 75.8 / 81.5 min (238.8 min; plane fit and overviews on top). Toolpath plots of the three variants checked visually. The old script `old_experiment/DHM_tomography/hollow_rect_first_print_63xobj.py` (unchanged) builds its specs with the corrected class.
+- **Commits:** `9f0c43e` fix(drawings): compute the HollowRectangle layers from one plan [T226]; `57b0abf` feat(experiments): add the HollowRect chain of three experiments [T224]; `1ded9ae` docs(guides): describe the HollowRect chain and its tests [T224]
+- **Follow-ups:** lab block LP12 / A9.16 (positions, print, SEM); the DHM layer captures (10 per layer, as in 2026-04) are switchable with `LAYER_CAPTURES`; data of the HollowRect print of 2026-04 do not show the intended structure.
+
+### 2026-12-09 23:27 CET — [T229] Devices dock: disabled controls, no stale positions
+- **Status:** partial (T229 a done; b, c open)
+- **Changes:**
+  - `nanofactorysystem/gui/panels/devices.py`: `stage_box`, `update_enabled()` — stage and laser controls greyed out while disconnected, LASER OFF always enabled, positions cleared ("–") after disconnect (T229 a)
+  - `test/gui/test_panel_devices.py`: tests for the enabled state and for cleared positions after disconnect
+  - `TODO.md`: new T230 (GUI design pass findings)
+- **Tests:** `test/gui` 31 passed; also 31 passed against nfqt Q7
+- **Commits:** `ff0e59e` fix(gui): grey out stage and laser controls while disconnected [T229]; `6ef2b1c` fix(gui): clear the stage positions after disconnecting [T229] (branch `fix/devices-panel-enabled`, on top of `fix/gui-test-conftest-import`, which it needs for the device-panel tests)
+- **Follow-ups:** T229 is defined on `fix/run-failed-reason`; after both merges mark (a) as done there. T230 open.
