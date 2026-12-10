@@ -532,6 +532,7 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
     entry; (d) `LayoutMap.cell_status` exists (empty) before the first status; (e) the structure editor's cell
     footprint preview draws the footprint of a `Rectangle3D` cell (it showed empty axes for `chain_rectangle`).
     Each with a test.
+  - Progress: (a) done 2026-12-09 — `6ef2b1c` (with `ff0e59e`: Devices dock greyed out while disconnected).
 - [ ] T230: GUI design pass of the system GUI (found during the design review of 2026-12-09) [phase: 10]
   - Priority: low
   - Size: S
