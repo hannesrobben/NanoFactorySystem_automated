@@ -543,6 +543,19 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
     (d) T229 (b) and (c) remain there. Each with a test. Not part of it: the "STOP NOW" bar stays red at all times
     (safety convention: the stop control is always recognisable).
 
+- [ ] T232: Axis exercise for dip-in (found during T231, maintainer 2026-12-10) [phase: 10]
+  - Priority: low
+  - Size: S
+  - Depends on: decision on the geometry (objective in the resin: Z lift and XY travel through the drop)
+  - Done when: an exercise geometry for `application = "dip_in"` is decided and implemented; until then
+    `check_axis_exercise` refuses it (single experiments and `run_substrate`).
+- [ ] T234: Continue a split layer at a part boundary even if its body gates the laser (found during the T231 review) [phase: 10]
+  - Priority: medium
+  - Size: M
+  - Done when: after a stop at the end of a part (e.g. in the axis exercise, T231), `restart_experiment` prints the
+    remaining parts of the layer that already exist, also when `plan_from_stop` refuses the body ("switches the laser
+    gate itself"); test with a NORMAL stage rectangle split into parts; nothing is exposed twice.
+
 ## In Progress
 <!-- Claude Code moves a todo here when starting work. -->
 - [ ] T200: Record the GUI decisions GUI-E1–E11 in the master plan [phase: 10]
@@ -659,6 +672,7 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
 
 
 ## Done
+- [x] T231: Axis exercise between programs against the oil barrier behind xOverCurrent (maintainer request 2026-12-10) — 2026-12-10 — with `AXIS_EXERCISE = True` (main.py, main_PNG.py, chain_hollow_rect.py) a separate program runs on task 2 after every program part (also every part of a split layer, both loaders): Z −10 mm, circles r 5 mm CW / r 10 mm CCW at 1 mm/s, laser override OFF, back, Z +10 mm (ARC ≈ 134 s; RAPID 72-chord variant); a failure stops the run "in the axis exercise" with structure, layer, part and line, recorded for the restart; refused on dip-in; lab check `mains/lab_checks/axis_exercise_check.py` with T0–T4, guide `docs/guides/AXIS_EXERCISE.md`, lab block LP13 / A9.17 — commits: `2a8ab15`, `3247bb5`, `112309b`, `e995d12`, `c46a03d`, `61945cd`, `3c7e5f4`, `a995790`, `f8f17b6`, `ab01b79`, `f6b5b76`, `d1adebc`, `eb49153`.
 - [x] T226: `HollowRectangle` computes wrong layers (found while planning the HollowRect chain, maintainer 2026-12-09) — 2026-12-09 — all layers from the pure plan `hollow_rect_layer_plan` (explicit z per part, no overlap, one program per layer); the walls no longer end below the ceiling and no layer file repeats earlier layers; floor / ceiling hatched with explicit `XLines` / `YLines` (T219 avoided); optional defects `omit_layers_below_top`, `side_opening_width`, `side_opening_layers`; data of the HollowRect print of 2026-04 do not show the intended structure — commits: `9f0c43e`.
 - [x] T224: HollowRect chain of three experiments (maintainer request 2026-12-09) — 2026-12-09 — `mains/Experiments/hollow_rect/chain_hollow_rect.py`: 3 × 3 `HollowRectangle` 75 µm (floor / U channel / ceiling 3 µm, floor 1 µm in the substrate, 0.3 mW, hatch / slice 0.2 µm, 5000 µm/s ABZ, IFOV_off, NORMAL), 75 µm apart, 250 µm margin; reference, gap (4 channel layers below the ceiling left out), side opening (5 µm in the +y wall at the dead end, 8 layers); DHM legacy counts 10 / 10 / 20 as in 2026-04; real run locked until `POSITIONS_CONFIRMED`; guide `docs/guides/HOLLOW_RECT_CHAIN.md`; lab block LP12 / A9.16 — commits: `57b0abf`, `1ded9ae`.
 - [x] T227: A failed run names its cause (found during the GUI acceptance test of 2026-12-09) — 2026-12-09 — the runner logs "Run failed: <type>: <message>" (error event) and adds `error` to `run_finished`; the Run panel shows "Run ended: failed — <cause>" instead of only "failed" — commits: `c9673dd`.
