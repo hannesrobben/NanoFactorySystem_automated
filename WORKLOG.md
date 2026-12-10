@@ -4405,3 +4405,15 @@ Format and rules: see "Work log (mandatory)" in CLAUDE.md.
 - **Review:** whole-branch review by a fresh reviewer: no critical findings; fixed: dip-in bypass for single experiments, missing housekeeping and record after an exercise stop, restart untested. Ruling: a split layer whose body gates the laser cannot be continued behind the part yet; the message says so (T234). Deferred minors: interrupt during a mid-layer exercise on the ASCII path journals a second end entry; an aborted exercise leaves task 2 INCREMENTAL; deviation warning text for ABZ programs; `every_n` counter restarts at 0 (documented); `started` missing in the failed entry; `layer_started` before the last-part exercise (library path).
 - **Commits:** `2a8ab15` docs(design): axis exercise between programs [T231]; `3247bb5` docs(plan): implementation plan for the axis exercise [T231]; `112309b` feat(aerobasic): axis exercise program generator [T231]; `e995d12` feat(dummy): simulate the end point of CW and CCW [T231]; `c46a03d` feat(loader): callback after every completed part [T231]; `61945cd` feat(experiment): run the axis exercise after every part [T231]; `3c7e5f4` feat(spec): AXIS_EXERCISE switch in the spec and the main scripts [T231]; `a995790` fix(aerobasic): keep the axis exercise program plain ASCII [T231]; `f8f17b6` feat(lab): axis exercise lab check with five test programs [T231]; `ab01b79` docs(guides): operator guide for the axis exercise and its tests [T231]; `f6b5b76` fix(experiment): refuse the axis exercise on dip-in for single experiments [T231]; `d1adebc` fix(experiment): record and clean up a stop in the axis exercise [T231]; `eb49153` docs(guides): describe the restart after a stop in the axis exercise [T231]
 - **Follow-ups:** lab test LP13 / A9.17 (directions, full circle T4, RAPID corners, times); T232; T234; open lab questions: ASCII LOAD on task 2 while the library loader compiles ahead, `GALVO LASEROVERRIDE` task-local or global.
+
+### 2026-12-10 12:29 CET — [T237] DHM live view
+- **Status:** done
+- **Changes:**
+  - `mains/lab_checks/dhm_live.py` (new): live view of the DHM hologram on the legacy DHM server (motor position, exposure, hologram / spectrum view, overflow, fringe modulation, save)
+  - `test/integration/test_dhm_live.py` (new): 5 tests (synthetic fringes, overflow, both views, dry run with motor and save, modulation peak at the simulated OPL optimum)
+  - `test/README.md`: row for the new test
+  - `.gitignore`: `mains/lab_checks/dhm_live_saves/`
+  - `TODO.md`: T237 to Done
+- **Tests:** new tests 5 passed; both views rendered from the simulated DHM and checked visually.
+- **Commits:** `706b3bc` feat(lab): live view of the DHM hologram at a chosen motor position [T237]
+- **Follow-ups:** first use on the lab PC with the real DHM; the old `live_tilt*.py` stay as they are (manual scripts).
