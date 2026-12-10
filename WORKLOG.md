@@ -4413,3 +4413,15 @@ Format and rules: see "Work log (mandatory)" in CLAUDE.md.
 - **Tests:** none (documentation only)
 - **Commits:** `docs(todo): note T235 and T236 from the lab day [T235, T236]`
 - **Follow-ups:** T235, T236
+
+### 2026-12-10 12:29 CET — [T237] DHM live view
+- **Status:** done
+- **Changes:**
+  - `mains/lab_checks/dhm_live.py` (new): live view of the DHM hologram on the legacy DHM server (motor position, exposure, hologram / spectrum view, overflow, fringe modulation, save)
+  - `test/integration/test_dhm_live.py` (new): 5 tests (synthetic fringes, overflow, both views, dry run with motor and save, modulation peak at the simulated OPL optimum)
+  - `test/README.md`: row for the new test
+  - `.gitignore`: `mains/lab_checks/dhm_live_saves/`
+  - `TODO.md`: T237 to Done
+- **Tests:** new tests 5 passed; both views rendered from the simulated DHM and checked visually.
+- **Commits:** `706b3bc` feat(lab): live view of the DHM hologram at a chosen motor position [T237]
+- **Follow-ups:** first use on the lab PC with the real DHM; the old `live_tilt*.py` stay as they are (manual scripts).
