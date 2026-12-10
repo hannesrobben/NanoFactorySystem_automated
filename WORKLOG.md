@@ -4335,3 +4335,13 @@ Format and rules: see "Work log (mandatory)" in CLAUDE.md.
 - **Tests:** `test/gui` 26 passed, 2 skipped (`zmq`; embedded views need `offaxisholo.gui`, `mira.gui`, `dhmconnect`); `test/test_conftest.py` passed. Before: 3 errors at setup (`ModuleNotFoundError: No module named 'test.conftest'`) in the baseline run (1020 passed, 21 skipped, 3 errors). Cause: `test/` has no `__init__.py`, so `test` is the standard-library package of CPython from python.org
 - **Commits:** `c3d32d7` fix(test): build the device-panel system through a conftest fixture [T225]; this `docs(todo)` commit
 - **Follow-ups:** none
+
+### 2026-12-09 23:27 CET — [T229] Devices dock: disabled controls, no stale positions
+- **Status:** partial (T229 a done; b, c open)
+- **Changes:**
+  - `nanofactorysystem/gui/panels/devices.py`: `stage_box`, `update_enabled()` — stage and laser controls greyed out while disconnected, LASER OFF always enabled, positions cleared ("–") after disconnect (T229 a)
+  - `test/gui/test_panel_devices.py`: tests for the enabled state and for cleared positions after disconnect
+  - `TODO.md`: new T230 (GUI design pass findings)
+- **Tests:** `test/gui` 31 passed; also 31 passed against nfqt Q7
+- **Commits:** `ff0e59e` fix(gui): grey out stage and laser controls while disconnected [T229]; `6ef2b1c` fix(gui): clear the stage positions after disconnecting [T229] (branch `fix/devices-panel-enabled`, on top of `fix/gui-test-conftest-import`, which it needs for the device-panel tests)
+- **Follow-ups:** T229 is defined on `fix/run-failed-reason`; after both merges mark (a) as done there. T230 open.

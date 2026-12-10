@@ -511,6 +511,16 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
       enum), or the maintainer decided to keep the stage convention and the enum docstring names both;
     - golden programs that change are re-recorded with the reason in WORKLOG.md.
 
+- [ ] T230: GUI design pass of the system GUI (found during the design review of 2026-12-09) [phase: 10]
+  - Priority: low
+  - Size: S
+  - Depends on: nfqt Q7 merged (for (a) and (c))
+  - Done when: (a) the empty Results plots show a short placeholder ("No run loaded") instead of black axes;
+    (b) the Log dock starts small (or tabbed with another dock) so the workspace gets the height; (c) the layout map
+    (`gui/panels/layout_map.py`) calls `nfqt.plots.plain_axes`, so µm values are never shown with an SI scale factor;
+    (d) T229 (b) and (c) remain there. Each with a test. Not part of it: the "STOP NOW" bar stays red at all times
+    (safety convention: the stop control is always recognisable).
+
 ## In Progress
 <!-- Claude Code moves a todo here when starting work. -->
 - [ ] T200: Record the GUI decisions GUI-E1–E11 in the master plan [phase: 10]

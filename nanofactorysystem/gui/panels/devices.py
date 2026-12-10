@@ -47,6 +47,7 @@ class DevicePanel(QWidget):
         self.message.setWordWrap(True)
 
         stage = QGroupBox(self.tr("Stage [µm, as reported by the controller]"), self)
+        self.stage_box = stage
         grid = QGridLayout(stage)
         self.position_labels = {a: QLabel("–", stage) for a in AXES}
         self.target_boxes = {}
@@ -107,6 +108,25 @@ class DevicePanel(QWidget):
         self.laser_off_button.clicked.connect(self.laser_off)
         worker.done.connect(self._on_done)
         worker.failed.connect(lambda d, m: self.message.setText(self.tr("{d} failed: {m}").format(d=d, m=m)))
+        worker.done.connect(lambda *_: self.update_enabled())
+        worker.failed.connect(lambda *_: self.update_enabled())
+        self.update_enabled()
+
+    def update_enabled(self) -> None:
+        """Grey out stage and laser controls while the devices are disconnected.
+
+        The stage positions are cleared then, so no old values remain on screen. LASER OFF stays enabled. The guards of every action still apply; this only shows
+        the operator what can be used.
+        """
+        connected = self.worker.connected
+        if not connected and self.positions:  # no stale positions after a disconnect
+            self.positions = {}
+            for label in self.position_labels.values():
+                label.setText("–")
+        self.stage_box.setEnabled(connected)
+        for widget in (self.power_box, self.power_button, self.laser_on_button):
+            widget.setEnabled(connected)
+        self.laser_off_button.setEnabled(True)
 
     # -- guards ------------------------------------------------------------------------------
     def _may_write(self) -> bool:
