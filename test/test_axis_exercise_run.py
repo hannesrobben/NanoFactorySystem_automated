@@ -1,0 +1,98 @@
+"""Axis exercise between printed programs (T231) on the dummy backend: when it runs, where, and how it fails."""
+import pytest
+
+from nanofactorysystem.aerobasic.programs.axis_exercise import AxisExerciseSpec
+from nanofactorysystem.experiment import AxisExerciseError, Experiment
+
+from test_experiment import add_rectangle, make_experiment, printed_layers
+
+
+@pytest.fixture
+def low_memory_use(monkeypatch):
+    from nanofactorysystem.devices.aerotech import loader as loader_module
+    monkeypatch.setattr(loader_module, "used_memory_gb", lambda: 4.0)
+
+
+def _runs(backend):
+    """ (path, task) of every program run on the dummy controller, in order. """
+    return [(record.call, record.args[0]) for record in backend.calllog.filter(device="program")]
+
+
+def _print(path, backend, loader, exercise, **kwargs):
+    path.mkdir()
+    with make_experiment(path, backend, program_loader=loader, axis_exercise=exercise, **kwargs) as experiment:
+        experiment.max_program_lines = 30  # small parts: every layer has several parts
+        experiment.plane_fit(plane=backend.world.sample.plane())
+        add_rectangle(experiment)
+        experiment.build_programs()
+        before = len(_runs(backend))
+        experiment.print_experiment()
+        return experiment, _runs(backend)[before:]
+
+
+@pytest.mark.parametrize("loader", ["library", "ascii"])
+def test_exercise_runs_on_task_2_after_every_part(test_config, dummy_backend, no_sleep, tmp_path, low_memory_use,
+                                                  loader):
+    experiment, runs = _print(tmp_path / "experiment", dummy_backend, loader, AxisExerciseSpec())
+    exercises = [run for run in runs if "axis_exercise" in run[0]]
+    if loader == "library":
+        parts = len(dummy_backend.calllog.filter(device="loader", call="add"))
+    else:
+        parts = len([run for run in runs if "axis_exercise" not in run[0]])
+    n_layers = len(experiment.structure_configs[0]["layer_files"])
+    assert parts > n_layers  # split layers
+    assert len(exercises) == parts and {task for _, task in exercises} == {2}
+    assert printed_layers(experiment.path) == list(range(n_layers))
+    assert (experiment.path / "programs" / "axis_exercise_arc.pgm").is_file()
+    # the exercise moved the stage and came back: no exposure outside the structure
+    assert "Axis exercise" in (experiment.path / "console.log").read_text(encoding="utf-8")
+
+
+def test_switch_off_runs_no_exercise(test_config, dummy_backend, no_sleep, tmp_path, low_memory_use):
+    experiment, runs = _print(tmp_path / "experiment", dummy_backend, "library", None)
+    assert not any("axis_exercise" in run[0] for run in runs)
+    assert not (experiment.path / "programs" / "axis_exercise_arc.pgm").exists()
+    assert "axis_exercise" not in Experiment.parameters_from_dictionary(experiment.path)
+
+
+def test_every_n_programs_thins_the_exercise_out(test_config, dummy_backend, no_sleep, tmp_path, low_memory_use):
+    experiment, runs = _print(tmp_path / "experiment", dummy_backend, "library",
+                              AxisExerciseSpec(variant="rapid", every_n_programs=2))
+    parts = len(dummy_backend.calllog.filter(device="loader", call="add"))
+    exercises = [run for run in runs if "axis_exercise_rapid" in run[0]]
+    assert len(exercises) == parts // 2
+
+
+def test_restart_keeps_the_exercise_settings(test_config, dummy_backend, no_sleep, tmp_path, low_memory_use):
+    spec = AxisExerciseSpec(variant="rapid", every_n_programs=3)
+    experiment, _ = _print(tmp_path / "experiment", dummy_backend, "library", spec)
+    assert Experiment.parameters_from_dictionary(experiment.path)["axis_exercise"] == spec
+
+
+@pytest.mark.parametrize("loader", ["library", "ascii"])
+def test_a_failed_exercise_stops_the_run_and_names_where(test_config, dummy_backend, no_sleep, tmp_path,
+                                                         low_memory_use, monkeypatch, loader):
+    from nanofactorysystem.devices.aerotech import AerotechController
+
+    original = AerotechController.run_program_as_task
+    calls = []
+
+    def run(self, program, *, task_id=None, **kwargs):
+        if task_id == 2:
+            calls.append(program)
+            raise RuntimeError("simulated xOverCurrent on X")
+        return original(self, program, task_id=task_id, **kwargs)
+
+    monkeypatch.setattr(AerotechController, "run_program_as_task", run)
+    path = tmp_path / "experiment"
+    with pytest.raises(AxisExerciseError, match=r"Run stopped in the axis exercise after rect layer \d+, "
+                                                r"part 1/\d+ \(printed up to line \d+\): .*xOverCurrent") as error:
+        _print(path, dummy_backend, loader, AxisExerciseSpec())
+    assert len(calls) == 1
+    assert error.value.structure == "rect" and error.value.k == 1 and error.value.n > 1
+    # the first part was printed: the layer continues behind it on a restart, nothing is exposed twice
+    from nanofactorysystem.storage import ExperimentStore
+    entry = ExperimentStore.open(path).read().progress["rect"][-1]
+    assert entry["layer_id"] == error.value.layer_id and entry["status"] == "failed"
+    assert entry.get("stop_line") and "axis exercise" in entry["error"]
+
