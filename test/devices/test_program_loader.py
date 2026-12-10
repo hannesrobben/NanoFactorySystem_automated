@@ -307,3 +307,35 @@ def test_ctrl_c_stops_the_running_part_and_reports_it_without_a_line(tmp_path, t
         run.run(items)
     assert [(e[0], e[3]) for e in events] == [("start", None), ("interrupted", None)]
     assert transport.loaded_programs == {}
+
+
+def test_after_part_is_called_after_every_completed_part(tmp_path, transport, api, world, low_memory_use):
+    """T231: the axis exercise runs after every part, also inside a split layer, after on_item_done."""
+    folder_b = tmp_path / "b"
+    folder_b.mkdir()
+    items = layer_parts(tmp_path, 1, 3) + [(7, layer_parts(folder_b, 1, 1)[0][1])]
+    calls = []
+    runner(transport, api, tmp_path).run(items, lambda key: calls.append(("done", key)),
+                                         after_part=lambda key, part, k, n, line: calls.append(
+                                             ("part", key, Path(part).name, k, n, line)))
+    names = [path.name for path in items[0][1]]
+    lines = [call[-1] for call in calls if call[0] == "part"]
+    assert all(isinstance(line, int) and line > 0 for line in lines)  # the last line the task reported
+    assert [call[:5] for call in calls] == [("part", 0, names[0], 1, 3), ("part", 0, names[1], 2, 3),
+                                            ("done", 0), ("part", 0, names[2], 3, 3),
+                                            ("done", 7), ("part", 7, items[1][1][0].name, 1, 1)]
+
+
+def test_an_error_in_after_part_stops_and_removes_the_added_programs(tmp_path, transport, api, world,
+                                                                     low_memory_use):
+    items = layer_parts(tmp_path, 2, 2)
+
+    class ExerciseFailed(RuntimeError):
+        pass
+
+    def fail(key, part, k, n, line):
+        raise ExerciseFailed("axis fault")
+
+    with pytest.raises(ExerciseFailed):
+        runner(transport, api, tmp_path).run(items, after_part=fail)
+    assert transport.loaded_programs == {} and not list((tmp_path / "exec").iterdir())
