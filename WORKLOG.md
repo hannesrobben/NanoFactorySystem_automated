@@ -4369,3 +4369,14 @@ Format and rules: see "Work log (mandatory)" in CLAUDE.md.
 - **Tests:** `test/gui` 31 passed; also 31 passed against nfqt Q7
 - **Commits:** `ff0e59e` fix(gui): grey out stage and laser controls while disconnected [T229]; `6ef2b1c` fix(gui): clear the stage positions after disconnecting [T229] (branch `fix/devices-panel-enabled`, on top of `fix/gui-test-conftest-import`, which it needs for the device-panel tests)
 - **Follow-ups:** T229 is defined on `fix/run-failed-reason`; after both merges mark (a) as done there. T230 open.
+
+### 2026-12-10 10:22 CET — [T233] 3D models of the HollowRect variants
+- **Status:** done
+- **Changes:**
+  - `mains/Experiments/hollow_rect/export_models.py` (new): occupancy grid from `HollowRectangle.layer_plan()`, closed mesh, binary STL
+  - `mains/Experiments/hollow_rect/models/hollow_rect_reference.stl`, `hollow_rect_gap.stl`, `hollow_rect_defect.stl` (new): the three models
+  - `test/integration/test_hollow_rect_models.py` (new): volumes per variant, watertight mesh with outward normals, STL size
+  - `TODO.md`: T233 to Done
+- **Tests:** new tests 4 passed. Volumes 46 875 / 43 375 / 46 675 µm³ = floor and ceiling 75 × 75 × 3 µm plus U walls 3 µm (gap: 2.2 µm; opening: minus 5 × 25 × 1.6 µm). Preview rendered and checked visually (channel open at −x, gap below the ceiling, slot in the +y wall at the dead end).
+- **Commits:** `bdf5f6c` feat(experiments): export 3D models of the HollowRect variants [T233]
+- **Follow-ups:** none. In Fusion 360: Insert Mesh with unit mm (1 mm = 1 µm, 1000 : 1), then Convert Mesh (Prismatic).
