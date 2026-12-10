@@ -1,0 +1,22 @@
+' Axis exercise (T231) - T1_small_arc
+' variant arc; circles 0.5 mm CW, 1 mm CCW; F 1 mm/s; Z lift 1 mm; about 13 s
+' Run on its own task. Laser override OFF during all moves; relative moves end at the start point.
+METRIC
+SECONDS
+VELOCITY ON
+WAIT MODE AUTO
+GALVO LASEROVERRIDE A OFF
+INCREMENTAL
+RAPID Z-1 F1
+RAPID X0.5 F1
+CW X-1 Y0 I-0.5 J0 F1
+CW X1 Y0 I0.5 J0 F1
+RAPID X0.5 F1
+CCW X-2 Y0 I-1 J0 F1
+CCW X2 Y0 I1 J0 F1
+RAPID X-1 F1
+RAPID Z1 F1
+WAIT MOVEDONE X Y Z
+ABSOLUTE
+GALVO LASEROVERRIDE A OFF
+END PROGRAM
