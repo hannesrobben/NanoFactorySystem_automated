@@ -556,6 +556,31 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
     remaining parts of the layer that already exist, also when `plan_from_stop` refuses the body ("switches the laser
     gate itself"); test with a NORMAL stage rectangle split into parts; nothing is exposed twice.
 
+- [ ] T235: Layer progress display is missing when printing with the library loader (maintainer, lab 2026-12-10) [phase: 10]
+  - Priority: medium
+  - Size: S
+  - Observed: started from VS Code, the overview of how far the current layer is printed and how much is left is gone.
+  - Likely cause (found while noting it): the progress bar (`tqdm`, "Task 1 running... n / N lines") exists only in
+    `Task.wait_to_finish` (`devices/aerotech/task.py:234`), i.e. the ASCII loader. The library loader is the default
+    since 2026-11-30; `ProgramRunner` (`devices/aerotech/loader.py`) polls the program line without showing it. VS Code is
+    probably not the cause; check with `program_loader="ascii"` in the same terminal.
+  - Done when: the library loader shows per part the current line, the total, the part k / n and the layer (console
+    and log at a sensible interval, not one log line per poll), in the VS Code terminal as well as in a plain
+    PowerShell; a test checks the progress callback on the dummy loader.
+- [ ] T236: Execution copies and compiled `.ogm` files pile up in the home folder of the lab PC (maintainer, lab 2026-12-10) [phase: 10]
+  - Priority: medium
+  - Size: S
+  - Observed: very many `.ogm` files in `C:\Users\Nanofactory`.
+  - Cause (found while noting it): the real backend has no program folder (`backends/real.py:43` returns None), so
+    `run_program_as_task` (ASCII path: corner markers, the IFOV-off program of T178, the axis exercise of T231,
+    ASCII-loader layers) writes its execution copy into `Path.home()` (`devices/aerotech/__init__.py:363`); the A3200
+    compiles a `.ogm` next to it, and the removal deletes only the `.pgm` copy (`__init__.py:395`). The library loader
+    is not affected (`<experiment>/exec`, `.pgm` and `.ogm` deleted, `loader.py:372`).
+  - Done when: execution copies go to a folder of the experiment (or a fixed `nfs_exec` folder) instead of the home
+    folder; the removal also deletes the `.ogm` of the same stem; a cleanup helper (dry run first, lists what it would
+    delete) removes the old `nfs_*.pgm` / `.ogm` files from the home folder; tests on the fake controller. The existing
+    files on the lab PC are deleted only after the maintainer has looked at the list.
+
 ## In Progress
 <!-- Claude Code moves a todo here when starting work. -->
 - [ ] T200: Record the GUI decisions GUI-E1–E11 in the master plan [phase: 10]
