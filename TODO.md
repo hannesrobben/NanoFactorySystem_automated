@@ -133,32 +133,6 @@ session 2026-11-17/18, master plan v0.4). Still deferred and relevant here:
 
 ## Open
 
-- [ ] T131: Precompile layer parts to `.ogm` and load the compiled file while printing (follow-up of T129) [phase: B]
-  - Priority: medium
-  - Size: M
-  - Depends on: T129
-  - Background (lab 2026-11-24): `A3200ProgramLoad` writes the compiled `.OGM` next to the source (142 bytes per
-    line). Loading Motion Composer's `.ogm` of layer 68 (1.25 M lines) took 5.9 s with a 1.87 GB peak; the `.pgm`
-    took 129 s with 19.3 GB.
-  - Lab session 2 (2026-11-25, `PROGRAM_LOADING.md` §6.2): clean repeat. Our own `.OGM` of 400k lines loads in
-    15.1 s with 0.61 GB under a new name (a renamed copy the same), the compile took 38.9 s with 7.51 GB: 2.6×
-    faster, 1/13 of the memory (38 µs and 1.55 kB per line). Full layer 68 from `.ogm`: 47.5 s, 1.88 GB (the 5.9 s
-    above was a cache effect of Motion Composer). An `.ogm` is added under `<stem>.pgm`; a removal under the
-    `.ogm` name returns success and does nothing. A whole-layer `.ogm` cannot be compiled through the C library
-    within the budget (24.6 GB for layer 68); whole layers need the .NET `Builder.Build` path (T153).
-  - Lab session 3 (2026-11-25, `PROGRAM_LOADING.md` §6.3): the .NET `Builder.Build` also needs 19.9 kB per line, so
-    the cache stays per part (parts of the budget size), not per whole layer. Its `.OGM` of 400k lines loads in
-    12.0 s (30 µs per line).
-  - Maintainer 2026-11-25: keep the `.ogm` cache in view as a likely important future step, after the library loader
-    runs robustly (T153 session 3b, first real layer with the laser). Expected gains: a part loads in about 1/3 of
-    the compile time with 1/13 of the memory, so a restart (`restart_experiment`), `reprint_layers` and a repeated
-    structure skip the compile; compiling in the build step moves the 19.6 kB-per-line peak out of the print.
-  - Done when: parts are compiled ahead (build step or one layer ahead, within the T129 memory budget) and loaded
-    as `.ogm` during the print; the cache entry is keyed by program hash and controller software version /
-    configuration and recompiled when either changes; `.ogm` files of printed layers are deleted (option);
-    an `.ogm` is removed under `<stem>.pgm` and the removal is verified with the added-program count; dummy loader
-    simulates the cache; lab check of one real layer.
-
 ### Phase 5 — Concept
 
 ### Phase 6 — Information model
@@ -357,6 +331,32 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
 
 ### Phase B — Backlog (from T19 `todo_notes.md`, lab checks, follow-ups)
 
+- [ ] T131: Precompile layer parts to `.ogm` and load the compiled file while printing (follow-up of T129) [phase: B]
+  - Priority: medium
+  - Size: M
+  - Depends on: T129
+  - Background (lab 2026-11-24): `A3200ProgramLoad` writes the compiled `.OGM` next to the source (142 bytes per
+    line). Loading Motion Composer's `.ogm` of layer 68 (1.25 M lines) took 5.9 s with a 1.87 GB peak; the `.pgm`
+    took 129 s with 19.3 GB.
+  - Lab session 2 (2026-11-25, `PROGRAM_LOADING.md` §6.2): clean repeat. Our own `.OGM` of 400k lines loads in
+    15.1 s with 0.61 GB under a new name (a renamed copy the same), the compile took 38.9 s with 7.51 GB: 2.6×
+    faster, 1/13 of the memory (38 µs and 1.55 kB per line). Full layer 68 from `.ogm`: 47.5 s, 1.88 GB (the 5.9 s
+    above was a cache effect of Motion Composer). An `.ogm` is added under `<stem>.pgm`; a removal under the
+    `.ogm` name returns success and does nothing. A whole-layer `.ogm` cannot be compiled through the C library
+    within the budget (24.6 GB for layer 68); whole layers need the .NET `Builder.Build` path (T153).
+  - Lab session 3 (2026-11-25, `PROGRAM_LOADING.md` §6.3): the .NET `Builder.Build` also needs 19.9 kB per line, so
+    the cache stays per part (parts of the budget size), not per whole layer. Its `.OGM` of 400k lines loads in
+    12.0 s (30 µs per line).
+  - Maintainer 2026-11-25: keep the `.ogm` cache in view as a likely important future step, after the library loader
+    runs robustly (T153 session 3b, first real layer with the laser). Expected gains: a part loads in about 1/3 of
+    the compile time with 1/13 of the memory, so a restart (`restart_experiment`), `reprint_layers` and a repeated
+    structure skip the compile; compiling in the build step moves the 19.6 kB-per-line peak out of the print.
+  - Done when: parts are compiled ahead (build step or one layer ahead, within the T129 memory budget) and loaded
+    as `.ogm` during the print; the cache entry is keyed by program hash and controller software version /
+    configuration and recompiled when either changes; `.ogm` files of printed layers are deleted (option);
+    an `.ogm` is removed under `<stem>.pgm` and the removal is verified with the added-program count; dummy loader
+    simulates the cache; lab check of one real layer.
+
 - [ ] T176: Find why continued parts of layer 69 end early at part line ~68 780 (found during T175) [phase: B]
   - Priority: high
   - Size: S
@@ -524,6 +524,7 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
     (GUI-E3); UI metadata (GUI-E4); delivery (GUI-E8); English UI with `tr()` (GUI-E9); the coordinate frames of
     T183; `_system/TASK_DISTRIBUTION.md` §5 is updated.
   - Partial 2026-12-05 (`354b67a`; copies OffAxisHolo / MIRA / DHMConnect merged): master plan v0.5 with `nfqt`, the dependency edges, GUI-E2/E3/E4/E7/E8/E9/E10/E11 (§12); `_system/TASK_DISTRIBUTION` §5 updated. Remaining gap: the coordinate frames of T183 (after A9.7).
+  - Partial 2026-12-09 (`18cb236`, copies on the `docs/plan-v0.6-…` branches of MIRA, OffAxisHolo, DHMConnect): master plan v0.6 adds the missing GUI-E5 / GUI-E6 rows to §12 and the milestone state to §8. Remaining gap unchanged: the coordinate frames of T183.
 
 - [ ] T183: Document the existing coordinate conventions and check the axes, camera and DHM orientation (GUI-E11, documentation and lab check only) [phase: 10]
   - Priority: high

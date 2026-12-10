@@ -4314,3 +4314,13 @@ Format and rules: see "Work log (mandatory)" in CLAUDE.md.
 - **Tests:** see the merge check below
 - **Commits:** `8ef78e0` Merge origin/main_HR …, `05179f2` docs: point the online T184 / T186 references to their new IDs [T220, T222]
 - **Follow-ups:** none
+
+### 2026-12-09 19:05 CET — [T200] Master plan v0.6 and T131 in its phase section
+- **Status:** partial (T200 keeps its remaining gap: the coordinate frames of T183)
+- **Changes:**
+  - `docs/system/SOFTWARE_PLAN_OVERVIEW.md`: v0.6 — GUI-E5 (layout map on one layout model) and GUI-E6 (video stays C2, F42) added to §12; §8 milestone table with a column "State 2026-12-09"; header. Copied byte-identically to MIRA, OffAxisHolo and DHMConnect (their `docs/plan-v0.6-…` branches)
+  - `TODO.md`: T131 moved from above "Phase 5" to the top of "Phase B" (it carries `[phase: B]`); T200 notes the partial step of 2026-12-09
+  - `WORKLOG.md`: this entry
+- **Tests:** none (documentation only); baseline of the day on `main_HR` (`-m "not slow"`): 1020 passed, 21 skipped, 74 deselected, 3 errors (`test/gui/test_panel_devices.py`: `from test.conftest import …` resolves to the standard-library package `test`; fixed in the GUI acceptance test)
+- **Commits:** `18cb236` docs(system): master plan v0.6 with GUI-E5/E6 and milestone state; this `docs(todo)` commit
+- **Follow-ups:** none (branch `docs/plan-v0.6-and-todo-review` for the maintainer to merge)
