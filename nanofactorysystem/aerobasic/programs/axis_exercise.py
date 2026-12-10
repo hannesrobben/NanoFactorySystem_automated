@@ -25,7 +25,8 @@ import math
 from dataclasses import dataclass
 from typing import Any, Optional
 
-__all__ = ["AxisExerciseSpec", "axis_exercise_program", "axis_exercise_setting", "exercise_moves",
+__all__ = ["AxisExerciseSpec", "axis_exercise_program", "axis_exercise_setting", "check_axis_exercise",
+           "exercise_moves",
            "exercise_duration_s", "MAX_RADIUS_MM", "MAX_Z_LIFT_MM"]
 
 MAX_RADIUS_MM = 10.0
@@ -194,6 +195,31 @@ def axis_exercise_setting(enabled: bool, variant: str = "arc") -> Optional[AxisE
     spec = AxisExerciseSpec(variant=variant)
     spec.validate()
     return spec
+
+
+def check_axis_exercise(application: str, exercises) -> None:
+    """ Refuse the axis exercise on a dip-in substrate (T231).
+
+    The exercise lifts Z by up to 10 mm and moves XY by up to 10 mm; with the
+    objective dipped into the resin this would drag it through the drop.
+    The geometry for dip-in is open (T232).
+
+    Parameters
+    ----------
+    application : {"drop", "dip_in"}
+        Resin application of the substrate.
+    exercises : iterable of AxisExerciseSpec or None
+        The ``axis_exercise`` of every experiment.
+
+    Raises
+    ------
+    ValueError
+        If ``application`` is ``"dip_in"`` and any exercise is set.
+    """
+
+    if application == "dip_in" and any(exercise is not None for exercise in exercises):
+        raise ValueError("The axis exercise is not allowed on a dip_in substrate (the objective is in the "
+                         "resin); switch AXIS_EXERCISE off (T232).")
 
 
 def _number(value: float) -> str:

@@ -96,3 +96,24 @@ def test_a_failed_exercise_stops_the_run_and_names_where(test_config, dummy_back
     assert entry["layer_id"] == error.value.layer_id and entry["status"] == "failed"
     assert entry.get("stop_line") and "axis exercise" in entry["error"]
 
+
+
+@pytest.mark.parametrize("application, refused", [("dip_in", True), ("drop", False)])
+def test_a_single_experiment_on_a_dip_in_substrate_refuses_the_exercise(test_config, dummy_backend, no_sleep,
+                                                                         tmp_path, application, refused):
+    """ Review finding: main.py tasks run single experiments on a substrate without run_substrate. """
+    from nanofactorysystem.storage.substrate_store import SubstrateStore
+
+    root = tmp_path / "data"
+    store = SubstrateStore(root)
+    label = store.create("Test", "TU", material={"substrate": "glass"}).label
+    store.add_resin_drop(label, [[5720, 27190], [-3333, 17212]], material="SZ2080", application=application)
+    if refused:
+        with pytest.raises(ValueError, match="axis exercise.*dip_in"):
+            make_experiment(None, dummy_backend, substrate_label=label, data_root=root,
+                            axis_exercise=AxisExerciseSpec())
+        assert not any((root / label).glob(f"{label}-*"))  # refused before the folder was created
+    else:
+        with make_experiment(None, dummy_backend, substrate_label=label, data_root=root,
+                             axis_exercise=AxisExerciseSpec()) as experiment:
+            assert experiment.axis_exercise == AxisExerciseSpec()

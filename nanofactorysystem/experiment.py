@@ -41,6 +41,7 @@ from nanofactorysystem.aerobasic.programs.drawings.lines import Corner
 from nanofactorysystem.aerobasic.programs.drawings.qr_code import QRCode, QrErrorCorrection
 from nanofactorysystem.aerobasic.programs.setups import DefaultSetup, SetupIFOV
 from nanofactorysystem.aerobasic.programs.axis_exercise import (AxisExerciseSpec, axis_exercise_program,
+                                                                check_axis_exercise,
                                                                 exercise_duration_s)
 from nanofactorysystem.aerobasic.programs.optimize import optimize_file
 from nanofactorysystem.aerobasic.programs.split import (MAX_PROGRAM_LINES, ProgramSplitError, count_lines,
@@ -518,6 +519,12 @@ class Experiment(object):
                     check_not_synced(root)
             self.substrates = SubstrateStore(root)
             self.substrate = self.substrates.get(substrate)
+            # T231: refused on dip-in also for single experiments (not only in run_substrate). The drop of these
+            # resin edges decides; if they match no drop yet, every drop of the substrate counts.
+            drop = self.substrate.drop_index(resin_edges)
+            drops = self.substrate.resin_drops if drop is None else [self.substrate.resin_drops[drop]]
+            for entry in drops:
+                check_axis_exercise(entry.get("application", "drop"), [self.axis_exercise])
         if path is None:
             if self.substrate is None:
                 raise ValueError("Either an experiment folder (path) or a substrate is needed.")

@@ -19,6 +19,7 @@ from typing import Callable, Optional, Union
 
 import numpy as np
 
+from .aerobasic.programs.axis_exercise import check_axis_exercise  # noqa: F401 - part of this module's API
 from .devices.coordinate_system import ZFunction
 from .experiment import QR_CODE_WIDTH_UM
 from .experiment_spec import ExperimentSpec, run_experiment
@@ -367,31 +368,6 @@ def open_substrate(substrate: SubstrateSpec, store: SubstrateStore) -> Substrate
                                       batch=substrate.resin_batch or str(material.get("batch", "")),
                                       thickness_um=thickness, application=substrate.application)
     return record
-
-
-def check_axis_exercise(application: str, exercises) -> None:
-    """ Refuse the axis exercise on a dip-in substrate (T231).
-
-    The exercise lifts Z by up to 10 mm and moves XY by up to 10 mm; with the
-    objective dipped into the resin this would drag it through the drop.
-    The geometry for dip-in is open (T232).
-
-    Parameters
-    ----------
-    application : {"drop", "dip_in"}
-        Resin application of the substrate.
-    exercises : iterable of AxisExerciseSpec or None
-        The ``axis_exercise`` of every experiment.
-
-    Raises
-    ------
-    ValueError
-        If ``application`` is ``"dip_in"`` and any exercise is set.
-    """
-
-    if application == "dip_in" and any(exercise is not None for exercise in exercises):
-        raise ValueError("The axis exercise is not allowed on a dip_in substrate (the objective is in the "
-                         "resin); switch AXIS_EXERCISE off (T232).")
 
 
 def run_substrate(substrate: SubstrateSpec, experiments: list[SubstrateExperiment], *, backend=None,
