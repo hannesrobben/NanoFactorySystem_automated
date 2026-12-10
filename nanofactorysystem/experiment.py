@@ -2639,18 +2639,35 @@ class Experiment(object):
         message = (f"Run stopped in the axis exercise after {name} layer {layer_id}, part {k}/{n} "
                    f"(printed up to line {last_line}): {type(error).__name__}: {error}")
         self.log.error(message)
+        where = f"continues with the layer after layer {layer_id} (nothing is exposed twice)"
         if k < n:
             # Inside a split layer: the layer counts as printed up to the end of this part (T178 continues there)
             stop = self._layer_stop(layer_path, Path(part), last_line)
+            where = f"continues layer {layer_id} behind part {k} (nothing is exposed twice)"
             if stop is None:
                 self.log.warning(f"Where layer {layer_id} of {name} stopped cannot be mapped to its layer program: "
                                  f"a restart prints the layer again.")
+                where = (f"cannot continue layer {layer_id} behind part {k}; with --from-start it prints the layer "
+                         f"again (double exposure)")
+            else:
+                try:
+                    plan_from_stop(Path(layer_path).read_text().splitlines(), stop)
+                except LayerCompleteError:
+                    pass
+                except (OSError, ValueError) as reason:  # T178 cannot continue this layer (T234)
+                    where = (f"cannot continue layer {layer_id} behind part {k} ({reason}); with --from-start it "
+                             f"prints the layer again (double exposure), or continue it with mains/resume_layer.py")
             self.store.update_progress(name, layer_id, "failed", error=message,
                                        stop_line=None if stop is None else stop + 1)
+        else:
+            # The whole layer was printed ("ok" is stored); this entry records that the run stopped behind it
+            self.store.update_progress(name, layer_id, "axis_exercise_failed", error=message)
+        restart = (f" Acknowledge the fault and check the axes, then run  python restart_experiment.py "
+                   f"--experiment \"{self.path}\"  : it {where}.")
         export_progress(self.store.read(include_captures=False), self.path)
         self.events.emit("axis_exercise_failed", structure=name, layer_id=layer_id, message=message,
                          data={"part": k, "parts": n, "line": last_line})
-        return AxisExerciseError(message, structure=name, layer_id=layer_id, part=Path(part).name, k=k, n=n,
+        return AxisExerciseError(message + restart, structure=name, layer_id=layer_id, part=Path(part).name, k=k, n=n,
                                  last_line=last_line)
 
     def _task_running(self, task_id: int) -> bool:
@@ -3238,8 +3255,31 @@ class Experiment(object):
                         dhm_image_count: int = 0, restart: bool = False,
                         resume_from: Optional[dict[int, int]] = None):
         with self._recording("structure", name):
-            return self._print_structure(pgm_files_list, x, y, name, power, dhm_image_count=dhm_image_count,
-                                         restart=restart, resume_from=resume_from)
+            try:
+                return self._print_structure(pgm_files_list, x, y, name, power, dhm_image_count=dhm_image_count,
+                                             restart=restart, resume_from=resume_from)
+            except AxisExerciseError as error:
+                self._after_axis_exercise_stop(error)
+                raise
+
+    def _after_axis_exercise_stop(self, error: AxisExerciseError) -> None:
+        """ Store everything after a stop in the axis exercise, as after a stopped layer (T231, T128).
+
+        Runs after the loader has been cleaned up: health check with recovery, progress, parameters and
+        summary. A failure here is logged; the stop in the exercise is the error that is reported.
+        """
+
+        steps = (("health check", lambda: self.check_controller(
+                     f"after the axis exercise failed behind layer {error.layer_id} of {error.structure}",
+                     recover=True, structure=error.structure)),
+                 ("progress export", lambda: export_progress(self.store.read(include_captures=False), self.path)),
+                 ("parameters", self._save_exp_dict),
+                 ("summary", self._write_summary))
+        for label, step in steps:
+            try:
+                step()
+            except Exception as housekeeping_error:  # noqa: BLE001 - the stop in the exercise is the error
+                self.log.error(f"After the axis exercise stop, {label} not possible: {housekeeping_error}")
 
     print_structure.__doc__ = _print_structure.__doc__
 

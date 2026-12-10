@@ -18,10 +18,10 @@ def _runs(backend):
     return [(record.call, record.args[0]) for record in backend.calllog.filter(device="program")]
 
 
-def _print(path, backend, loader, exercise, **kwargs):
+def _print(path, backend, loader, exercise, max_lines=30, **kwargs):
     path.mkdir()
     with make_experiment(path, backend, program_loader=loader, axis_exercise=exercise, **kwargs) as experiment:
-        experiment.max_program_lines = 30  # small parts: every layer has several parts
+        experiment.max_program_lines = max_lines  # 30: small parts, every layer has several parts
         experiment.plane_fit(plane=backend.world.sample.plane())
         add_rectangle(experiment)
         experiment.build_programs()
@@ -117,3 +117,58 @@ def test_a_single_experiment_on_a_dip_in_substrate_refuses_the_exercise(test_con
         with make_experiment(None, dummy_backend, substrate_label=label, data_root=root,
                              axis_exercise=AxisExerciseSpec()) as experiment:
             assert experiment.axis_exercise == AxisExerciseSpec()
+
+
+def _fail_first_exercise(monkeypatch):
+    """ The first exercise on task 2 fails (simulated xOverCurrent); later ones run. """
+    from nanofactorysystem.devices.aerotech import AerotechController
+
+    original = AerotechController.run_program_as_task
+    calls = []
+
+    def run(self, program, *, task_id=None, **kwargs):
+        if task_id == 2:
+            calls.append(program)
+            if len(calls) == 1:
+                raise RuntimeError("simulated xOverCurrent on X")
+        return original(self, program, task_id=task_id, **kwargs)
+
+    monkeypatch.setattr(AerotechController, "run_program_as_task", run)
+    return calls
+
+
+@pytest.mark.parametrize("loader", ["library", "ascii"])
+@pytest.mark.parametrize("split", [True, False])
+def test_restart_after_an_exercise_stop_prints_nothing_twice(test_config, dummy_backend, no_sleep, tmp_path,
+                                                             low_memory_use, monkeypatch, loader, split):
+    """ Review findings: record and housekeeping after the stop, restart behind the part (k < n) or with the
+    next layer (k == n), every layer printed exactly once. """
+    from nanofactorysystem.storage import ExperimentStore
+
+    _fail_first_exercise(monkeypatch)
+    path = tmp_path / "experiment"
+    with pytest.raises(AxisExerciseError, match="restart_experiment.py") as error:
+        _print(path, dummy_backend, loader, AxisExerciseSpec(), max_lines=30 if split else None)
+    assert (error.value.k < error.value.n) == split
+    record = ExperimentStore.open(path).read()
+    entry = record.progress["rect"][-1]
+    assert entry["layer_id"] == error.value.layer_id and "axis exercise" in entry["error"]
+    assert entry["status"] == ("failed" if split else "axis_exercise_failed")
+    assert (path / "experiment_summary.json").is_file()  # housekeeping ran as for a stopped layer
+
+    n_layers = len(list((path / "structures" / "rect" / "programs").glob("program_rect.*.txt")))
+    assert n_layers > 1
+    if split:
+        # The test rectangle gates the laser in its body: T178 cannot continue behind the part (T234). The
+        # message says so up front, and the restart refuses instead of exposing anything twice.
+        assert "cannot continue layer" in str(error.value) and "--from-start" in str(error.value)
+        with Experiment(**Experiment.parameters_from_dictionary(path), backend=dummy_backend) as restarted:
+            with pytest.raises(ValueError, match="--from-start"):
+                restarted.restart_experiment()
+        return
+    assert "continues with the layer after layer" in str(error.value)
+    with Experiment(**Experiment.parameters_from_dictionary(path), backend=dummy_backend) as restarted:
+        restarted.restart_experiment()
+    printed = printed_layers(path)
+    assert sorted(printed) == list(range(n_layers)) and len(printed) == n_layers  # each layer once
+    assert ExperimentStore.open(path).read().status == "finished"
