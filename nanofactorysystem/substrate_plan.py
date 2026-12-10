@@ -369,6 +369,31 @@ def open_substrate(substrate: SubstrateSpec, store: SubstrateStore) -> Substrate
     return record
 
 
+def check_axis_exercise(application: str, exercises) -> None:
+    """ Refuse the axis exercise on a dip-in substrate (T231).
+
+    The exercise lifts Z by up to 10 mm and moves XY by up to 10 mm; with the
+    objective dipped into the resin this would drag it through the drop.
+    The geometry for dip-in is open (T232).
+
+    Parameters
+    ----------
+    application : {"drop", "dip_in"}
+        Resin application of the substrate.
+    exercises : iterable of AxisExerciseSpec or None
+        The ``axis_exercise`` of every experiment.
+
+    Raises
+    ------
+    ValueError
+        If ``application`` is ``"dip_in"`` and any exercise is set.
+    """
+
+    if application == "dip_in" and any(exercise is not None for exercise in exercises):
+        raise ValueError("The axis exercise is not allowed on a dip_in substrate (the objective is in the "
+                         "resin); switch AXIS_EXERCISE off (T232).")
+
+
 def run_substrate(substrate: SubstrateSpec, experiments: list[SubstrateExperiment], *, backend=None,
                   plane: Optional[ZFunction] = None, confirm: Optional[Callable[[str], bool]] = None,
                   confirm_between: Optional[Callable[[str], bool]] = None, show_plot: bool = False,
@@ -412,9 +437,13 @@ def run_substrate(substrate: SubstrateSpec, experiments: list[SubstrateExperimen
     LayoutError
         Before anything is created or printed, if the layout is not valid
         (see :func:`check_layout`).
+    ValueError
+        Before anything is created, if an experiment runs the axis exercise
+        on a dip-in substrate (see :func:`check_axis_exercise`).
     """
 
     logger = logger or getLogger()
+    check_axis_exercise(substrate.application, [e.spec.axis_exercise for e in experiments])
     store = SubstrateStore(substrate.root())
     known = substrate.label is not None and substrate.label in store.labels()
     existing = existing_areas(store.root, substrate.label, logger) if known else []

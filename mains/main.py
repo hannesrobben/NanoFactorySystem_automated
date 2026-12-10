@@ -47,6 +47,7 @@ from pathlib import Path
 from typing import Callable, Optional
 
 from Experiments import default_experiment
+from nanofactorysystem.aerobasic.programs.axis_exercise import axis_exercise_setting
 from nanofactorysystem.devices.coordinate_system import Point2D
 from nanofactorysystem.experiment_spec import ExperimentSpec, messagebox_confirm, run_experiment
 
@@ -63,6 +64,14 @@ ASK_EACH_STEP = True           # True: message box before plane fit and printing
 ASK_BETWEEN = True             # True: message box before the next experiment of task "substrate"
 SHOW_PLOTS = True              # True: open the layout plots (a window must be closed to continue);
                                # False: no window, experiment.png is written into the folder anyway
+
+# Axis exercise (T231, docs/guides/AXIS_EXERCISE.md): after every program part loaded on the controller,
+# lift Z by 10 mm, drive XY circles (r 5 mm clockwise, r 10 mm counter-clockwise, 1 mm/s, laser off,
+# about 2 min 15 s) and lower Z again. Against the oil barrier behind xOverCurrent. Applies to the tasks
+# "experiment", "slicer" and "substrate"; "spec_file" repeats the setting stored in the file.
+# Not allowed on a dip-in substrate.
+AXIS_EXERCISE = False
+AXIS_EXERCISE_VARIANT = "arc"  # "arc": CW/CCW circle commands; "rapid": 72-chord polygon of RAPID moves
 
 USER = "Hannes"                # user key "user:<name>" in ~/nanofactory.json
 OBJECTIVE = "Zeiss 63x"        # "Zeiss 20x" or "Zeiss 63x"
@@ -100,7 +109,13 @@ def experiment_spec() -> ExperimentSpec:
     ``parametric_4q.experiment_spec(objective=OBJECTIVE, absolute_center=Point2D(0, 21000))``.
     """
 
-    return default_experiment.experiment_spec(objective=OBJECTIVE, center=Point2D(1310, 21000))
+    return _with_exercise(default_experiment.experiment_spec(objective=OBJECTIVE, center=Point2D(1310, 21000)))
+
+
+def _with_exercise(spec: ExperimentSpec) -> ExperimentSpec:
+    """ ``spec`` with the axis exercise of the settings block (T231). """
+
+    return dataclasses.replace(spec, axis_exercise=axis_exercise_setting(AXIS_EXERCISE, AXIS_EXERCISE_VARIANT))
 
 
 def substrate_spec():
@@ -141,9 +156,11 @@ def substrate_experiments() -> list:
 
     from nanofactorysystem.substrate_plan import SubstrateExperiment
     return [
-        SubstrateExperiment(default_experiment.experiment_spec(OBJECTIVE, Point2D(1310, 21000), name="drawing")),
+        SubstrateExperiment(_with_exercise(
+            default_experiment.experiment_spec(OBJECTIVE, Point2D(1310, 21000), name="drawing"))),
         # path=Path(...) stores an experiment outside the substrate folder
-        SubstrateExperiment(default_experiment.slicer_spec(OBJECTIVE, Point2D(1310, 23000), name="slicer")),
+        SubstrateExperiment(_with_exercise(
+            default_experiment.slicer_spec(OBJECTIVE, Point2D(1310, 23000), name="slicer"))),
     ]
 
 
@@ -243,7 +260,7 @@ def task_experiment(session: Session) -> Path:
 def task_slicer(session: Session) -> Path:
     """ The slicer example (height map -> layers -> IFOV programs). """
 
-    folder = session.run(default_experiment.slicer_spec(OBJECTIVE, Point2D(1310, 23000)))
+    folder = session.run(_with_exercise(default_experiment.slicer_spec(OBJECTIVE, Point2D(1310, 23000))))
     print(f"Slicer experiment written to {folder}")
     return folder
 

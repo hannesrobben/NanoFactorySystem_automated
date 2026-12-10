@@ -23,10 +23,10 @@ from __future__ import annotations
 import dataclasses
 import math
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Optional
 
-__all__ = ["AxisExerciseSpec", "axis_exercise_program", "exercise_moves", "exercise_duration_s",
-           "MAX_RADIUS_MM", "MAX_Z_LIFT_MM"]
+__all__ = ["AxisExerciseSpec", "axis_exercise_program", "axis_exercise_setting", "exercise_moves",
+           "exercise_duration_s", "MAX_RADIUS_MM", "MAX_Z_LIFT_MM"]
 
 MAX_RADIUS_MM = 10.0
 MAX_Z_LIFT_MM = 10.0
@@ -166,6 +166,34 @@ def exercise_moves(spec: AxisExerciseSpec) -> list[tuple[str, dict[str, float]]]
     if spec.z_lift_mm:
         moves.append(("RAPID", {"Z": float(spec.z_lift_mm)}))
     return moves
+
+
+def axis_exercise_setting(enabled: bool, variant: str = "arc") -> Optional[AxisExerciseSpec]:
+    """ Turn the switch of an experiment script into a spec (T231).
+
+    Parameters
+    ----------
+    enabled : bool
+        ``AXIS_EXERCISE`` of the script; False switches the exercise off.
+    variant : {"arc", "rapid"}
+        ``AXIS_EXERCISE_VARIANT`` of the script.
+
+    Returns
+    -------
+    AxisExerciseSpec or None
+        The default exercise with the given variant, or None if switched off.
+
+    Raises
+    ------
+    ValueError
+        If the switch is on and the variant is unknown.
+    """
+
+    if not enabled:
+        return None
+    spec = AxisExerciseSpec(variant=variant)
+    spec.validate()
+    return spec
 
 
 def _number(value: float) -> str:
