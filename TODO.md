@@ -511,6 +511,27 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
       enum), or the maintainer decided to keep the stage convention and the enum docstring names both;
     - golden programs that change are re-recorded with the reason in WORKLOG.md.
 
+- [ ] T228: Dock the camera and DHM panels in the system GUI (found during the GUI acceptance test of 2026-12-09) [phase: 10]
+  - Priority: medium
+  - Size: M
+  - Depends on: T196, T197, T198 (done)
+  - Background: `CameraPanel` (T196) and `DhmPanel` (T198) exist and are tested, but `SystemWindow` creates neither:
+    the operator cannot reach them. `docs/design/SYSTEM_GUI.md` §4 places "Camera live" and "DHM live" as docks
+    of the Run workspace; T196 says the docking follows with the system worker of T197.
+  - Done when: both panels are docks of the window (View menu), the camera panel gets its service from the connected
+    `System` (DUMMY or REAL) and is disabled while disconnected, the DHM panel connects through `dhmconnect.client`
+    when DHMConnect is installed and explains the missing extra otherwise; GUI test on the dummy backend and
+    `dhmconnect.testing`.
+- [ ] T229: Minor findings of the system GUI acceptance test of 2026-12-09 (found during T227) [phase: 10]
+  - Priority: low
+  - Size: S
+  - Depends on: –
+  - Done when: (a) the Devices dock shows "–" for the stage position after "Disconnect devices" instead of the last
+    values; (b) "Restart experiment…" stays disabled after a run that failed before its first structure (nothing to
+    continue); (c) the Run workspace offers the resin edges of the loaded substrate plan instead of a second manual
+    entry; (d) `LayoutMap.cell_status` exists (empty) before the first status; (e) the structure editor's cell
+    footprint preview draws the footprint of a `Rectangle3D` cell (it showed empty axes for `chain_rectangle`).
+    Each with a test.
 - [ ] T230: GUI design pass of the system GUI (found during the design review of 2026-12-09) [phase: 10]
   - Priority: low
   - Size: S
@@ -637,6 +658,7 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
 
 
 ## Done
+- [x] T227: A failed run names its cause (found during the GUI acceptance test of 2026-12-09) — 2026-12-09 — the runner logs "Run failed: <type>: <message>" (error event) and adds `error` to `run_finished`; the Run panel shows "Run ended: failed — <cause>" instead of only "failed" — commits: `c9673dd`.
 - [x] T225: Device-panel GUI tests errored on `from test.conftest import …` (found during the GUI acceptance test of 2026-12-09) — 2026-12-09 — `test/` has no `__init__.py`, so `test` resolved to the standard-library package; new conftest fixture `dummy_system_factory` replaces the module import; `test/gui` 26 passed, 2 skipped — commits: `c3d32d7`.
 - [x] T216: Golden Print GP-01 and golden base tooling — 2026-12-06 — `mains/Experiments/golden_base/gp01.py` (S1 ×3, S2, S3 placeholder until the publication design (D1), S4, S5, optional S6; IFOV height maps on a 1 µm socket; 4 × 4 checkerboard with background cells; DHM 32 frames before / after; 20x × 3; lab run refused until the LP4 parameters are entered; dry run 63x: 7 structures, estimated 22 min); `storage/golden_base.py` (manifest build / verify with SHA-256, never rebuilt; `export_raw` to lossless TIFF + JSON); guide `docs/guides/GOLDEN_BASE.md` — commits: `45baf53`, `c95e82f`, `0e39df6`, `5122816`.
 - [x] T217: Golden base capture protocols B–F — 2026-12-06 — `mains/Experiments/golden_base/gb_campaign.py` on the reopened GP-01 experiment (C z stack, D 9 positions × 3, E offsets with camera, F dark / flat after confirmation, B developed with an operator shift), `gb_campaign.jsonl`, protocol labels in the GB-raw sidecars; dry run of all protocols — commits: `d0d40c9`, `7ae3758`, `868ff92`. Lab run: M1 (maintainer).

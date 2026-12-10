@@ -185,3 +185,20 @@ def test_stopped_structure_is_skipped_unless_resume_stopped(test_config, dummy_b
                     resume_stopped=True) as e:
         e.restart_experiment()
     assert ExperimentStore.open(folder).read().structure("r1").status == "printed"
+
+
+def test_a_failed_run_names_its_cause(test_config, dummy_backend, no_sleep, tmp_path):
+    """Regression: the GUI event log only said "Run failed"; the cause was in the traceback."""
+    far = [[x + 50000, y] for x, y in RESIN_EDGES]  # the experiment lies outside this drop
+    runner = ExperimentRunner(_spec(), user="Test", resin_edges=far, path=tmp_path / "out",
+                              backend=dummy_backend, plane=dummy_backend.world.sample.plane())
+    events = []
+    runner.events.subscribe(events.append)
+    runner.start()
+    with pytest.raises(ValueError):
+        runner.result(timeout=300)
+    assert runner.reason == "failed"
+    errors = [e.message for e in events if e.kind == "error"]
+    assert any("outside the resin drop" in m for m in errors), errors
+    finished = [e for e in events if e.kind == "run_finished"][-1]
+    assert "outside the resin drop" in finished.data["error"]
