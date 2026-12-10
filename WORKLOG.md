@@ -4369,3 +4369,28 @@ Format and rules: see "Work log (mandatory)" in CLAUDE.md.
 - **Tests:** `test/gui` 31 passed; also 31 passed against nfqt Q7
 - **Commits:** `ff0e59e` fix(gui): grey out stage and laser controls while disconnected [T229]; `6ef2b1c` fix(gui): clear the stage positions after disconnecting [T229] (branch `fix/devices-panel-enabled`, on top of `fix/gui-test-conftest-import`, which it needs for the device-panel tests)
 - **Follow-ups:** T229 is defined on `fix/run-failed-reason`; after both merges mark (a) as done there. T230 open.
+
+### 2026-12-10 10:47 CET — [T231] Axis exercise between programs
+- **Status:** done (lab test T0–T4 open: LP13 / A9.17)
+- **Changes:**
+  - `docs/design/AXIS_EXERCISE.md` (new): approved design (approach A, decisions of 2026-12-10)
+  - `docs/superpowers/plans/2026-12-10-axis-exercise.md` (new): implementation plan
+  - `nanofactorysystem/aerobasic/programs/axis_exercise.py` (new): `AxisExerciseSpec`, moves, program text (ASCII), duration, `axis_exercise_setting`, `check_axis_exercise`
+  - `nanofactorysystem/backends/dummy/a3200.py`: CW / CCW / G2 / G3 move to the end point, clock by arc length
+  - `nanofactorysystem/devices/aerotech/loader.py`: `ProgramRunner.run(after_part=...)` after every completed part
+  - `nanofactorysystem/experiment.py`: `axis_exercise` argument, exercise on task 2 after every part (library and ASCII loader), `AxisExerciseError` with structure / layer / part / line, progress entries (`failed` + stop_line, `axis_exercise_failed`), housekeeping after the stop, restart hint, dip-in refusal, ASCII program file
+  - `nanofactorysystem/experiment_spec.py`: field `axis_exercise`, JSON group `maintenance` (only when set), passed to the experiment
+  - `nanofactorysystem/substrate_plan.py`: dip-in refusal in `run_substrate`
+  - `nanofactorysystem/storage/experiment_store.py`: status `axis_exercise_failed` documented
+  - `mains/main.py`, `mains/main_PNG.py`, `mains/Experiments/hollow_rect/chain_hollow_rect.py`: switch `AXIS_EXERCISE = False`, `AXIS_EXERCISE_VARIANT = "arc"`
+  - `mains/Experiments/default_experiment.py`: `axis_exercise=None` shown in the template
+  - `mains/lab_checks/axis_exercise_check.py` (new), `mains/lab_checks/axis_exercise/T0_small_rapid.pgm`, `T1_small_arc.pgm`, `T2_full_rapid.pgm`, `T3_full_arc.pgm`, `T4_arc_full_circle.pgm` (new): lab check and reference programs
+  - `.gitignore`: `mains/lab_checks/axis_exercise_runs/`
+  - `docs/guides/AXIS_EXERCISE.md` (new): operator guide incl. Motion Composer steps
+  - `test/test_aerobasic/test_axis_exercise.py`, `test/golden/axis_exercise_arc.txt`, `test/golden/axis_exercise_rapid.txt`, `test/test_axis_exercise_run.py`, `test/integration/test_axis_exercise_switch.py`, `test/integration/test_axis_exercise_check.py` (new); `test/backends/test_dummy_controller.py`, `test/devices/test_program_loader.py`: new tests; `test/README.md`: rows
+  - `TODO.md`: T231 to Done; new T232 (dip-in geometry), T234 (continue at a part boundary)
+  - `_system/LAB_PC_CHECKS(.de).md` A9.17, `_system/LAB_TESTS_GUIDE(.de).md` LP13, `_system/OPERATION_CHANGES(.de).md`, `_system/TODO_SUMMARY(.de).md` (outside the repository)
+- **Tests:** NFS `-m "not slow"` before the review fixes: 1109 passed / 15 skipped (golden files unchanged; the two axis exercise golden files are new). After the fixes: experiment, storage, substrate plan, loader and all axis exercise tests 221 passed / 1 skipped; `test_axis_exercise_run.py` 13 passed. Dry runs of T0–T4 with the lab check script end at the start position.
+- **Review:** whole-branch review by a fresh reviewer: no critical findings; fixed: dip-in bypass for single experiments, missing housekeeping and record after an exercise stop, restart untested. Ruling: a split layer whose body gates the laser cannot be continued behind the part yet; the message says so (T234). Deferred minors: interrupt during a mid-layer exercise on the ASCII path journals a second end entry; an aborted exercise leaves task 2 INCREMENTAL; deviation warning text for ABZ programs; `every_n` counter restarts at 0 (documented); `started` missing in the failed entry; `layer_started` before the last-part exercise (library path).
+- **Commits:** `2a8ab15` docs(design): axis exercise between programs [T231]; `3247bb5` docs(plan): implementation plan for the axis exercise [T231]; `112309b` feat(aerobasic): axis exercise program generator [T231]; `e995d12` feat(dummy): simulate the end point of CW and CCW [T231]; `c46a03d` feat(loader): callback after every completed part [T231]; `61945cd` feat(experiment): run the axis exercise after every part [T231]; `3c7e5f4` feat(spec): AXIS_EXERCISE switch in the spec and the main scripts [T231]; `a995790` fix(aerobasic): keep the axis exercise program plain ASCII [T231]; `f8f17b6` feat(lab): axis exercise lab check with five test programs [T231]; `ab01b79` docs(guides): operator guide for the axis exercise and its tests [T231]; `f6b5b76` fix(experiment): refuse the axis exercise on dip-in for single experiments [T231]; `d1adebc` fix(experiment): record and clean up a stop in the axis exercise [T231]; `eb49153` docs(guides): describe the restart after a stop in the axis exercise [T231]
+- **Follow-ups:** lab test LP13 / A9.17 (directions, full circle T4, RAPID corners, times); T232; T234; open lab questions: ASCII LOAD on task 2 while the library loader compiles ahead, `GALVO LASEROVERRIDE` task-local or global.

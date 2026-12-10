@@ -19,6 +19,7 @@ from typing import Callable, Optional, Union
 
 import numpy as np
 
+from .aerobasic.programs.axis_exercise import check_axis_exercise  # noqa: F401 - part of this module's API
 from .devices.coordinate_system import ZFunction
 from .experiment import QR_CODE_WIDTH_UM
 from .experiment_spec import ExperimentSpec, run_experiment
@@ -412,9 +413,13 @@ def run_substrate(substrate: SubstrateSpec, experiments: list[SubstrateExperimen
     LayoutError
         Before anything is created or printed, if the layout is not valid
         (see :func:`check_layout`).
+    ValueError
+        Before anything is created, if an experiment runs the axis exercise
+        on a dip-in substrate (see :func:`check_axis_exercise`).
     """
 
     logger = logger or getLogger()
+    check_axis_exercise(substrate.application, [e.spec.axis_exercise for e in experiments])
     store = SubstrateStore(substrate.root())
     known = substrate.label is not None and substrate.label in store.labels()
     existing = existing_areas(store.root, substrate.label, logger) if known else []

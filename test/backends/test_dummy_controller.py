@@ -375,3 +375,26 @@ def test_refused_load_blocks_only_its_name(tmp_path, transport, world):
     (tmp_path / blocked).write_text("LINEAR X2 F1\n")
     with pytest.raises(AerotechError, match="failed to compile"):
         a3200.api.PROGRAM_LOAD(1, tmp_path / blocked)
+
+
+def test_cw_and_ccw_move_to_their_end_point(transport, world):
+    """T231: arcs are simulated by their end point (relative or absolute), not ignored."""
+    world.stage.update({"X": 1.0, "Y": 2.0, "Z": 3.0})
+    transport.run_program(["INCREMENTAL", "CW X-10 Y0 I-5 J0 F1"])
+    assert (world.stage["X"], world.stage["Y"]) == pytest.approx((-9.0, 2.0))
+    transport.run_program(["ABSOLUTE", "CCW X4 Y5 I1 J1 F1"])
+    assert (world.stage["X"], world.stage["Y"]) == pytest.approx((4.0, 5.0))
+
+
+@pytest.mark.parametrize("variant", ["rapid", "arc"])
+def test_axis_exercise_programs_end_at_the_start_point_without_exposure(transport, world, variant):
+    from nanofactorysystem.aerobasic.programs.axis_exercise import AxisExerciseSpec, axis_exercise_program
+
+    world.stage.update({"X": 1.3, "Y": 19.5, "Z": 20.0})
+    lines = axis_exercise_program(AxisExerciseSpec(variant=variant), restore_override="AUTO").splitlines()
+    clock = world.clock.now
+    executed, _ = transport.run_program(lines)
+    assert executed > 10
+    assert (world.stage["X"], world.stage["Y"], world.stage["Z"]) == pytest.approx((1.3, 19.5, 20.0), abs=1e-9)
+    assert world.exposures == [] and world.absolute
+    assert world.clock.now - clock == pytest.approx(134.2, abs=1.5)  # about 134 s at 1 mm/s

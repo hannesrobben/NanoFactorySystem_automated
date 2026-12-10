@@ -41,6 +41,7 @@ from typing import Optional
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import main as settings  # noqa: E402
+from nanofactorysystem.aerobasic.programs.axis_exercise import axis_exercise_setting
 from nanofactorysystem.aerobasic.programs.drawings.height_map import HeightMap_IFOV
 from nanofactorysystem.aerobasic.programs.drawings.lines import HatchingDirection
 from nanofactorysystem.devices.coordinate_system import Point2D, Point3D
@@ -95,6 +96,10 @@ Z_MAX_UM: Optional[float] = 25800
 # default from experiment_spec.OBJECTIVE_DEFAULTS (Zeiss 20x: 24550, Zeiss 63x: 25480).
 # Raise it carefully: too high a value lets the objective touch the sample.
 CAMERA_CAPTURE = False  # camera image after every layer
+# Axis exercise after every program part on the controller (T231, docs/guides/AXIS_EXERCISE.md):
+# Z up 10 mm, XY circles r 5 mm CW and r 10 mm CCW at 1 mm/s with the laser off, Z down again.
+AXIS_EXERCISE = False
+AXIS_EXERCISE_VARIANT = "arc"  # "arc": CW/CCW circle commands; "rapid": 72-chord polygon of RAPID moves
 OVERVIEW_CAPTURE = True  # stitched camera mosaic of the area before and after printing
 MARGIN_AROUND_UM = 1000.0  # free space around the image inside the experiment area
 # Unattended run: set both to False, then nothing waits for a click
@@ -177,6 +182,7 @@ def experiment_spec(height_map: HeightMap_IFOV) -> ExperimentSpec:
         dhm_usage=False,
         camera_capture=CAMERA_CAPTURE,
         overview_capture=OVERVIEW_CAPTURE,
+        axis_exercise=axis_exercise_setting(AXIS_EXERCISE, AXIS_EXERCISE_VARIANT),
         default_power_mw=POWER_MW,
         description=f"Height map {PNG.name}: {height_map.n_cols} x {height_map.n_rows} px of "
         f"{height_map.pixel_pitch[0]} x {height_map.pixel_pitch[1]} µm, {HEIGHT_PER_GRAY_UM} µm per "

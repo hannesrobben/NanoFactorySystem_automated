@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import ast
 import operator
+import math
 import re
 from collections import deque
 from pathlib import Path
@@ -398,6 +399,24 @@ class FakeA3200Transport:
                 else:
                     target[axis] = value
             world.move(target, feed)
+            return ""
+        if m := re.fullmatch(r"(CW|CCW|G2|G3)\b(.*)", s, re.IGNORECASE):
+            # T231: an arc ends at its end point; the clock advances by the arc length (I/J give the radius)
+            target, feed = {}, None
+            for axis, token in _MOTION_ARG.findall(m.group(2)):
+                value = self._eval(token)
+                if axis == "F":
+                    feed = value
+                else:
+                    target[axis] = value
+            centre = {k.upper(): float(v) for k, v in re.findall(rf"\b([IJ])\s*({_NUMBER})", m.group(2), re.I)}
+            start = (world.stage["X"], world.stage["Y"])
+            world.move(target)
+            radius = math.hypot(centre.get("I", 0.0), centre.get("J", 0.0))
+            chord = math.dist(start, (world.stage["X"], world.stage["Y"]))
+            if feed and radius > 0:
+                angle = 2 * math.pi if chord < 1e-12 else 2 * math.asin(min(1.0, chord / (2 * radius)))
+                world.clock.advance(radius * angle / abs(feed))
             return ""
         if m := re.fullmatch(rf"(MOVEABS|MOVEINC)\s+([XYZAB])\s+({_NUMBER})\s+({_NUMBER})", u):
             world.move({m.group(2): float(m.group(3))}, float(m.group(4)), incremental=m.group(1) == "MOVEINC")

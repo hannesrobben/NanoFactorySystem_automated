@@ -40,6 +40,9 @@ from nanofactorysystem.aerobasic.programs.drawings import DrawableObject, Drawab
 from nanofactorysystem.aerobasic.programs.drawings.lines import Corner
 from nanofactorysystem.aerobasic.programs.drawings.qr_code import QRCode, QrErrorCorrection
 from nanofactorysystem.aerobasic.programs.setups import DefaultSetup, SetupIFOV
+from nanofactorysystem.aerobasic.programs.axis_exercise import (AxisExerciseSpec, axis_exercise_program,
+                                                                check_axis_exercise,
+                                                                exercise_duration_s)
 from nanofactorysystem.aerobasic.programs.optimize import optimize_file
 from nanofactorysystem.aerobasic.programs.split import (MAX_PROGRAM_LINES, ProgramSplitError, count_lines,
                                                         existing_parts, remove_parts, split_program_file)
@@ -89,6 +92,38 @@ class PrintStoppedError(AerotechError):
     The failed layer is recorded in the experiment file with its error;
     ``Experiment.restart_experiment()`` prints it again and continues.
     """
+
+
+# Axis exercise between printed programs (T231): its task and the file that keeps its settings for a restart
+AXIS_EXERCISE_TASK = 2
+AXIS_EXERCISE_FILE = "axis_exercise.json"
+AXIS_EXERCISE_TOLERANCE_MM = 0.001
+
+
+class AxisExerciseError(RuntimeError):
+    """The run stopped in the axis exercise after a printed program part (T231).
+
+    The part before the exercise counts as printed: a layer whose last part ran is recorded as printed;
+    inside a split layer the layer is recorded as failed behind the last line of that part, so a restart
+    continues there and nothing is exposed twice.
+
+    Attributes
+    ----------
+    structure : str
+    layer_id : int
+    part : str
+        File name of the part printed last.
+    k, n : int
+        Its number and the number of parts of the layer.
+    last_line : int or None
+        Last line of that part that ran.
+    """
+
+    def __init__(self, message: str, *, structure: str, layer_id, part: str, k: int, n: int,
+                 last_line: Optional[int]):
+        super().__init__(message)
+        self.structure, self.layer_id, self.part = structure, layer_id, part
+        self.k, self.n, self.last_line = k, n, last_line
 
 
 class CornerPosition(Enum):
@@ -234,7 +269,8 @@ class Experiment(object):
                  resume_stopped: bool = False,
                  dhm_configurations: Optional[dict] = None,
                  galvo_calibration=None,
-                 stitch_order: str = "LAYER_FIRST_SNAKE"):
+                 stitch_order: str = "LAYER_FIRST_SNAKE",
+                 axis_exercise: Optional[AxisExerciseSpec | dict] = None):
         """ Experiment on one substrate.
 
         Only the newer parameters are documented here; see the class
@@ -449,6 +485,12 @@ class Experiment(object):
             raise ValueError(f"Unknown stitch_order {stitch_order!r}")
         self.galvo_calibration = galvo_calibration
         self.stitch_order = stitch_order
+        # T231: axis exercise after every printed program part (None = off)
+        self.axis_exercise = (None if axis_exercise is None else
+                              (axis_exercise if isinstance(axis_exercise, AxisExerciseSpec)
+                               else AxisExerciseSpec.from_json(axis_exercise)).validate())
+        self._exercise_parts = 0
+        self._exercise_program: Optional[Path] = None
         self._stitch_layers: dict = {}  # structure → {layer_id: z layer} of layer-first stitching (T214)
         # T210: optical configuration / parameter set of the DHM service per objective and phase
         from nanofactorysystem.measurement.configurations import DhmConfigurations
@@ -477,6 +519,12 @@ class Experiment(object):
                     check_not_synced(root)
             self.substrates = SubstrateStore(root)
             self.substrate = self.substrates.get(substrate)
+            # T231: refused on dip-in also for single experiments (not only in run_substrate). The drop of these
+            # resin edges decides; if they match no drop yet, every drop of the substrate counts.
+            drop = self.substrate.drop_index(resin_edges)
+            drops = self.substrate.resin_drops if drop is None else [self.substrate.resin_drops[drop]]
+            for entry in drops:
+                check_axis_exercise(entry.get("application", "drop"), [self.axis_exercise])
         if path is None:
             if self.substrate is None:
                 raise ValueError("Either an experiment folder (path) or a substrate is needed.")
@@ -488,6 +536,9 @@ class Experiment(object):
             Path(path).mkdir(parents=True)
             self.log = getLogger(logfile=Path(path) / "console.log")
         self.path = Path(path)
+        if self.axis_exercise is not None:  # kept for restart_experiment (parameters_from_dictionary)
+            (self.path / AXIS_EXERCISE_FILE).write_text(json.dumps(self.axis_exercise.to_json(), indent=2),
+                                                        encoding="utf-8")
         self.substrate_information = substrate_information
         # Runtime arguments as stored with the experiment; the tools get the drop direction from here
         self.sys_args = self._with_drop_direction(sys_args, drop_direction)
@@ -984,7 +1035,7 @@ class Experiment(object):
             if identification["substrate_label"] and (path.parent / "substrate.json").exists():
                 arguments |= {"substrate": identification["substrate_label"], "data_root": path.parent.parent,
                               "allow_synced_root": True}
-            return arguments
+            return arguments | Experiment._axis_exercise_argument(path)
         data = json.loads((path / "experiment_dictionary.json").read_text())
 
         def vector(text) -> list[float]:
@@ -1001,6 +1052,7 @@ class Experiment(object):
 
         # The log file is looked up in the given folder (older files store absolute paths)
         logfile = path / Path(data.get("logger") or "console.log").name
+        substrate = {**substrate, **Experiment._axis_exercise_argument(path)}
         return {
             "path": path,
             "user": data["user"],
@@ -1035,6 +1087,15 @@ class Experiment(object):
             "resume": True,
             **substrate,
         }
+
+    @staticmethod
+    def _axis_exercise_argument(path: Path) -> dict:
+        """ ``{"axis_exercise": spec}`` if the experiment ran with the axis exercise, else ``{}`` (T231). """
+
+        exercise_file = Path(path) / AXIS_EXERCISE_FILE
+        if not exercise_file.is_file():
+            return {}
+        return {"axis_exercise": AxisExerciseSpec.from_json(json.loads(exercise_file.read_text(encoding="utf-8")))}
 
     def _check_center(self, drop_direction) -> None:
         """ Refuse an experiment center outside the resin drop (ellipse through the edges, else their box). """
@@ -2398,7 +2459,10 @@ class Experiment(object):
                 break
             self.a3200.note_task_load(1)  # the parts replace a program kept on task 1 (the z-line program, T135)
             try:
-                self._program_runner(name).run([(lid, parts_of[lid]) for lid, _ in remaining], on_layer_done)
+                self._program_runner(name).run(
+                    [(lid, parts_of[lid]) for lid, _ in remaining], on_layer_done,
+                    after_part=lambda lid, part, k, n, line: self._after_part(name, lid, paths[lid], part, k, n,
+                                                                              line))
                 remaining = []
             except AerotechError as error:
                 layer_id = getattr(error, "key", None)
@@ -2461,6 +2525,9 @@ class Experiment(object):
                 task.wait_to_finish()
                 task.finish()
                 self._journal("end", name, layer_id, Path(part), status="ok", line=last_statement_line(Path(part)))
+                if k < len(parts):  # the last part gets its exercise after the layer is recorded (T231)
+                    self._after_part(name, layer_id, layer_path, Path(part), k, len(parts),
+                                     last_statement_line(Path(part)))
             except (KeyboardInterrupt, SystemExit):
                 # Stop the part instead of letting it run on unattended; where it stopped is not known. Interrupted
                 # inside run_program_as_task: the part ran only if task 1 runs now (it was started)
@@ -2489,6 +2556,119 @@ class Experiment(object):
                 wrapped = type(error)(f"part {k} of {len(parts)} ({Path(part).name}): {error}")
                 wrapped.layer_stop = stop
                 raise wrapped from error
+
+    def _axis_exercise_path(self) -> Path:
+        """ The exercise program of this experiment, written on first use (T231). """
+
+        if self._exercise_program is None:
+            spec = self.axis_exercise
+            folder = self.path / "programs"
+            folder.mkdir(parents=True, exist_ok=True)
+            path = folder / f"axis_exercise_{spec.variant}.pgm"
+            restore = "AUTO" if self.setup == "IFOV_on" else "OFF"
+            path.write_text(axis_exercise_program(spec, restore_override=restore, title=self.path.name),
+                            encoding="ascii")
+            self._exercise_program = path
+        return self._exercise_program
+
+    def _stage_xyz_mm(self) -> tuple[float, float, float]:
+        """ Stage position feedback X, Y, Z in mm (axis exercise check, T231). """
+
+        point = self.a3200.xyz
+        return float(point.X), float(point.Y), float(point.Z)
+
+    def _after_part(self, name: str, layer_id, layer_path: Optional[Path], part: Path, k: int, n: int,
+                    last_line: Optional[int]) -> None:
+        """ Run the axis exercise after a completed program part, if switched on (T231).
+
+        Runs the exercise program on task 2 and waits for its end; the printing task keeps its
+        modal state. A deviation from the start position above 1 µm is logged as a warning (every
+        part starts with an absolute move). Only every ``every_n_programs``-th part gets an exercise.
+
+        Raises
+        ------
+        AxisExerciseError
+            If the exercise program cannot be run or ends in an error (e.g. an axis fault). The part
+            before counts as printed (see :class:`AxisExerciseError`).
+        """
+
+        spec = self.axis_exercise
+        if spec is None:
+            return
+        self._exercise_parts += 1
+        if self._exercise_parts % spec.every_n_programs:
+            return
+        program = self._axis_exercise_path()
+        where = f"{name} layer {layer_id}, part {k}/{n}"
+        self.log.info(f"Axis exercise after {where}: {program.name} on task {AXIS_EXERCISE_TASK} "
+                      f"(about {exercise_duration_s(spec):.0f} s)")
+        self.events.emit("axis_exercise_started", structure=name, layer_id=layer_id, data={"part": k, "parts": n})
+        before = self._stage_xyz_mm()
+        started = time.time()
+        task = None
+        try:
+            task = self.a3200.run_program_as_task(program, task_id=AXIS_EXERCISE_TASK)
+            task.wait_to_finish()
+            task.finish()
+        except (KeyboardInterrupt, SystemExit):
+            if task is not None:
+                task.abort()
+            self.log.error(f"Axis exercise after {where} interrupted: Z may be up to {spec.z_lift_mm:g} mm above "
+                           f"and X/Y up to {max(r for r, _ in spec.sequence):g} mm away from the print position.")
+            raise
+        except Exception as error:  # noqa: BLE001 - every failure of the exercise stops the run (decision (a))
+            if task is not None:
+                try:
+                    task.abort()
+                except Exception:  # noqa: BLE001 - the original error is the one to report
+                    pass
+            raise self._axis_exercise_failed(name, layer_id, layer_path, part, k, n, last_line, error) from error
+        after = self._stage_xyz_mm()
+        deviation = max(abs(a - b) for a, b in zip(after, before))
+        self.log.info(f"Axis exercise after {where} done in {time.time() - started:.1f} s; position before "
+                      f"{[round(v, 4) for v in before]} mm, after {[round(v, 4) for v in after]} mm")
+        if deviation > AXIS_EXERCISE_TOLERANCE_MM:
+            self.log.warning(f"Axis exercise after {where}: the stage did not return to its start position "
+                             f"(deviation {deviation * 1000:.1f} µm); the next part starts with an absolute move.")
+        self.events.emit("axis_exercise_finished", structure=name, layer_id=layer_id, data={"part": k, "parts": n})
+
+    def _axis_exercise_failed(self, name: str, layer_id, layer_path: Optional[Path], part: Path, k: int, n: int,
+                              last_line: Optional[int], error: BaseException) -> AxisExerciseError:
+        """ Record where the run stopped in the axis exercise and build the error (T231, decision (a)). """
+
+        message = (f"Run stopped in the axis exercise after {name} layer {layer_id}, part {k}/{n} "
+                   f"(printed up to line {last_line}): {type(error).__name__}: {error}")
+        self.log.error(message)
+        where = f"continues with the layer after layer {layer_id} (nothing is exposed twice)"
+        if k < n:
+            # Inside a split layer: the layer counts as printed up to the end of this part (T178 continues there)
+            stop = self._layer_stop(layer_path, Path(part), last_line)
+            where = f"continues layer {layer_id} behind part {k} (nothing is exposed twice)"
+            if stop is None:
+                self.log.warning(f"Where layer {layer_id} of {name} stopped cannot be mapped to its layer program: "
+                                 f"a restart prints the layer again.")
+                where = (f"cannot continue layer {layer_id} behind part {k}; with --from-start it prints the layer "
+                         f"again (double exposure)")
+            else:
+                try:
+                    plan_from_stop(Path(layer_path).read_text().splitlines(), stop)
+                except LayerCompleteError:
+                    pass
+                except (OSError, ValueError) as reason:  # T178 cannot continue this layer (T234)
+                    where = (f"cannot continue layer {layer_id} behind part {k} ({reason}); with --from-start it "
+                             f"prints the layer again (double exposure), or continue it with mains/resume_layer.py")
+            self.store.update_progress(name, layer_id, "failed", error=message,
+                                       stop_line=None if stop is None else stop + 1)
+        else:
+            # The whole layer was printed ("ok" is stored); this entry records that the run stopped behind it
+            self.store.update_progress(name, layer_id, "axis_exercise_failed", error=message)
+        restart = (f" Acknowledge the fault and check the axes, then run  python restart_experiment.py "
+                   f"--experiment \"{self.path}\"  : it {where}.")
+        export_progress(self.store.read(include_captures=False), self.path)
+        self.events.emit("axis_exercise_failed", structure=name, layer_id=layer_id, message=message,
+                         data={"part": k, "parts": n, "line": last_line})
+        return AxisExerciseError(message + restart, structure=name, layer_id=layer_id, part=Path(part).name, k=k, n=n,
+                                 last_line=last_line)
 
     def _task_running(self, task_id: int) -> bool:
         """ False only if the task has certainly not started its program (``idle`` or ``program_ready``).
@@ -2919,6 +3099,7 @@ class Experiment(object):
                 try:
                     if parts:
                         self._run_layer(parts, layer_pgm_path, name=name, layer_id=layer_id)
+                    last = (Path(parts[-1]), last_statement_line(Path(parts[-1]))) if parts else None
                     self.store.update_progress(name, layer_id, "ok", started=started)
                     self.events.emit("layer_finished", structure=name, layer_id=layer_id, data={"status": "ok"})
                     recorded = True
@@ -2927,6 +3108,8 @@ class Experiment(object):
                     if self._capture_after_layer(name, layer_id):
                         self.measure(structure_center_absolute_mm, structure=name, phase="layer",
                                      layer_id=layer_id, dhm_image_count=dhm_image_count)
+                    if last is not None:  # T231: after the capture, like the library loader
+                        self._after_part(name, layer_id, layer_pgm_path, last[0], len(parts), len(parts), last[1])
                     break
                 except AerotechError as e:
                     stop = None if recorded else getattr(e, "layer_stop", None)
@@ -3072,8 +3255,31 @@ class Experiment(object):
                         dhm_image_count: int = 0, restart: bool = False,
                         resume_from: Optional[dict[int, int]] = None):
         with self._recording("structure", name):
-            return self._print_structure(pgm_files_list, x, y, name, power, dhm_image_count=dhm_image_count,
-                                         restart=restart, resume_from=resume_from)
+            try:
+                return self._print_structure(pgm_files_list, x, y, name, power, dhm_image_count=dhm_image_count,
+                                             restart=restart, resume_from=resume_from)
+            except AxisExerciseError as error:
+                self._after_axis_exercise_stop(error)
+                raise
+
+    def _after_axis_exercise_stop(self, error: AxisExerciseError) -> None:
+        """ Store everything after a stop in the axis exercise, as after a stopped layer (T231, T128).
+
+        Runs after the loader has been cleaned up: health check with recovery, progress, parameters and
+        summary. A failure here is logged; the stop in the exercise is the error that is reported.
+        """
+
+        steps = (("health check", lambda: self.check_controller(
+                     f"after the axis exercise failed behind layer {error.layer_id} of {error.structure}",
+                     recover=True, structure=error.structure)),
+                 ("progress export", lambda: export_progress(self.store.read(include_captures=False), self.path)),
+                 ("parameters", self._save_exp_dict),
+                 ("summary", self._write_summary))
+        for label, step in steps:
+            try:
+                step()
+            except Exception as housekeeping_error:  # noqa: BLE001 - the stop in the exercise is the error
+                self.log.error(f"After the axis exercise stop, {label} not possible: {housekeeping_error}")
 
     print_structure.__doc__ = _print_structure.__doc__
 

@@ -847,7 +847,9 @@ class ExperimentStore:
         structure : str
         layer_id : int or None
             Printed layer.
-        status : {"ok", "failed"}
+        status : {"ok", "failed", "axis_exercise_failed"}
+            ``"axis_exercise_failed"`` follows the ``"ok"`` of a layer when the run stopped in the axis
+            exercise behind it (T231); the layer counts as printed.
         started : str, optional
             Start time of the layer.
         error : str, optional

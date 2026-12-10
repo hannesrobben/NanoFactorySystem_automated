@@ -28,6 +28,7 @@ from typing import Any, Callable, Optional, Union
 
 import numpy as np
 
+from .aerobasic.programs.axis_exercise import AxisExerciseSpec
 from .aerobasic.programs.drawings import DrawableObject
 from .aerobasic.programs.drawings.base import decode_json_value, encode_json_value, structure_from_json
 from .devices.coordinate_system import DropDirection, Point2D, Point3D, ZFunction
@@ -571,6 +572,10 @@ class ExperimentSpec:
                                             advanced=True)
     materials: dict = ui_field(default_factory=dict, label="Materials", section="Materials",
                                help="Material registry names per role (resin, substrate, medium).")
+    axis_exercise: Optional[AxisExerciseSpec] = ui_field(
+        None, label="Axis exercise", section="Printing", advanced=True,
+        help="Run the XY circle exercise (Z lifted) after every program part (T231); None: off. "
+             "Refused for dip-in substrates.")
     description: str = ui_field("", label="Description", section="General")
     tags: list = ui_field(default_factory=list, label="Tags", section="General")
 
@@ -613,7 +618,7 @@ class ExperimentSpec:
 
         corner = None if self.corner is None else dataclasses.asdict(self.corner)
         sys_args = {key: encoded(value, f"sys_args.{key}") for key, value in self.sys_args.items()}
-        return {
+        data = {
             "schema": SPEC_SCHEMA,
             "name": self.name,
             "description": self.description,
@@ -640,6 +645,9 @@ class ExperimentSpec:
             "runtime": {"sys_args": sys_args, "layer_overhead_s": self.layer_overhead_s},
             "structures": [s.to_json(folder) for s in self.structures],
         }
+        if self.axis_exercise is not None:  # files without the exercise stay as they were (T231)
+            data["maintenance"] = {"axis_exercise": self.axis_exercise.to_json()}
+        return data
 
     @classmethod
     def from_json(cls, data: dict, folder: Optional[Path] = None) -> "ExperimentSpec":
@@ -670,7 +678,8 @@ class ExperimentSpec:
                                "overview_single_images"},
                   "defaults": {"program_source", "setup", "default_power_mw", "low_speed_um_s", "high_speed_um_s",
                                "voxel_material", "voxel_database"},
-                  "runtime": {"sys_args", "layer_overhead_s"}}
+                  "runtime": {"sys_args", "layer_overhead_s"},
+                  "maintenance": {"axis_exercise"}}
         _check_keys(data, {"name", "description", "tags", "objective", "center_um", "grid", "materials",
                            "structures"} | set(groups), "experiment")
         values = {}
@@ -688,6 +697,8 @@ class ExperimentSpec:
             values["program_source"] = ProgramSource.parse(values["program_source"])
         if values.get("voxel_database") is not None:
             values["voxel_database"] = Path(values["voxel_database"])
+        if values.get("axis_exercise") is not None:
+            values["axis_exercise"] = AxisExerciseSpec.from_json(values["axis_exercise"])
         if "sys_args" in values:
             values["sys_args"] = {k: decode_json_value(v) for k, v in (values["sys_args"] or {}).items()}
         structures = [StructureSpec.from_json(s, folder) for s in data.get("structures", [])]
@@ -808,7 +819,7 @@ class ExperimentSpec:
             resin_edges=[tuple(map(float, e)) for e in edges] if len(edges) == 4 else None,
             layer_overhead_s=spec.layer_overhead_s, overview_capture=spec.overview_capture,
             overview_single_images=spec.overview_single_images, materials=dict(spec.materials) or None,
-            dhm_recipes=spec.dhm_recipes,
+            dhm_recipes=spec.dhm_recipes, axis_exercise=spec.axis_exercise,
         )
 
 

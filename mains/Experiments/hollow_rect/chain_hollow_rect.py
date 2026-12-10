@@ -51,6 +51,7 @@ import math
 from pathlib import Path
 from typing import Optional, Sequence
 
+from nanofactorysystem.aerobasic.programs.axis_exercise import axis_exercise_setting
 from nanofactorysystem.aerobasic.programs.drawings.hollow_structure import HollowRectangle
 from nanofactorysystem.aerobasic.programs.drawings.lines import HatchingDirection
 from nanofactorysystem.devices.coordinate_system import Point2D, Point3D
@@ -79,6 +80,10 @@ POSITIONS_CONFIRMED = False                          # LAB: True after RESIN_EDG
 ASK_EACH_STEP = True                                 # confirm plane fit and printing inside every experiment
 ASK_BETWEEN = True                                   # confirm before starting the next experiment
 SHOW_PLOTS = True                                    # layout plot windows (must be closed to continue)
+# Axis exercise after every layer program (T231, docs/guides/AXIS_EXERCISE.md): Z up 10 mm, XY circles
+# r 5 mm CW and r 10 mm CCW at 1 mm/s with the laser off, Z down again (about 2 min 15 s each).
+AXIS_EXERCISE = False
+AXIS_EXERCISE_VARIANT = "arc"                        # "arc": CW/CCW circles; "rapid": 72-chord RAPID polygon
 
 # ------------------------------------------------------------------------------------------------
 # Structure (identical in all three experiments except the variant)
@@ -263,6 +268,7 @@ def experiment_spec(kind: str, center: Optional[Point2D] = None) -> ExperimentSp
         opl_start_um=350.0,                             # as in the print of 2026-04
         camera_capture=True,
         overview_capture=True,
+        axis_exercise=axis_exercise_setting(AXIS_EXERCISE, AXIS_EXERCISE_VARIANT),
         overview_single_images=False,
         materials={"resin": "SZ2080"},
         voxel_material=None,

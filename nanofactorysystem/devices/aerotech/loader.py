@@ -389,12 +389,19 @@ class ProgramRunner:
             return None
 
     def run(self, items: Iterable[tuple[Hashable, list[Path]]],
-            on_item_done: Optional[Callable[[Hashable], None]] = None) -> list[PartRecord]:
+            on_item_done: Optional[Callable[[Hashable], None]] = None, *,
+            after_part: Optional[Callable[[Hashable, Path, int, int, Optional[int]], None]] = None
+            ) -> list[PartRecord]:
         """ Run the parts of every item (layer) in order; call ``on_item_done(key)`` after its last part.
 
         The next part is compiled while the current part runs, if the memory budget allows it;
         otherwise it is compiled after the current part has ended. ``on_item_done`` runs while the
         next part is compiling (captures between layers do not add to the printing time).
+
+        ``after_part(key, part, k, n, last_line)`` (T231, axis exercise) is called after every part
+        that completed and was removed: ``k`` of ``n`` parts of the item (1-based) and the last line
+        the task reported. For the last part of an item it runs after ``on_item_done``. An exception
+        from it stops the run: every added program is removed and the exception is raised unchanged.
 
         Raises
         ------
@@ -408,7 +415,8 @@ class ProgramRunner:
             ``line`` = 0 are set).
         """
 
-        queue = [(key, Path(part), k == len(parts) - 1) for key, parts in items for k, part in enumerate(parts)]
+        queue = [(key, Path(part), k == len(parts) - 1, k + 1, len(parts))
+                 for key, parts in items for k, part in enumerate(parts)]
         if not queue:
             return self.records
         task_id = self.task
@@ -470,7 +478,7 @@ class ProgramRunner:
                 raise fail(f"Could not stop task {task_id} before the first part: {error}", queue[0][0],
                            queue[0][1]) from error
             begin_add(0)
-            for index, (key, part, item_done) in enumerate(queue):
+            for index, (key, part, item_done, part_k, part_n) in enumerate(queue):
                 exec_path = upcoming
                 record = PartRecord(key, part.name, task_id, count_lines(part))
                 wait_start = time.time()
@@ -550,6 +558,12 @@ class ProgramRunner:
                         on_item_done(key)
                     except BaseException:
                         # Do not leave the next part added on the controller
+                        discard_all()
+                        raise
+                if after_part is not None:
+                    try:
+                        after_part(key, part, part_k, part_n, record.last_line)
+                    except BaseException:
                         discard_all()
                         raise
                 if prefetch_after:

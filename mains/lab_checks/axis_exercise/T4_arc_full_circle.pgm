@@ -1,0 +1,16 @@
+' Axis exercise lab check (T231) - T4 full circle
+' one CW command with end point = start point, centre 1 mm in -X; Z lift 1 mm; F 1 mm/s; about 8 s
+' Expected: one 360 deg circle. Nothing or an error means full circles need two half circles.
+METRIC
+SECONDS
+VELOCITY ON
+WAIT MODE AUTO
+GALVO LASEROVERRIDE A OFF
+INCREMENTAL
+RAPID Z-1 F1
+CW X0 Y0 I-1 J0 F1
+RAPID Z1 F1
+WAIT MOVEDONE X Y Z
+ABSOLUTE
+GALVO LASEROVERRIDE A OFF
+END PROGRAM
