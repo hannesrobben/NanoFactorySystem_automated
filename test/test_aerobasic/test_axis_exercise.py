@@ -114,3 +114,9 @@ def test_written_increments_sum_to_exactly_zero(variant):
             for axis, value in re.findall(r"\b([XYZ])(-?\d+(?:\.\d+)?)", line):
                 totals[axis] += Decimal(value)
     assert totals == {"X": 0, "Y": 0, "Z": 0}
+
+
+def test_program_text_is_ascii_even_with_a_non_ascii_title():
+    text = axis_exercise_program(AxisExerciseSpec(), title="Versuch Höhe — 1")
+    text.encode("ascii")  # the controller compiler gets plain ASCII
+    assert "' Axis exercise (T231) - Versuch H?he ? 1" in text

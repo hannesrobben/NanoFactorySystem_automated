@@ -224,8 +224,9 @@ def axis_exercise_program(spec: AxisExerciseSpec, *, restore_override: str = "OF
     moves = exercise_moves(spec)
     feed = _number(spec.speed_mm_s)
     circles = ", ".join(f"{_number(r)} mm {d}" for r, d in spec.sequence)
+    title = title.encode("ascii", "replace").decode("ascii")  # the controller compiler gets plain ASCII
     lines = [
-        f"' Axis exercise (T231){' — ' + title if title else ''}",
+        f"' Axis exercise (T231){' - ' + title if title else ''}",
         f"' variant {spec.variant}; circles {circles}; F {feed} mm/s; Z lift {_number(spec.z_lift_mm)} mm; "
         f"about {exercise_duration_s(spec):.0f} s",
         "' Run on its own task. Laser override OFF during all moves; relative moves end at the start point.",

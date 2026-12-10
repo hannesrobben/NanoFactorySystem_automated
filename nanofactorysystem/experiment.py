@@ -2560,7 +2560,7 @@ class Experiment(object):
             path = folder / f"axis_exercise_{spec.variant}.pgm"
             restore = "AUTO" if self.setup == "IFOV_on" else "OFF"
             path.write_text(axis_exercise_program(spec, restore_override=restore, title=self.path.name),
-                            encoding="utf-8")
+                            encoding="ascii")
             self._exercise_program = path
         return self._exercise_program
 
