@@ -48,10 +48,20 @@ of the layers say explicitly that the run stopped **in the axis exercise**, not 
 Run stopped in the axis exercise after <structure> layer <id>, part <k>/<n> (printed up to line <line>): ...
 ```
 
-The program part before the exercise counts as printed. For a split layer, the layer is recorded as `failed` with
-`stop_line` = the last line of that part, so a restart (`TASK = "restart"`) continues with the next part. After
-the stop, Z can be up to 10 mm above the print position and X/Y up to 10 mm away from it. Acknowledge the
-fault, check the axes in Motion Composer, then restart.
+The program part before the exercise counts as printed. The message ends with the restart command and says what
+the restart will do:
+
+- **After the last part of a layer:** the layer is recorded `ok`, followed by an entry `axis_exercise_failed`. The
+  restart (`TASK = "restart"`) continues with the next layer.
+- **Inside a split layer:** the layer is recorded `failed` with `stop_line` = the last line of that part, and the
+  restart continues behind it. Exception: if the layer program switches the laser gate itself (e.g. structures
+  that write with explicit laser on / off), it cannot be continued there yet (T234). The message says so, and the
+  restart refuses. Then either print the layer again with `--from-start` (double exposure) or continue it by hand
+  with `mains/resume_layer.py`.
+
+The health check (with recovery), the progress export and the experiment summary run as after a stopped layer.
+After the stop, Z can be up to 10 mm above the print position and X/Y up to 10 mm away from it. Acknowledge the
+fault, check the axes in Motion Composer, then restart. After a restart, `every_n_programs` counts from zero again.
 
 ## Lab test before the first print (T0–T4)
 
