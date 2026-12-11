@@ -71,17 +71,19 @@ from nanofactorysystem.substrate_plan import SubstrateExperiment, SubstrateSpec
 USER = "Hannes"                                      # user key "user:<name>" of ~/nanofactory.json
 OBJECTIVE = "Zeiss 63x"
 # LAB: edges of the resin drop measured with the camera: right, left, near, far
-RESIN_EDGES = [[-4900, -2300], [4300, -700], [-800, -5900], [-200, 3600]]
+# RESIN_EDGES = [[-4900, -2300], [4300, -700], [-800, -5900], [-200, 3600]]
+RESIN_EDGES = [[-4700, 21400], [3400, 22700], [-1000, 18100], [300, 27300]]
+
 # LAB: centers of the three experiment grids (875 µm wide each), side by side along x, 250 µm apart
 CENTERS = {
-    "reference": Point2D(-1125, 0),
-    "gap": Point2D(0, 0),
-    "defect": Point2D(1125, 0),
+    "reference": Point2D(-1000, 21000),
+    "gap": Point2D(-1000, 23000),
+    "defect": Point2D(-1000, 25000),
 }
 SUBSTRATE_LABEL: Optional[str] = None                # LAB: e.g. "HR-26-020"; None = next free label
 POSITIONS_CONFIRMED = False                          # LAB: True after RESIN_EDGES and CENTERS are entered
-ASK_EACH_STEP = True                                 # confirm plane fit and printing inside every experiment
-ASK_BETWEEN = True                                   # confirm before starting the next experiment
+ASK_EACH_STEP = False                                 # confirm plane fit and printing inside every experiment
+ASK_BETWEEN = False                                   # confirm before starting the next experiment
 SHOW_PLOTS = True                                    # layout plot windows (must be closed to continue)
 # Axis exercise after every layer program (T231, docs/guides/AXIS_EXERCISE.md): Z up 10 mm, XY circles
 # r 5 mm CW and r 10 mm CCW at 1 mm/s with the laser off, Z down again (about 2 min 15 s each).
@@ -115,9 +117,10 @@ MARGIN_UM = 250.0                                    # distance from the grid to
 
 # DHM captures as in the print of 2026-04: legacy counts before / every layer / after
 LAYER_CAPTURES = True
-N_FRAMES_BEFORE = 10                                 # on the empty field = in-situ background
-N_FRAMES_LAYER = 10
-N_FRAMES_AFTER = 20
+N_FRAMES_BEFORE = 15                                 # on the empty field = in-situ background
+N_FRAMES_LAYER = 15
+N_FRAMES_AFTER = 15
+OPL_VALUE = 2400.0                                           # OPL motor position (µm, as in the print of 2026-12-10)
 
 VARIANTS = {
     "reference": {},
@@ -273,7 +276,7 @@ def experiment_spec(kind: str, center: Optional[Point2D] = None) -> ExperimentSp
         tilt_warning_um=1.0,
         dhm_usage=True,
         dhm_recipes=dhm_recipes(),
-        opl_start_um=350.0,                             # as in the print of 2026-04
+        opl_start_um=OPL_VALUE,                             # as in the print of 2026-04
         camera_capture=True,
         overview_capture=True,
         axis_exercise=axis_exercise_setting(AXIS_EXERCISE, AXIS_EXERCISE_VARIANT),
