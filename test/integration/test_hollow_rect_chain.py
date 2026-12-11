@@ -46,7 +46,8 @@ def test_three_experiments_of_nine_hollow_rectangles(chain, test_config):
 
 def test_dhm_captures_as_in_the_original_with_background_before(chain):
     recipes = RecipeSet.from_dict(chain.experiment_spec("reference").dhm_recipes)
-    assert [recipes.resolve(None, p).n_frames for p in ("before", "layer", "after")] == [10, 10, 20]
+    assert [recipes.resolve(None, p).n_frames for p in ("before", "layer", "after")] == [
+        chain.N_FRAMES_BEFORE, chain.N_FRAMES_LAYER, chain.N_FRAMES_AFTER]  # lab values, set in the script
     assert recipes.resolve(None, "before").mode == "legacy_raw"
 
 
