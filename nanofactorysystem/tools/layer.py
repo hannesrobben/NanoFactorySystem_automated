@@ -110,7 +110,7 @@ class Layer(Parameter):
         "lateralPitch": 4.0,
         # T205 (safety): number of failed confirmation exposures of a resolved interface before the
         # fine search gives up with LayerDetectionError (the interface is only reported after a hit)
-        "confirmRetries": 3,
+        "confirmRetries": 10,
         # Drop direction ("UP" or "DOWN", see DropDirection); decides which focus range is the
         # resin layer. Experiment sets it; the default keeps the behaviour before T43.
         "dropDirection": "DOWN",
