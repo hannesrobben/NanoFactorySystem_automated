@@ -5,7 +5,7 @@
 ##########################################################################
 """HollowRect chain: three experiments of hollow rectangles with a U channel on one substrate (T224).
 
-Every experiment is a 3 × 3 grid of the same ``HollowRectangle`` (corrected in T226), 75 × 75 µm, 75 µm apart,
+Every experiment is a 3 × 3 grid of the same ``HollowRectangle`` (corrected in T226), 60 × 60 µm, 75 µm apart,
 250 µm from the grid to the corner markers. Each structure is 9 µm high in 45 layers of 0.2 µm (hatch 0.2 µm,
 0.3 mW, 5000 µm/s on the galvo axes ABZ, setup ``IFOV_off``, structure type NORMAL as in the print of
 2026-04):
@@ -13,10 +13,10 @@ Every experiment is a 3 × 3 grid of the same ``HollowRectangle`` (corrected in 
 =========  ==================  ==========  ===============================================================
 Part       z (µm, interface 0)  Layers      Content
 =========  ==================  ==========  ===============================================================
-ceiling    5.0 … 7.8            15          full 75 × 75 µm, lines alternate x / y
-channel    2.0 … 4.8            15          U-shaped walls, 25 µm thick; channel 25 µm wide (line centres),
-                                            open at −x, dead end at x = +12.5 µm
-floor      −1.0 … 1.8           15          full 75 × 75 µm; the lowest 1 µm lies in the substrate
+ceiling    5.0 … 7.8            15          full 60 × 60 µm, lines alternate x / y
+channel    2.0 … 4.8            15          U-shaped walls, 20 µm thick; channel 20 µm wide (line centres) and
+                                            40 µm long, open at −x, dead end at x = +10 µm
+floor      −1.0 … 1.8           15          full 60 × 60 µm; the lowest 1 µm lies in the substrate
 =========  ==================  ==========  ===============================================================
 
 =============  ====================================================================================
@@ -26,8 +26,11 @@ Experiment     Variant
 2 gap          the 4 channel layers directly below the ceiling (z = 4.2 … 4.8 µm) are not printed:
                a 0.8 µm gap between walls and ceiling
 3 defect       an opening 5 µm wide through the +y side wall at the dead end of the channel
-               (x = 7.5 … 12.5 µm), in the 8 lowest channel layers (z = 2.0 … 3.4 µm, 1.6 µm)
+               (x = 5 … 10 µm), in the 8 lowest channel layers (z = 2.0 … 3.4 µm, 1.6 µm)
 =============  ====================================================================================
+
+Geometry: set ``LENGTH_UM`` (y), ``CHANNEL_WIDTH_UM`` and ``CHANNEL_LENGTH_UM``; the wall thickness
+``(LENGTH_UM − CHANNEL_WIDTH_UM) / 2`` (side walls and dead end) and the width ``WIDTH_UM`` (x) follow from them.
 
 DHM captures as in the print of 2026-04 (legacy path, ``legacy_raw``): 10 holograms before every structure on
 the still empty field (in-situ background), 10 after every layer and 20 after the structure; camera image after
@@ -89,11 +92,15 @@ AXIS_EXERCISE_VARIANT = "arc"                        # "arc": CW/CCW circles; "r
 # Structure (identical in all three experiments except the variant)
 # ------------------------------------------------------------------------------------------------
 KINDS = ("reference", "gap", "defect")
-SIZE_UM = 75.0                                       # width (x) and length (y)
+LENGTH_UM = 60.0                                     # size in y (across the channel)
 FLOOR_UM = 3.0                                       # floor incl. the 1 µm in the substrate
 CHANNEL_UM = 3.0                                     # height of the channel walls
 CEILING_UM = 3.0
-CHANNEL_WIDTH_UM = 25.0                              # channel width in y (line centres) = min_opening
+CHANNEL_WIDTH_UM = 20.0                              # channel width in y (line centres) = min_opening
+CHANNEL_LENGTH_UM = 40.0                             # channel length in x, from the open end to the dead end
+WALL_UM = (LENGTH_UM - CHANNEL_WIDTH_UM) / 2         # side walls and dead end (derived, do not set)
+WIDTH_UM = CHANNEL_LENGTH_UM + WALL_UM               # size in x (derived, do not set)
+SIZE_UM = max(WIDTH_UM, LENGTH_UM)                   # longer side: grid cell and FOV check (derived)
 SUBSTRATE_OVERLAP_UM = 1.0                           # the floor starts 1 µm inside the substrate
 HATCH_UM = 0.2
 SLICE_UM = 0.2
@@ -162,12 +169,13 @@ def hollow_rectangle(context: BuildContext, *, power_mw: float, omit_layers_belo
     from nanofactorysystem.experiment_spec import OBJECTIVE_DEFAULTS
 
     fov = OBJECTIVE_DEFAULTS[context.objective or OBJECTIVE].fov_um
+    # floor / ceiling lines alternate between x and y: the longer side has to fit
     travel = SIZE_UM + 2 * max_runout_um(VELOCITY_UM_S, acceleration)
     if travel > fov:
         raise ValueError(f"A floor line with run-up and run-out needs {travel:.1f} µm, more than the field of view "
                          f"of {fov:.0f} µm (velocity {VELOCITY_UM_S} µm/s, acceleration {acceleration} µm/s²).")
     return HollowRectangle(center=Point3D(0, 0, -SUBSTRATE_OVERLAP_UM), base_height=FLOOR_UM,
-                           hollow_height=CHANNEL_UM, top_height=CEILING_UM, width=SIZE_UM, length=SIZE_UM,
+                           hollow_height=CHANNEL_UM, top_height=CEILING_UM, width=WIDTH_UM, length=LENGTH_UM,
                            min_opening=CHANNEL_WIDTH_UM, hatch_size=HATCH_UM, slice_size=SLICE_UM,
                            velocity=VELOCITY_UM_S, acceleration=acceleration, power=power_mw,
                            hatching_direction=HatchingDirection.X, alternate_hatching_direction=True,

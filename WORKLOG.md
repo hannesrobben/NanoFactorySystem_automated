@@ -4425,3 +4425,17 @@ Format and rules: see "Work log (mandatory)" in CLAUDE.md.
 - **Tests:** new tests 5 passed; both views rendered from the simulated DHM and checked visually.
 - **Commits:** `706b3bc` feat(lab): live view of the DHM hologram at a chosen motor position [T237]
 - **Follow-ups:** first use on the lab PC with the real DHM; the old `live_tilt*.py` stay as they are (manual scripts).
+
+### 2026-12-11 11:28 CET — [T238] HollowRect channel length set directly
+- **Status:** done
+- **Changes:**
+  - `mains/Experiments/hollow_rect/chain_hollow_rect.py`: `SIZE_UM` split into `LENGTH_UM`, `CHANNEL_WIDTH_UM`, `CHANNEL_LENGTH_UM`; `WALL_UM`, `WIDTH_UM` and `SIZE_UM` (longer side, grid cell and FOV check) derived; values 60 × 60 µm, channel 20 × 40 µm; docstring
+  - `mains/Experiments/hollow_rect/export_models.py`: size mentions in docstring and comment
+  - `mains/Experiments/hollow_rect/models/hollow_rect_reference.stl`, `hollow_rect_gap.stl`, `hollow_rect_defect.stl`: regenerated with the new geometry
+  - `docs/guides/HOLLOW_RECT_CHAIN.md`: drawing, values, how to set the geometry
+  - `test/integration/test_hollow_rect_chain.py`: new values; new test for the derived width and the longer side in the FOV check
+  - `test/integration/test_hollow_rect_models.py`: volumes for 60 µm / channel 20 × 40 µm
+  - `TODO.md`: T238 to Done
+- **Tests:** `test_hollow_rect_chain.py`, `test_hollow_rect_models.py`, `test_axis_exercise_switch.py`, `test_ported_scripts.py` (incl. slow dry run): 55 passed. Full `-m "not slow"` suite was still running when the maintainer asked to merge and push.
+- **Commits:** `00ca9e4` feat(experiments): set the HollowRect channel length directly [T238]; `docs(todo): log T238 HollowRect channel length [T238]`
+- **Follow-ups:** the maintainer's lab copy of `chain_hollow_rect.py` (with `OPL_VALUE`, frame counts 15 / 15 / 15) is not in the repository; merge it with this change.
