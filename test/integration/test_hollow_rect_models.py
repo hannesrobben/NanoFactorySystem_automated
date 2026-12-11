@@ -19,13 +19,13 @@ def models(monkeypatch):
     return importlib.import_module("Experiments.hollow_rect.export_models")
 
 
-FULL, WALLS = 75 * 75, 75 * 75 - 50 * 25  # floor / ceiling area, U-wall area (µm²)
+FULL, WALLS = 60 * 60, 60 * 60 - 40 * 20  # floor / ceiling area, U-wall area (µm²): channel 40 × 20
 
 
 @pytest.mark.parametrize("kind, volume", [
     ("reference", FULL * 6 + WALLS * 3),            # floor 3 µm, walls 3 µm, ceiling 3 µm
     ("gap", FULL * 6 + WALLS * 2.2),                # 4 wall layers (0.8 µm) below the ceiling left out
-    ("defect", FULL * 6 + WALLS * 3 - 5 * 25 * 1.6),  # 5 µm wide opening through the 25 µm wall, 8 layers
+    ("defect", FULL * 6 + WALLS * 3 - 5 * 20 * 1.6),  # 5 µm wide opening through the 20 µm wall, 8 layers
 ])
 def test_volume_and_closed_mesh(models, kind, volume):
     grid = models.occupancy(models.structure(kind))

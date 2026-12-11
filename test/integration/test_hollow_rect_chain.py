@@ -36,7 +36,7 @@ def test_three_experiments_of_nine_hollow_rectangles(chain, test_config):
     for experiment in experiments:
         spec = experiment.spec.resolved()
         assert spec.objective == "Zeiss 63x" and spec.setup == "IFOV_off" and spec.grid == (3, 3)
-        assert (spec.structure_size_um, spec.padding_um, spec.margin_um) == (75.0, 75.0, 250.0)
+        assert (spec.structure_size_um, spec.padding_um, spec.margin_um) == (60.0, 75.0, 250.0)
         assert spec.dhm_usage and spec.camera_capture and spec.overview_capture
         assert len(spec.structures) == 9
         for structure in spec.structures:
@@ -54,13 +54,27 @@ def test_variants_build_the_corrected_structure(chain):
     reference, gap, defect = (chain.structures(kind)[0].factory.build(CONTEXT) for kind in chain.KINDS)
     for hollow in (reference, gap, defect):
         assert isinstance(hollow, HollowRectangle)
-        assert (hollow.x_length, hollow.y_length, hollow.total_height) == (75.0, 75.0, 9.0)
+        assert (hollow.x_length, hollow.y_length, hollow.total_height) == (60.0, 60.0, 9.0)
+        assert hollow.wall_thickness == 20.0 and hollow.channel_length == 40.0
         assert hollow.center.Z == -1.0 and hollow.hatch_size == hollow.slice_size == 0.2
-        assert hollow.velocity == 5000.0 and hollow.acceleration == 2e6 and hollow.min_opening == 25.0
+        assert hollow.velocity == 5000.0 and hollow.acceleration == 2e6 and hollow.min_opening == 20.0
     assert len(reference.layer_plan()) == 45 and len(gap.layer_plan()) == 41
     assert [layer.z for layer in defect.layer_plan() if layer.opening] == pytest.approx(
         [2.0 + 0.2 * k for k in range(8)])
     assert defect.side_opening_width == 5.0
+
+
+def test_channel_length_sets_the_width_and_the_longer_side_the_cell(chain, monkeypatch):
+    monkeypatch.setattr(chain, "WIDTH_UM", 90.0)  # as if CHANNEL_LENGTH_UM = 70 (wall 20)
+    monkeypatch.setattr(chain, "SIZE_UM", 90.0)
+    hollow = chain.hollow_rectangle(power_mw=0.3).build(CONTEXT)
+    assert (hollow.x_length, hollow.y_length, hollow.channel_length) == (90.0, 60.0, 70.0)
+    slow = dataclasses.replace(CONTEXT, accel_a_um=8e5)  # run-up v² / a = 31.25 µm on each side
+    with pytest.raises(ValueError, match="field of view"):  # 90 + 62.5 µm > 150 µm
+        chain.hollow_rectangle(power_mw=0.3).build(slow)
+    monkeypatch.setattr(chain, "WIDTH_UM", 60.0)
+    monkeypatch.setattr(chain, "SIZE_UM", 60.0)
+    assert chain.hollow_rectangle(power_mw=0.3).build(slow).x_length == 60.0  # 60 + 62.5 µm fits
 
 
 def test_factory_refuses_unknown_acceleration_and_too_long_lines(chain):

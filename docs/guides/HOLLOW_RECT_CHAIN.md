@@ -24,20 +24,23 @@ All values in µm; z = 0 is the resin–substrate interface found by the plane f
 ```
 top view (x →, y ↑)                       side view through the channel (x →, z ↑)
 
- +37.5 ┌───────────────────────┐            7.8 ┌──────────────────────────┐ ceiling 5.0 … 7.8 (15 layers)
+ +30.0 ┌───────────────────────┐            7.8 ┌──────────────────────────┐ ceiling 5.0 … 7.8 (15 layers)
        │█████████████ ▒ ███████│            5.0 ├──────────────────────────┤
- +12.5 │──────────────┐▒ ██████│            4.8 │                     ██████│ walls 2.0 … 4.8 (15 layers)
+ +10.0 │──────────────┐▒ ██████│            4.8 │                     ██████│ walls 2.0 … 4.8 (15 layers)
        │   channel    │ ███████│                │  channel → open     ██████│
- −12.5 │──────────────┘ ███████│            2.0 ├──────────────────────────┤
+ −10.0 │──────────────┘ ███████│            2.0 ├──────────────────────────┤
        │███████████████████████│            1.8 │                          │ floor −1.0 … 1.8 (15 layers)
- −37.5 └───────────────────────┘           −1.0 └──────────────────────────┘ (1 µm in the substrate)
-     −37.5   open end  +12.5  +37.5
-         ▒ = side opening of experiment 3: x 7.5 … 12.5, through the +y wall
+ −30.0 └───────────────────────┘           −1.0 └──────────────────────────┘ (1 µm in the substrate)
+     −30.0   open end  +10.0  +30.0
+         ▒ = side opening of experiment 3: x 5 … 10, through the +y wall
 ```
 
-- Floor and ceiling: full 75 × 75 µm, lines along x and along y alternating from layer to layer.
-- Walls: concentric U loops 0.2 µm apart, 25 µm thick; channel 25 µm wide (line centres; the free width is smaller
-  by one voxel width), open at −x, dead end at x = +12.5.
+- Floor and ceiling: full 60 × 60 µm, lines along x and along y alternating from layer to layer.
+- Walls: concentric U loops 0.2 µm apart, 20 µm thick; channel 20 µm wide (line centres; the free width is smaller
+  by one voxel width) and 40 µm long, open at −x, dead end at x = +10.
+- Geometry in the script: `LENGTH_UM` (y), `CHANNEL_WIDTH_UM` and `CHANNEL_LENGTH_UM`. The wall thickness
+  `(LENGTH_UM − CHANNEL_WIDTH_UM) / 2` (side walls and dead end) and the width `WIDTH_UM` (x) follow from them; the
+  longer side is the grid cell and must fit into the field of view with its run-up (section 4).
 - Printed with the 63x objective (drop direction DOWN): the ceiling first, the floor last.
 
 | Experiment | Variant | Layers |
@@ -46,8 +49,8 @@ top view (x →, y ↑)                       side view through the channel (x �
 | 2 `hollow_rect_gap` | the 4 channel layers below the ceiling (z = 4.2 … 4.8) are left out: 0.8 µm gap between walls and ceiling | 41 |
 | 3 `hollow_rect_defect` | opening 5 µm wide through the +y side wall at the dead end, in the 8 lowest channel layers (z = 2.0 … 3.4, 1.6 µm) | 45 |
 
-Layout per experiment: 3 × 3 copies, 75 µm apart, 250 µm from the grid to the corner markers (875 × 875 µm). The three
-experiments lie side by side along x, 250 µm apart (`CENTERS`).
+Layout per experiment: 3 × 3 copies, 75 µm apart, 250 µm from the grid to the corner markers (830 × 830 µm). The three
+experiments lie side by side along x, centres 1125 µm apart (`CENTERS`).
 
 ## 3. Captures
 
@@ -73,7 +76,7 @@ and run-out (v² / a on each side) is longer than the field of view (150 µm).
 
 ## 5. What the evaluation should look for
 
-- Reference: a closed block 75 × 75 µm (top layer at z = 7.8 µm), with a channel 25 µm wide, 50 µm long and 3 µm
+- Reference: a closed block 60 × 60 µm (top layer at z = 7.8 µm), with a channel 20 µm wide, 40 µm long and 3 µm
   high, open at −x.
 - Gap: walls and ceiling are separated by 0.8 µm (as written). Whether the gap stays open depends on the axial voxel
   length at 0.3 mW: if it is longer than about 0.8 µm, the lowest ceiling layer reaches the walls and the gap closes

@@ -11,7 +11,7 @@ programs write, measured at the line centres (the voxel width is not added). Flo
 square, a channel layer the U-shaped walls; an opening layer leaves out the side opening, and omitted layers
 (gap) are missing.
 
-Units: **1 file unit = 1 µm**. Import into Fusion 360 with the unit "mm" (the part is then 75 mm wide, i.e.
+Units: **1 file unit = 1 µm**. Import into Fusion 360 with the unit "mm" (a 60 µm part is then 60 mm wide, i.e.
 1000 : 1), or with "m" scaled by 1e-6 for true size. z = 0 is the substrate surface; the floor starts 1 µm inside
 the substrate. The STL is a closed (watertight) mesh; in Fusion 360: Insert → Insert Mesh, then
 Mesh → Modify → Convert Mesh (Prismatic) to get a solid body.
@@ -36,7 +36,7 @@ from nanofactorysystem.aerobasic.programs.drawings.hollow_structure import Hollo
 from nanofactorysystem.structure_factories import BuildContext
 
 OUT = Path(__file__).resolve().parent / "models"
-# Only the geometry is used; the acceleration just has to allow the 75 µm lines.
+# Only the geometry is used; the acceleration just has to allow the floor and ceiling lines.
 CONTEXT = BuildContext(objective="Zeiss 63x", setup="IFOV_off", accel_a_um=2e6, power_min_mw=0.0,
                        power_max_mw=20.0)
 
