@@ -77,14 +77,15 @@ RESIN_EDGES = [[-4700, 21400], [3400, 22700], [-1000, 18100], [300, 27300]]
 # LAB: centers of the three experiment grids (875 µm wide each), side by side along x, 250 µm apart
 CENTERS = {
     "reference": Point2D(-1000, 21000),
-    "gap": Point2D(-1000, 23000),
+    "gap": Point2D(00, 23000),
     "defect": Point2D(-1000, 25000),
 }
-SUBSTRATE_LABEL: Optional[str] = None                # LAB: e.g. "HR-26-020"; None = next free label
-POSITIONS_CONFIRMED = False                          # LAB: True after RESIN_EDGES and CENTERS are entered
+SUBSTRATE_LABEL: Optional[str] = "Hollow_Rect_new_try"                # LAB: e.g. "HR-26-020"; None = next free label
+POSITIONS_CONFIRMED = True                          # LAB: True after RESIN_EDGES and CENTERS are entered
 ASK_EACH_STEP = False                                 # confirm plane fit and printing inside every experiment
 ASK_BETWEEN = False                                   # confirm before starting the next experiment
 SHOW_PLOTS = True                                    # layout plot windows (must be closed to continue)
+SKIP_CORNER = True                                         # corner markers + QR code 
 # Axis exercise after every layer program (T231, docs/guides/AXIS_EXERCISE.md): Z up 10 mm, XY circles
 # r 5 mm CW and r 10 mm CCW at 1 mm/s with the laser off, Z down again (about 2 min 15 s each).
 AXIS_EXERCISE = False
@@ -94,15 +95,22 @@ AXIS_EXERCISE_VARIANT = "arc"                        # "arc": CW/CCW circles; "r
 # Structure (identical in all three experiments except the variant)
 # ------------------------------------------------------------------------------------------------
 KINDS = ("reference", "gap", "defect")
+<<<<<<< Updated upstream
 LENGTH_UM = 60.0                                     # size in y (across the channel)
+=======
+SIZE_UM = 60.0                                       # width (x) and length (y)
+>>>>>>> Stashed changes
 FLOOR_UM = 3.0                                       # floor incl. the 1 µm in the substrate
 CHANNEL_UM = 3.0                                     # height of the channel walls
 CEILING_UM = 3.0
 CHANNEL_WIDTH_UM = 20.0                              # channel width in y (line centres) = min_opening
+<<<<<<< Updated upstream
 CHANNEL_LENGTH_UM = 40.0                             # channel length in x, from the open end to the dead end
 WALL_UM = (LENGTH_UM - CHANNEL_WIDTH_UM) / 2         # side walls and dead end (derived, do not set)
 WIDTH_UM = CHANNEL_LENGTH_UM + WALL_UM               # size in x (derived, do not set)
 SIZE_UM = max(WIDTH_UM, LENGTH_UM)                   # longer side: grid cell and FOV check (derived)
+=======
+>>>>>>> Stashed changes
 SUBSTRATE_OVERLAP_UM = 1.0                           # the floor starts 1 µm inside the substrate
 HATCH_UM = 0.2
 SLICE_UM = 0.2
@@ -120,7 +128,7 @@ LAYER_CAPTURES = True
 N_FRAMES_BEFORE = 15                                 # on the empty field = in-situ background
 N_FRAMES_LAYER = 15
 N_FRAMES_AFTER = 15
-OPL_VALUE = 2400.0                                           # OPL motor position (µm, as in the print of 2026-12-10)
+OPL_VALUE = 1675.0                                           # OPL motor position (µm, as in the print of 2026-12-10)
 
 VARIANTS = {
     "reference": {},
@@ -249,6 +257,7 @@ def experiment_spec(kind: str, center: Optional[Point2D] = None) -> ExperimentSp
     sys_args["sample"]["name"] = f"hollow_rect_{kind}"
     sys_args["focus"]["exposureValue"] = 120
     sys_args["layer"]["laserPower"] = 0.7               # power for the resin interface detection
+
     return ExperimentSpec(
         name=f"hollow_rect_{kind}",
         description=DESCRIPTIONS[kind] + f" {GRID[0]} x {GRID[1]} copies, {POWER_MW} mW, hatch / slice "
@@ -263,7 +272,7 @@ def experiment_spec(kind: str, center: Optional[Point2D] = None) -> ExperimentSp
         padding_um=PADDING_UM,
         drop_direction=None,                            # DOWN for 63x: the ceiling is printed first
         z_max_um=None,
-        skip_corner=False,                              # corner markers + QR code
+        skip_corner=SKIP_CORNER,                              # corner markers + QR code
         corner=None,
         structures=structures(kind),
         program_source=ProgramSource.DRAWING,
